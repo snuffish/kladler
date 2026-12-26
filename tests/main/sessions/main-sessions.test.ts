@@ -231,6 +231,7 @@ function createHarness(
     stop: vi.fn(async () => {}),
     continuePaused: vi.fn(async () => ({ id: "5", message: "go" })),
     leavePaused: vi.fn(),
+    lookingAt: vi.fn(),
     unqueued: vi.fn(),
     writeHandoff: vi.fn(async () => ({ file: "h.md" }) as never),
     saveHandoff: vi.fn(async () => ({ file: "h.md" }) as never),

@@ -50,5 +50,6 @@ export function answeredAt(entry: Exclude<Entry, BuildEntry | CommentsEntry | Cl
     const { organization, id, title } = entry.mention;
     return { view: "devops", tab: "threads", thread: threadKey(entry.mention), open: [{ organization, id, title }] };
   }
+  if ("plan" in entry) return { view: "session", id: entry.plan.sessionId };
   return { view: "session", id: "push" in entry ? entry.push.sessionId : entry.sessionId };
 }

@@ -63,12 +63,27 @@ describe("afterPhase", () => {
     );
   });
 
+  it("does not pop the handoff sheet over another view when Ask fires while away (PL8)", () => {
+    const t = { ...to(), viewing: () => false };
+    afterPhase({ step: "ask", from: "1" }, t);
+    expect(t.handOff.start).not.toHaveBeenCalled();
+  });
+
   it("opens a handoff already written when the next phase failed to start", () => {
     const t = to();
     afterPhase({ step: "failed", from: "1", error: "no claude", file: FILE }, t);
     expect(t.handOff.edit).toHaveBeenCalledWith(FILE);
     expect(t.notice).toHaveBeenCalledWith(
       "Couldn't start the next phase on its own: no claude. Start it from the handoff sheet.",
+    );
+  });
+
+  it("does not pop the handoff sheet on failed auto-advance while viewing another view (PL8)", () => {
+    const t = { ...to(), viewing: () => false };
+    afterPhase({ step: "failed", from: "1", error: "no claude", file: FILE }, t);
+    expect(t.handOff.edit).not.toHaveBeenCalled();
+    expect(t.notice).toHaveBeenCalledWith(
+      "Couldn't start the next phase on its own: no claude. The Phase done card can still write the handoff.",
     );
   });
 

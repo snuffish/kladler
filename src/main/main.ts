@@ -446,6 +446,7 @@ function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSess
   const cwd = info?.cwd ?? "";
   return {
     sessionName:
+      plans.planTitleFor(id) ??
       (info?.pull && pullName(info.pull)) ??
       info?.title ??
       (info?.own && pullName(info.own)) ??
@@ -470,6 +471,7 @@ const plans = new Plans({
   onPlanTrusted: (id) => {
     if (sessions) sendTrusted(sessions, id);
   },
+  onNeedsChanged: (needs, quiet) => entries.onPlans(needs, quiet),
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {

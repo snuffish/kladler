@@ -208,3 +208,7 @@ the sidebar: `LK-item` is a work item opened from a pull request, and `LK-pull` 
 `Not-back` is the banner when many sessions don't come back at launch, as Snuffish picked it from three drawings on
 2026-12-26 ([#1839](https://github.com/snuffish-labs/moonvane/issues/1839)), and `Not-back-all` the same with the whole list
 open. Both are taken from the build.
+
+`PL8-needs-you-plans` shows plan stops, Ask handoffs and finished plans with failed final tests in Needs you under the
+Plans chip, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1912](https://github.com/snuffish-labs/moonvane/issues/1912).

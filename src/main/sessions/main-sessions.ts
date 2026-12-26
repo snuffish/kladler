@@ -359,6 +359,7 @@ export interface MainSessionsDeps<
     | "stop"
     | "continuePaused"
     | "leavePaused"
+    | "lookingAt"
     | "unqueued"
     | "writeHandoff"
     | "saveHandoff"
@@ -628,6 +629,7 @@ export function serveSessions<
   handle(SESSION_LOOK, (arg) => {
     const id = arg === null ? null : idOf(arg);
     looked.look(id);
+    plans.lookingAt(id);
     if (id !== null) sessions.seePush(id);
   });
   const readAt = (cwd: string) => {

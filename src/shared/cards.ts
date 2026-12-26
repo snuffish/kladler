@@ -40,6 +40,25 @@ type NewComments = readonly [NewComment, ...NewComment[]];
 /** A cloud session that asks you (plan CL7), until a newer comment or a push. */
 export type CloudEntry = { card: { id: string; kind: "cloud" }; since: number; cloud: CloudAsk };
 
+/** Why a plan waits for you in Needs you (PL8): Ask handoff, stopped mid-phase, or done with failed final tests. */
+export type PlanNeed = {
+  sessionId: string;
+  /** Plan's title, or its relative file name when titleless. */
+  plan: string;
+  /** Short folder name shown beside the wait time. */
+  folder: string;
+  state: "handoff" | "stopped" | "tests-failed";
+  phase: number;
+  phases: number;
+  phaseName: string | null;
+  nextPhase?: number;
+  message: string;
+  at: number;
+};
+
+/** A plan waiting for you in Needs you (PL8). */
+export type PlanEntry = { card: { id: string; kind: "plan" }; since: number; plan: PlanNeed };
+
 /** A question Claude asked in a session's chat (plan AW2), until that session gets a message. */
 export type AskedEntry = { card: { id: string; kind: "asked" }; since: number; asked: AskedInChat };
 
@@ -47,7 +66,7 @@ export type AskedEntry = { card: { id: string; kind: "asked" }; since: number; a
 export type DecidedEntry = { card: { id: string; kind: "decided" }; since: number; decided: DecidedAlone };
 
 /** One thing Needs you lists: `card` says which and of what kind, `since` when it began to wait, if that is known. */
-export type Entry = Waiting | DevOpsEntry | CloudEntry | AskedEntry | DecidedEntry;
+export type Entry = Waiting | PlanEntry | DevOpsEntry | CloudEntry | AskedEntry | DecidedEntry;
 
 /** The kinds that are quiet: in no count, badge, notification, menu or panel, and never what another app brings you to. */
 const QUIET = ["asked", "decided"] as const;
@@ -123,6 +142,7 @@ const line = (s: string) => cut(oneLine(s), 60);
 
 /** What each kind's words are made from. */
 type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
+  plan: PlanNeed;
   mention: Discussion;
   build: ExplainedBuild;
   push: WaitingPush;
@@ -182,6 +202,33 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     title: cut(title, 60),
     body: confidence ? `${asker} · ${confidence} confidence` : asker,
   }),
+  plan: ({ plan, state, phase, phases, message }) => {
+    if (state === "handoff") {
+      return {
+        kind: `Phase ${phase}/${phases} · Handoff waits`,
+        row: message,
+        menu: `Phase ${phase} handoff waits`,
+        title: `${cut(plan, 60)} · Phase ${phase} handoff waits`,
+        body: cut(message, 200),
+      };
+    }
+    if (state === "tests-failed") {
+      return {
+        kind: "Done · Tests failed",
+        row: message,
+        menu: "Final tests failed",
+        title: `${cut(plan, 60)} · Final tests failed`,
+        body: cut(message, 200),
+      };
+    }
+    return {
+      kind: `Phase ${phase}/${phases} · Plan stopped`,
+      row: message,
+      menu: `Phase ${phase} stopped`,
+      title: `${cut(plan, 60)} · Plan stopped`,
+      body: cut(message, 200),
+    };
+  },
   mention: ({ id, comment: { author, text } }) => ({
     kind: "Mention",
     row: `${author.name}: ${text}`,
@@ -236,6 +283,7 @@ const wordsFor = <K extends keyof Subject>(kind: K, of: Subject[K]): WordsFor<K>
 export function wordsOf(entry: Counted): Words;
 export function wordsOf(entry: Entry): Pick<Words, "kind" | "row">;
 export function wordsOf(entry: Entry): Pick<Words, "kind" | "row"> {
+  if ("plan" in entry) return wordsFor("plan", entry.plan);
   if ("asked" in entry) return wordsFor("asked", entry.asked);
   if ("decided" in entry) return wordsFor("decided", entry.decided);
   if ("mention" in entry) return wordsFor("mention", entry.mention);
@@ -256,8 +304,9 @@ function commentedOn([first, ...more]: NewComments): string {
   return at === null ? `!${first.pull}` : `!${first.pull} ${at}`;
 }
 
-/** What an entry that waits outside the sessions is about: its work item, branch, review, pull request or cloud session. */
-export function itemOf(entry: DevOpsEntry | CloudEntry): string {
+/** What an entry that waits outside the sessions is about: its plan, work item, branch, review, pull request or cloud session. */
+export function itemOf(entry: PlanEntry | DevOpsEntry | CloudEntry): string {
+  if ("plan" in entry) return entry.plan.plan;
   if ("cloud" in entry) return entry.cloud.name;
   if ("mention" in entry) return `#${entry.mention.id}`;
   if ("build" in entry) return entry.build.branch;

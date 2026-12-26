@@ -121,6 +121,8 @@ export type ChatColumnProps = ChatSlotProps &
     onLeavePaused?: () => Promise<void>;
     /** The Phase done card's Review the changes, once the plan is done: the branch in the Review tab. */
     onReviewPlan: () => void;
+    /** Called when dismissing a finished plan's Phase done card, so a failed-tests Needs you entry clears (PL8). */
+    onClosePlanDone?: () => void;
     /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
     onItsOwn: boolean;
     /** Stop, or with `edit` Edit, on that strip. */
@@ -280,7 +282,10 @@ export function ChatColumn(props: ChatColumnProps) {
             now={Date.now()}
             onWrite={props.onWriteHandoff}
             onReview={props.onReviewPlan}
-            onKeep={putAway}
+            onKeep={() => {
+              putAway();
+              if (phase.plan !== null) props.onClosePlanDone?.();
+            }}
             onCompact={() => {
               putAway();
               send("/compact");

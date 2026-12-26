@@ -20,6 +20,7 @@ import {
   commentEntries,
   decidedEntry,
   mentionEntry,
+  planEntry,
   pushEntry,
 } from "../../../src/shared/entries.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -601,6 +602,7 @@ function Queue(props: {
   go?: Go;
   onOpenComment?: (c: NewComment) => void;
   onOpenCloud?: (id: string) => void;
+  onHandOff?: (sessionId: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const rest = { sending: [], said: "", sessionName: name, answer: vi.fn(), undo: vi.fn() };
@@ -890,7 +892,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     const row = within(pulls).getByRole("button", { name: /^Comment.*Jonas B\.: Chrome, at 1280px\./ });
     expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
     const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
-    expect(counts).toEqual(["2", "1", "0", "0", "1", "0"]);
+    expect(counts).toEqual(["2", "1", "0", "0", "0", "1", "0"]);
     fireEvent.keyDown(window, { key: "j" });
     within(pulls).getByText("Jonas B. on Retry status");
     fireEvent.keyDown(window, { key: "Enter" });
@@ -910,7 +912,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     expect(row?.textContent).toBe("Comments3 new from Jonas B. and Mira K.!1507 Retry status · 5m");
     expect(alone?.textContent).toContain("!1510 AdminTable.tsx:48 · 5m");
     const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
-    expect(counts).toEqual(["3", "1", "0", "0", "2", "0"]);
+    expect(counts).toEqual(["3", "1", "0", "0", "0", "2", "0"]);
     fireEvent.keyDown(window, { key: "j" });
     expect(pulls.querySelector(".kd-needs-card-head")?.textContent).toBe("Comments · !1507 Retry status5m");
     within(pulls).getByRole("heading", { name: "3 new comments from Jonas B. and Mira K." });
@@ -1230,7 +1232,7 @@ describe("what coordinators decided without you", () => {
     open([]);
     expect(screen.getByText("Nothing needs you.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^New session/ })).toBeNull();
-    expect([...document.querySelectorAll(".kd-needs-count")].map((n) => n.textContent)).toEqual(Array(6).fill("0"));
+    expect([...document.querySelectorAll(".kd-needs-count")].map((n) => n.textContent)).toEqual(Array(7).fill("0"));
   });
 
   it("stays under every chip, since it is of no chip's kind", () => {
@@ -1298,5 +1300,67 @@ describe("what coordinators decided without you", () => {
     const menu = await screen.findByRole("menu", { name: "Decided without you · session 1" });
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Look" }));
     expect(go).toHaveBeenCalledExactlyOnceWith(chatOf("1", "decided"));
+  });
+});
+
+describe("plan items in Needs you (PL8)", () => {
+  const handoff = planEntry({
+    sessionId: "p1",
+    plan: "Checkout rewrite",
+    folder: "shop-web",
+    state: "handoff",
+    phase: 2,
+    phases: 4,
+    phaseName: "Checkout screens",
+    nextPhase: 3,
+    message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
+    at: NOW - 120_000,
+  });
+  const stopped = planEntry({
+    sessionId: "p2",
+    plan: "Billing cleanup",
+    folder: "shop-web",
+    state: "stopped",
+    phase: 1,
+    phases: 3,
+    phaseName: "Invoices",
+    message: "Claude stopped halfway: context limit reached. Open the phase to continue or hand off.",
+    at: NOW - 360_000,
+  });
+  const failed = planEntry({
+    sessionId: "p3",
+    plan: "Invoice exports",
+    folder: "shop-web",
+    state: "tests-failed",
+    phase: 3,
+    phases: 3,
+    phaseName: "Exports",
+    message: "All 3 phases finished, but the final test run failed (2 failures).",
+    at: NOW - 660_000,
+  });
+
+  it("shows Ask handoffs, stopped plans, and failed final tests under Plans, and routes Open handoff / Open session", () => {
+    const go = vi.fn();
+    const onHandOff = vi.fn();
+    render(<Queue queue={[handoff, stopped, failed]} go={go} onHandOff={onHandOff} />);
+
+    expect(screen.getByRole("radio", { name: "Plans 3" })).toBeTruthy();
+    expect(screen.getByText("Checkout rewrite")).toBeTruthy();
+    expect(screen.getByText("Phase 2/4 · Handoff waits")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Open handoff/ }));
+    expect(go).toHaveBeenCalledWith(to("p1"));
+    expect(onHandOff).toHaveBeenCalledWith("p1");
+
+    // Clicking the folded stopped plan row opens its error card with Open session.
+    fireEvent.click(screen.getByRole("button", { name: /Phase 1\/3 · Plan stopped/ }));
+    expect(screen.getByText("Billing cleanup")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Open session/ }));
+    expect(go).toHaveBeenCalledWith(to("p2"));
+
+    // Clicking the folded failed final tests row opens its card under Plans.
+    fireEvent.click(screen.getByRole("radio", { name: "Plans 3" }));
+    fireEvent.click(screen.getByRole("button", { name: /Done · Tests failed/ }));
+    expect(screen.getByText("Invoice exports")).toBeTruthy();
+    expect(screen.getByText("All 3 phases finished, but the final test run failed (2 failures).")).toBeTruthy();
   });
 });

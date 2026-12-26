@@ -39,7 +39,7 @@ export const NEEDS_YOU: FeatureGroup = {
     {
       id: "filter-what-waits",
       name: "Filter what waits",
-      does: "Show only questions, approvals, surfaces, or what comes from DevOps or the cloud.",
+      does: "Show only questions, approvals, surfaces, plans, or what comes from DevOps or the cloud.",
       wayIn: "The chips over the cards.",
       keys: "/",
       shortcuts: ["Needs you: Go to the filters"],

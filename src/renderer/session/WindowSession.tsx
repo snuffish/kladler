@@ -35,6 +35,8 @@ export interface SessionActs {
   writeHandoff: (id: string) => void;
   /** Continues a relaunch-paused plan from session `id` in one press (PL4). */
   continuePaused: (id: string) => Promise<void>;
+  /** Acknowledges a finished plan's Needs you entry when the user closes or reviews it in place (PL8). */
+  acknowledgePlan: (id: string) => void;
   /** Stops the phase session `id` started on its own; with `edit`, opens its handoff to change it. */
   stopOwn: (id: string, edit: boolean) => void;
   /** Starts a session in `cwd` with `message`, which has it show a surface again. */
@@ -77,7 +79,11 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
   };
   const chat = {
     onReview: () => review("turn"),
-    onReviewPlan: () => review("branch"),
+    onReviewPlan: () => {
+      acts.current.acknowledgePlan(id);
+      review("branch");
+    },
+    onClosePlanDone: () => acts.current.acknowledgePlan(id),
     empty,
     watchPhases: (fn) => bridge().plan.onPhaseDone(id, fn),
     watchWaits,
