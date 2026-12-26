@@ -1690,6 +1690,14 @@ body,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.kd-error-banner-all {
+  max-height: 33dvh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
 .kd-error-banner .kd-button {
   flex: none;
   height: var(--control-sm);

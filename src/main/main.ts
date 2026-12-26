@@ -158,6 +158,7 @@ import {
   dockMenuFor,
   folderFromSecondInstance,
 } from "./windows/dock.js";
+import { launchBanner } from "./windows/launch-failures.js";
 import { MainWindows } from "./windows/main-windows.js";
 import { WorkspaceStore } from "./windows/workspace-store.js";
 
@@ -433,10 +434,7 @@ const workspaceStore = new WorkspaceStore({
       withErrorId(`They won't come back on the next launch. ${err instanceof Error ? err.message : String(err)}`, id),
     );
   },
-  onError: (what, err) => {
-    const id = log.error(what, err);
-    return withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id);
-  },
+  onError: (what, err) => log.error(what, err),
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
@@ -1722,18 +1720,15 @@ app.whenReady().then(async () => {
     for (const extraDir of pendingOpenFiles) {
       if (extraDir !== launchDir) openFolderInSession(extraDir);
     }
-    const showFailures = (title: string, list: string[]) => {
-      // Quitting stops the sessions still starting: that is no failure to show.
-      if (list.length === 0 || quitting) return;
-      reportError(title, [...list, "MoonVane won't try these again on the next launch."].join("\n\n"));
-    };
     // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
     // back (including a clean install) it opens on Home, so a session can be started from there.
     void failures.then((list) => {
-      showFailures(
-        all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
-        list,
-      );
+      // Quitting stops the sessions still starting: that is no failure to show.
+      if (list.length > 0 && !quitting) {
+        const running = all.list().some((s) => s.state === "running");
+        const { title, detail, each } = launchBanner(list, { running, nameOf: (id) => sessionMeta(id).sessionName });
+        errorBanners.push(title, detail, each);
+      }
       return wakes.opened(quitAt);
     });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);

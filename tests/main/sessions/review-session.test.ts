@@ -133,7 +133,12 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
       return { port1, port2 };
     },
   });
-  const store = new WorkspaceStore({ file, onChange: () => undefined, onSaveError: (err) => expect(err).toBeNull() });
+  const store = new WorkspaceStore({
+    file,
+    onChange: () => undefined,
+    onError: () => "e1",
+    onSaveError: (err) => expect(err).toBeNull(),
+  });
   const sessions: Sessions = new Sessions(
     (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start, null), "{}", "test-token"),
     { forked: () => undefined, changed: () => store.syncSessions(sessions), died: () => undefined, pushFailed },

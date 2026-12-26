@@ -73,7 +73,7 @@ async function launch() {
   const words = new Words(join(root, "coordinators.json"), failed, () => undefined);
   words.load();
   const store = new WorkspaceStore({
-    ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onSaveError: failed },
+    ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onError: () => "e1", onSaveError: failed },
   });
   stores.push(store);
   const sessions: Sessions = new Sessions(
