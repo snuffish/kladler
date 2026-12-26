@@ -1894,6 +1894,7 @@ function App({ views }: { views: SessionViews }) {
         ),
       undo: (cardId) => bridge().needsYou.undo(cardId),
     },
+    queue.sending,
     sessionName,
     setNotice,
   );

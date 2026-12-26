@@ -904,8 +904,12 @@ export function serveSessions<
     const sessionId = idOf(id);
     await flushNeedsYou(sessionId);
     const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
+    const hasRun = sessions.claudeSession(sessionId) !== null;
     await sessions.archive(sessionId);
-    return cwd === undefined || goesOn === true ? null : worktrees.remove(cwd, openFolders);
+    if (cwd === undefined || goesOn === true) return null;
+    const end = await worktrees.remove(cwd, openFolders);
+    // One that waited in the queue, or never started, may not have had a worktree to miss.
+    return end !== null && "gone" in end && !hasRun ? null : end;
   });
 
   // --- Workspaces ---
