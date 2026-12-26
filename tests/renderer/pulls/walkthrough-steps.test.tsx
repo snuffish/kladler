@@ -420,7 +420,7 @@ describe("Overview's states", () => {
 
   it("offers only the comments Finish review sends, and says the others stay", async () => {
     writeDrafts(`contoso/r-web-shop/${lastId + 1}`, [
-      { path: "src/pay.ts", line: 3, removed: false, text: "On an older push", head: "old" },
+      { path: "", line: 0, removed: false, text: "In a thread that isn't shown", head: "abc", thread: 99 },
     ]);
     await open({ diff: [pay] });
     expect(side().textContent).toContain("1 other draft stays, above the files");

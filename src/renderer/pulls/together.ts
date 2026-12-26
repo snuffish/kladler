@@ -1,6 +1,14 @@
 // Dependency updates reviewed one after another (plan PL5): each opens once you have voted on the one before.
 
-import type { Inbox, InboxPull, PostComment, PostOutcome, PostSettle, PostVote } from "@moonvane/azure-devops/protocol";
+import type {
+  Inbox,
+  InboxPull,
+  PostAt,
+  PostComment,
+  PostOutcome,
+  PostSettle,
+  PostVote,
+} from "@moonvane/azure-devops/protocol";
 import { useEffect, useRef } from "react";
 import { keyOf } from "./next.js";
 
@@ -9,6 +17,7 @@ type Post = (
   comments: PostComment[],
   settles: PostSettle[],
   vote: PostVote,
+  at: PostAt,
 ) => Promise<PostOutcome>;
 
 type Run = {
@@ -64,7 +73,8 @@ export function useTogether(props: {
       const outcome = await post(...review);
       const at = run.current;
       const current = at?.pulls[at.at];
-      if (at?.shown && current && keyOf(current) === keyOf(review[0]) && outcome.error === null)
+      const voted = outcome.error === null && !outcome.newer;
+      if (at?.shown && current && keyOf(current) === keyOf(review[0]) && voted)
         // Once the sheet that posted has dropped the drafts that went out.
         setTimeout(() => run.current === at && go(at.pulls, at.at + 1, at.voted + 1));
       return outcome;

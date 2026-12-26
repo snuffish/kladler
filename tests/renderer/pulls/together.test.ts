@@ -27,7 +27,7 @@ function run() {
   const hook = renderHook((id: number | null) => useTogether(props(id)), { initialProps: null as number | null });
   const show = (id: number | null) => hook.rerender(id);
   const vote = async (id: number) => {
-    await act(() => hook.result.current.post(pull(id), [], [], "approve"));
+    await act(() => hook.result.current.post(pull(id), [], [], "approve", {}));
     await act(() => new Promise((done) => setTimeout(done)));
   };
   act(() => hook.result.current.start(updates));
@@ -72,6 +72,10 @@ it("stays when the vote didn't go through, or was on another one", async () => {
   const { opened, post, vote } = run();
   await vote(9);
   post.mockResolvedValueOnce({ ...POSTED, error: "Azure DevOps answered 503" });
+  await vote(1);
+  // Someone pushed, so it waits for you to post again.
+  const newer = { head: "b", by: "Anna", commits: [], range: { from: 1, to: 2 }, landings: [] };
+  post.mockResolvedValueOnce({ ...POSTED, newer });
   await vote(1);
   expect(opened).toEqual(["contoso/1"]);
 });

@@ -578,6 +578,10 @@ body,
     padding-left: calc(var(--space-3) + 2 * (var(--ring-md) + var(--space-2)));
   }
 }
+/* A cloud session and the one here that goes on from it are one group: no rule between them. */
+.kd-workspace-cloud:has(+ .kd-workspace-listed) > .kd-session {
+  border-bottom-color: transparent;
+}
 .kd-workspace-row {
   anchor-name: --kd-workspace;
   display: flex;
@@ -1480,7 +1484,9 @@ body,
     padding: calc(var(--space-1) + var(--space-half)) var(--space-1) var(--space-1);
   }
   /* A line down its left says that a coordinator and its sessions are one group. */
-  .kd-workspace-led {
+  .kd-workspace-led,
+  .kd-workspace-cloud:has(+ .kd-workspace-listed),
+  .kd-workspace-cloud + .kd-workspace-listed {
     box-shadow: inset var(--space-half) 0 0 var(--line-frame);
   }
   /* With no room to indent them, a coordinator and its sessions are told from the next row by having no rule between. */
@@ -1688,6 +1694,14 @@ body,
 .kd-error-banner-detail {
   color: var(--fg);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-error-banner-all {
+  max-height: 33dvh;
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
   overflow-wrap: anywhere;
 }
 .kd-error-banner .kd-button {

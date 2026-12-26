@@ -19,6 +19,8 @@ export type IterationChange = {
   changeType: string;
   objectId: string | null;
   originalObjectId: string | null;
+  /** What a thread names its file by, for Azure DevOps to move it along with later pushes. */
+  trackingId: number | null;
 };
 
 /** Azure DevOps answered and refused: what was asked didn't happen. */
@@ -196,6 +198,7 @@ function changeEntryOf(entry: Json): IterationChange | null {
     changeType,
     objectId: typeof item.objectId === "string" ? item.objectId : null,
     originalObjectId: typeof item.originalObjectId === "string" ? item.originalObjectId : null,
+    trackingId: typeof entry.changeTrackingId === "number" ? entry.changeTrackingId : null,
   };
 }
 

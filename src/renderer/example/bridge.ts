@@ -33,6 +33,7 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import type { AppError } from "../../main/app/error-banner.js";
 import type { HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../main/cloud/cloud-watch.js";
@@ -63,6 +64,8 @@ export type BridgeData = {
   /** History's decisions (PastDecision[]) as JSON, since a surface's tree is too deep for Playwright's argument type. */
   decisions?: string;
   sessions: SessionInfo[];
+  /** The window's error banners; none when left out. */
+  errors?: AppError[];
   /** What the Tour marks features by; off without it, as in the example. */
   tourMarks?: TourMarks;
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
@@ -546,7 +549,7 @@ export function installBridge(data: BridgeData): void {
     },
     errors: {
       onChange: (fn) => {
-        fn([]);
+        fn(data.errors ?? []);
         return () => undefined;
       },
       dismiss: async () => undefined,
