@@ -88,12 +88,14 @@ right-click menu, from the session's first push until its work is **Merged**:
 1. Press **Bring home**. MoonVane makes a [worktree](work-in-a-new-worktree.md) on the session's branch, as GitHub has
    it, and starts a session in it with the cloud session's name.
 2. Read what the session answers. Its first message tells it the task, the commits, the pull request and what Claude
-   last said, and asks where the work stands. It changes nothing until you ask.
+   last said, and asks where the work stands. The chat shows your task, and **What else this session was told** opens
+   the rest. It changes nothing until you ask.
 
-![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it is a row of its own, and the view has Show the local session where Bring home was](images/cloud-home.png#gh-dark-mode-only)
-![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it is a row of its own, and the view has Show the local session where Bring home was](images/cloud-home-latte.png#gh-light-mode-only)
+![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it stands under it as On this computer, and the view has Show the local session where Bring home was](images/cloud-home.png#gh-dark-mode-only)
+![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it stands under it as On this computer, and the view has Show the local session where Bring home was](images/cloud-home-latte.png#gh-light-mode-only)
 
-The cloud session's row stays, and says **Brought home** and when. Its view has **Show the local session** in place of
+The cloud session's row stays, and says **Brought home** and when. The session that goes on with it stands under it as
+**On this computer**. The cloud session's view has **Show the local session** in place of
 Bring home while that session is open. Once you archive that session, **Bring home** starts another in the same
 worktree, with what GitHub has since and with what you did there. A push from the worktree goes to the same pull request.
 

@@ -8,6 +8,8 @@ export type AppError = {
   title: string;
   /** Detail text, including the log error id when available. */
   detail: string;
+  /** What failed for many at once, such as sessions at launch: the banner names a few and lists them all when asked. */
+  each?: { name: string; why: string; id: string }[];
 };
 
 /** Cap on concurrent banners so a storm of repeated failures never floods the window. */
@@ -23,10 +25,10 @@ export class ErrorBannerQueue {
   }
 
   /** Adds a runtime error, deduplicating identical visible ones, and notifies listeners. */
-  push(title: string, detail: string): AppError {
-    const existing = this.items.find((e) => e.title === title && e.detail === detail);
+  push(title: string, detail: string, each?: AppError["each"]): AppError {
+    const existing = this.items.find((e) => e.title === title && e.detail === detail && e.each === each);
     if (existing) return existing;
-    const entry: AppError = { id: String(++this.nextId), title, detail };
+    const entry: AppError = { id: String(++this.nextId), title, detail, ...(each && { each }) };
     this.items = [...this.items, entry].slice(-MAX_ERROR_BANNERS);
     this.onChange(this.list());
     return entry;

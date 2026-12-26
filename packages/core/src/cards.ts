@@ -87,13 +87,15 @@ export class CardBroker {
   }
 
   private open(card: Card, settle: Pending["settle"], cancel: Pending["cancel"], signal?: AbortSignal): void {
+    const abortReason = () =>
+      typeof signal?.reason === "string" && signal.reason.length > 0 ? signal.reason : "The request was interrupted.";
     // Aborted before the card opened: the abort event will not fire again, so answer now and show nothing.
     if (signal?.aborted) {
-      cancel("The request was interrupted.");
+      cancel(abortReason());
       return;
     }
     this.pending.set(card.id, { card, settle, cancel });
-    signal?.addEventListener("abort", () => this.cancel(card.id, "The request was interrupted."), { once: true });
+    signal?.addEventListener("abort", () => this.cancel(card.id, abortReason()), { once: true });
     this.events.onCard(card);
   }
 

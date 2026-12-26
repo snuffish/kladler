@@ -1,8 +1,10 @@
 // What to do to a work item once the pull request of the session it started opens or is merged (plan DO16): offered in
 // that session until you send it or say Not now, which is kept in pull-follows.json. Nothing here sends.
 
+import { readFile } from "node:fs/promises";
 import { pullKeyOf, workItemKeyOf } from "@moonvane/azure-devops";
 import type { Follow, Inbox, InboxPull, PullEnd, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import { findTranscript } from "@moonvane/core/cwd";
 import { git } from "@moonvane/core/diff";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { azureRepoOf, originOf, pullsFrom } from "../plans/phase-checks.js";
@@ -42,22 +44,68 @@ const isKept = (v: unknown): v is Kept =>
 const sameItem = (a: WorkItemKey, b: WorkItemKey) => a.organization === b.organization && a.id === b.id;
 const samePull = (a: PullKey, b: PullKey) => sameItem(a, b) && a.repositoryId === b.repositoryId;
 
-/** The branch a folder is on, and your own open pull requests from it; none where that can't be told. */
-async function pullsOf(cwd: string, yours: readonly InboxPull[]): Promise<{ branch: string; pulls: InboxPull[] }> {
+/** The last branch Claude Code recorded in a session's transcript; null when absent or detached. */
+function branchFromTranscript(transcript: string): string | null {
+  let last: string | null = null;
+  for (const raw of transcript.split("\n")) {
+    if (!raw.includes("gitBranch")) continue;
+    try {
+      const line: unknown = JSON.parse(raw);
+      const name = isObject(line) && typeof line.gitBranch === "string" ? line.gitBranch.trim() : "";
+      if (name && name !== "HEAD") last = name;
+    } catch {
+      // A blank line or one still being written.
+    }
+  }
+  return last;
+}
+
+/** The branch a session worked on: its worktree branch if known, else the last gitBranch in its transcript. */
+export async function sessionBranch(
+  session: SessionInfo,
+  claude: string | null,
+  projects: string,
+): Promise<string | null> {
+  if (session.branch?.name) return session.branch.name;
+  if (claude === null) return null;
+  try {
+    return branchFromTranscript(await readFile(findTranscript(claude, projects), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** Your open pull requests from any local branch of `cwd`, or one a session there remembers; none without a repo. */
+async function pullsOf(
+  cwd: string,
+  yours: readonly InboxPull[],
+  remembered: readonly string[],
+): Promise<{ branch: string; pull: InboxPull }[]> {
   const repo = azureRepoOf(await originOf(cwd));
-  if (!repo) return { branch: "", pulls: [] };
-  const branch = (await git(cwd, ["branch", "--show-current"]).catch(() => "")).trim();
-  return { branch, pulls: pullsFrom(repo, branch, yours) };
+  if (!repo) return [];
+  const [current, refs] = await Promise.all([
+    git(cwd, ["branch", "--show-current"]).catch(() => ""),
+    git(cwd, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]).catch(() => ""),
+  ]);
+  const branches = new Set([current.trim(), ...refs.split("\n").map((b) => b.trim()), ...remembered].filter(Boolean));
+  return [...branches].flatMap((branch) => pullsFrom(repo, branch, yours).map((pull) => ({ branch, pull })));
 }
 
 /**
- * The items whose work the branch of a folder may be. The items of a project start in the same folder, so with more
- * than one session at work there, the branch has to name the item. One that Claude said is finished was at work until
- * then, so it may have opened a pull request made before that.
+ * The items whose work `branch` in a folder may be. A session whose own branch matches takes it even without the
+ * item's number in the name; otherwise, with more than one session at work in the folder, the branch has to name the
+ * item. One that Claude said is finished was at work until then, so it may have opened a pull request made before that.
  */
-function itemsOn(branch: string, here: readonly SessionInfo[], pull: InboxPull): WorkItemKey[] {
+function itemsOn(
+  branch: string,
+  here: readonly SessionInfo[],
+  pull: InboxPull,
+  known: ReadonlyMap<string, string>,
+): WorkItemKey[] {
   const going = here.filter((s) => !s.done || (s.doneByClaude ?? 0) >= Date.parse(pull.created));
   const at = going.length > 0 ? going : here;
+  const owned = at.flatMap((s) => (s.item && known.get(s.id) === branch ? [s.item] : []));
+  if (owned.length > 0) return owned;
   const numbers: string[] = branch.match(/\d+/g) ?? [];
   const named = at.flatMap(({ item }) => (item && numbers.includes(String(item.id)) ? [item] : []));
   const [first] = at;
@@ -79,6 +127,8 @@ export class Follows {
       file: string;
       /** Null until they are there. */
       sessions: () => readonly SessionInfo[] | null;
+      /** The branch a session worked on, when known; defaults to `session.branch?.name`. */
+      branchOf?: (session: SessionInfo) => Promise<string | null>;
       /** Whether Settings has MoonVane ask. */
       asks: () => boolean;
       /** What to send; `link`: you weren't asked to link it yet. */
@@ -171,10 +221,16 @@ export class Follows {
   /** Adds the pull requests that sessions have opened; says whether there were any. */
   private async found(sessions: readonly SessionInfo[], yours: readonly InboxPull[]): Promise<boolean> {
     const before = this.kept.length;
+    const branchOf = this.deps.branchOf ?? (async (s: SessionInfo) => s.branch?.name ?? null);
     for (const cwd of new Set(sessions.flatMap((s) => (s.item ? [s.cwd] : [])))) {
-      const { branch, pulls } = await pullsOf(cwd, yours);
       const here = sessions.filter((s) => s.cwd === cwd);
-      for (const pull of pulls) for (const item of itemsOn(branch, here, pull)) this.add(item, pull);
+      const known = new Map<string, string>();
+      for (const s of here) {
+        const branch = await branchOf(s).catch(() => null);
+        if (branch) known.set(s.id, branch);
+      }
+      const pulls = await pullsOf(cwd, yours, [...known.values()]);
+      for (const { branch, pull } of pulls) for (const item of itemsOn(branch, here, pull, known)) this.add(item, pull);
     }
     return this.kept.length > before;
   }

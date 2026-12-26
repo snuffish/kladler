@@ -1167,6 +1167,26 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });
 
+  it("posts nothing while the window hasn't seen the latest push, and the review once it has", async () => {
+    const writes: string[] = [];
+    const pushedTwice = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      const push = (id: number) => ({ id, sourceRefCommit: { commitId: `c${id}` } });
+      if (at.includes("/iterations?")) return Response.json({ value: [push(1), push(2)] });
+      if (at.includes("/commits?")) return Response.json({ value: [] });
+      if (init?.method === "PUT") writes.push(at);
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const { d, child } = await syncedWith([pull(1)], pushedTwice);
+    const review = { comments: [], settles: [], vote: "approve" as const, read: "c1" };
+    expect(await d.post(keyOf(1), review)).toMatchObject({ posted: 0, error: null, newer: { head: "c2" } });
+    expect(writes).toEqual([]);
+    // The window gets the new push to show.
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    expect(await d.post(keyOf(1), { ...review, seen: "c2" })).toMatchObject({ posted: 0, error: null });
+    expect(writes).toHaveLength(1);
+  });
+
   it("knows after a crash what of a review went out, and which comment may have, until its drafts are put away", async () => {
     let answers = 0;
     const stopsAtThird = (async (url: string | URL | Request, init?: RequestInit) => {

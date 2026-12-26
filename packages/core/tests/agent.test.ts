@@ -840,6 +840,108 @@ describe("agent.ts usage readings", () => {
     agent.send("a");
     await vi.waitFor(() => expect(usage.flatMap((u) => u.fields?.context?.tokens ?? [])).toEqual([1, 2]));
   });
+
+  it("moves the context meter during a long single turn as assistant steps and compactions arrive", async () => {
+    let push: (msg: SDKMessage) => void = () => {};
+    let finish = () => {};
+    let waitDrained: () => Promise<void> = async () => {};
+    let asked = 0;
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let gateAt = 0;
+    let markGated = () => {};
+    const gated = new Promise<void>((r) => {
+      markGated = r;
+    });
+    let releaseGate = () => {};
+    const gate = new Promise<void>((r) => {
+      releaseGate = r;
+    });
+    const stream = (async function* () {
+      const buf: SDKMessage[] = [];
+      let wake: (() => void) | null = null;
+      const drainedWaiters: (() => void)[] = [];
+      let done = false;
+      push = (msg) => {
+        buf.push(msg);
+        wake?.();
+        wake = null;
+      };
+      finish = () => {
+        done = true;
+        wake?.();
+        wake = null;
+      };
+      waitDrained = () => (buf.length === 0 ? Promise.resolve() : new Promise<void>((r) => drainedWaiters.push(r)));
+      while (!done || buf.length > 0) {
+        const next = buf.shift();
+        if (next) yield next;
+        else {
+          for (const resolve of drainedWaiters.splice(0)) resolve();
+          await new Promise<void>((r) => (wake = r));
+        }
+      }
+    })();
+    const fn: QueryFn = () =>
+      Object.assign(stream, {
+        accountInfo: async () => ({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "firstParty" }),
+        supportedCommands: async () => [],
+        getContextUsage: async () => {
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          const n = ++asked;
+          if (n === gateAt) {
+            markGated();
+            await gate;
+          }
+          inFlight -= 1;
+          return { model: "m", totalTokens: n * 100_000, rawMaxTokens: 1_000_000, percentage: n * 10 };
+        },
+        interrupt: async () => {},
+        close: () => finish(),
+      }) as unknown as ReturnType<QueryFn>;
+
+    const usage: UsageUpdate[] = [];
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fn);
+    await agent.start();
+    const readings = () => usage.flatMap((u) => u.fields?.context?.tokens ?? []);
+    await vi.waitFor(() => expect(readings()).toEqual([100_000]));
+
+    agent.send("do phase 1");
+    // Step 1 (m1) refreshes context (#2) before result arrives.
+    push({ type: "assistant", parent_tool_use_id: null, message: { id: "m1", content: [] } } as unknown as SDKMessage);
+    await vi.waitFor(() => expect(readings()).toEqual([100_000, 200_000]));
+
+    // Duplicate block of m1 and a subagent assistant message while idle must NOT trigger any refresh.
+    push({ type: "assistant", parent_tool_use_id: null, message: { id: "m1", content: [] } } as unknown as SDKMessage);
+    push({
+      type: "assistant",
+      parent_tool_use_id: "tu-sub",
+      message: { id: "sub-1", content: [] },
+    } as unknown as SDKMessage);
+    await waitDrained();
+    expect(asked).toBe(2);
+
+    // Step 2 (m2) triggers #3 (gated open); two more steps while #3 is in flight coalesce into one trailing #4.
+    gateAt = 3;
+    push({ type: "assistant", parent_tool_use_id: null, message: { id: "m2", content: [] } } as unknown as SDKMessage);
+    await gated;
+    push({ type: "assistant", parent_tool_use_id: null, message: { id: "m3", content: [] } } as unknown as SDKMessage);
+    push({ type: "assistant", parent_tool_use_id: null, message: { id: "m4", content: [] } } as unknown as SDKMessage);
+    await waitDrained();
+    releaseGate();
+    await vi.waitFor(() => expect(readings()).toEqual([100_000, 200_000, 300_000, 400_000]));
+
+    // Compaction mid-turn also refreshes the meter before the turn ends (#5).
+    push({ type: "system", subtype: "compact_boundary" } as unknown as SDKMessage);
+    await vi.waitFor(() => expect(readings()).toEqual([100_000, 200_000, 300_000, 400_000, 500_000]));
+
+    // Finally, result refreshes one last time at turn end (#6).
+    push({ ...result, modelUsage: {} } as SDKMessage);
+    await vi.waitFor(() => expect(readings()).toEqual([100_000, 200_000, 300_000, 400_000, 500_000, 600_000]));
+    expect(maxInFlight).toBe(1);
+    agent.close();
+  });
 });
 
 describe("agent.ts interrupt, stopTask and append", () => {
