@@ -19,7 +19,9 @@ steps, then anything else Claude noted, and the session that starts from it goes
 ![The handoff sheet: Claude's handoff in sections from Goal of the plan to Open questions, ready to edit; on the right what MoonVane checked itself (branch, last commit, uncommitted files, tests, pull request, tokens used) and the next session's model and mode; Cancel, Save only and Start at the foot](images/handoff.png#gh-dark-mode-only)
 ![The handoff sheet: Claude's handoff in sections from Goal of the plan to Open questions, ready to edit; on the right what MoonVane checked itself (branch, last commit, uncommitted files, tests, pull request, tokens used) and the next session's model and mode; Cancel, Save only and Start at the foot](images/handoff-latte.png#gh-light-mode-only)
 
-1. Press **Hand off** (⇧⌘H) on the strip, or **Hand off…** in the session menu at the status bar's right end.
+1. Press **Hand off** (⇧⌘H) on the strip, or **Hand off…** in the session menu at the status bar's right end. If Claude
+   is in the middle of a turn, MoonVane asks first so two sessions never edit the same folder at once: **Wait for turn
+   to finish**, **Stop turn & hand off** (⌘↵), or **Cancel** (Esc).
 2. The handoff sheet shows Claude writing, with the working spinner and how long it has taken so far. A read-only copy
    of the session writes it, so the session itself and its chat stay as they were. This takes a minute or two.
 3. Read each section: goal of the plan, what was done, decisions and why, what didn't work, next steps, files to read

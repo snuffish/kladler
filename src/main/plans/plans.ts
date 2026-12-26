@@ -570,12 +570,13 @@ export class Plans {
 
   /** Forgets the sessions that aren't among the open ones; gives the plan files in which one gave a phase back. */
   #dropClosed(open: readonly { id: string }[]): string[] {
-    const closed = [...this.#running].filter(([id]) => !open.some((s) => s.id === id));
+    const openIds = new Set(open.map((s) => s.id));
+    for (const id of [...this.#busy]) if (!openIds.has(id)) this.#busy.delete(id);
+    for (const id of [...this.#queued.keys()]) if (!openIds.has(id)) this.#queued.delete(id);
+    for (const id of [...this.#interrupted]) if (!openIds.has(id)) this.#interrupted.delete(id);
+    const closed = [...this.#running].filter(([id]) => !openIds.has(id));
     for (const [id] of closed) {
       this.#running.delete(id);
-      this.#busy.delete(id);
-      this.#queued.delete(id);
-      this.#interrupted.delete(id);
       this.#cancelWait(id);
       this.#done.delete(id);
       this.#checkGen.delete(id);
@@ -806,14 +807,35 @@ export class Plans {
     if (typeof file !== "string") throw refused;
     const sessions = this.#sessions();
     const source = this.#files.get(file);
-    if (!source) {
-      const planned = this.#handoffSource(file);
-      if (!planned) throw refused;
+    const planned = source ? null : this.#handoffSource(file);
+    const from = source?.from ?? planned?.from;
+    if (!from) throw refused;
+    // Two sessions editing the same folder at once corrupt files (PL1).
+    const refuseBusy = () => {
+      if (this.#isConversationBusy(sessions, from)) {
+        throw new Error(
+          "Wait for the previous session's turn to finish, or stop it, before starting the next session.",
+        );
+      }
+    };
+    refuseBusy();
+    if (!source && planned) {
       return startFromHandoff(sessions, file, planned, modeOf(mode), modelOf(model));
     }
+    if (!source) throw refused;
     // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
     const next = await this.#nextAfter(file, source.from);
-    return this.#startOn(next, () => startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model)));
+    return this.#startOn(next, () => {
+      // Re-check after awaiting the plan file in case a turn started meanwhile.
+      refuseBusy();
+      return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
+    });
+  }
+
+  #isConversationBusy(sessions: PlansSessions, from: string): boolean {
+    return sessions
+      .list()
+      .some((s) => s.state === "running" && this.#busy.has(s.id) && sessions.claudeSession(s.id) === from);
   }
 
   /** Has the session `start` starts run the phase `next`, with its message after its own; null for no phase. */

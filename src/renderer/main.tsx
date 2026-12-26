@@ -199,6 +199,9 @@ import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.
 const OpenCloud = lazyView(async () => (await import("./cloud/OpenCloud.js")).OpenCloud);
 const FeedbackView = lazyView(async () => (await import("./feedback/FeedbackView.js")).FeedbackView);
 const HandoffSheet = lazyView(async () => (await import("./handoff/HandoffSheet.js")).HandoffSheet);
+const RunningHandoffDialog = lazyView(
+  async () => (await import("./handoff/RunningHandoffDialog.js")).RunningHandoffDialog,
+);
 const NewPlanSheet = lazyView(async () => (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet);
 const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
 const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
@@ -1142,35 +1145,105 @@ function usePlan(id: string | undefined): PlanView | null {
 }
 
 /**
- * The handoff sheet's state: Hand off (⇧⌘H) asks main for a handoff once, while no sheet is open, and Try again asks
- * once more. Main is asked from the click, not from a render, so React's double renders never write two handoffs.
+ * The handoff sheet's state: Hand off (⇧⌘H) asks first if the session is mid-turn (PL1), otherwise asks main for a
+ * handoff once, while no sheet is open, and Try again asks once more. Main is asked from the click, not from a render,
+ * so React's double renders never write two handoffs.
  */
-function useHandOff() {
-  const [open, setOpen] = useState<HandingOff | null>(null);
+function useHandOff(views: SessionViews) {
+  const [sheet, setSheet] = useState<HandingOff | null>(null);
+  const [confirming, setConfirming] = useState<{ id: string } | null>(null);
   const write = (id: string) =>
-    setOpen({ id, pending: bridge().handoff.write(id), readOnly: false, again: () => write(id) });
+    setSheet({ id, pending: bridge().handoff.write(id), readOnly: false, again: () => write(id) });
   const read = (file: string, readOnly: boolean) =>
-    setOpen({ id: file, pending: bridge().handoff.read(file), readOnly, again: () => read(file, readOnly) });
+    setSheet({ id: file, pending: bridge().handoff.read(file), readOnly, again: () => read(file, readOnly) });
+  const busy = sheet !== null || confirming !== null;
   return {
-    open,
-    start: (id: string) => open === null && write(id),
-    view: (file: string) => open === null && read(file, true),
+    open: sheet ?? confirming,
+    sheet,
+    confirming,
+    start: (id: string) => {
+      if (busy) return false;
+      if (views.isBusy(id)) setConfirming({ id });
+      else write(id);
+      return true;
+    },
+    proceed: (id: string) => {
+      setConfirming(null);
+      write(id);
+    },
+    cancelConfirm: () => setConfirming(null),
+    view: (file: string) => !busy && read(file, true),
     /** Edit on an auto-started phase's banner (HO4b): the handoff main wrote, to change and start again. */
-    edit: (file: string) => open === null && read(file, false),
-    retry: () => open?.again(),
-    close: () => setOpen(null),
+    edit: (file: string) => !busy && read(file, false),
+    retry: () => sheet?.again(),
+    close: () => setSheet(null),
   };
 }
 
-/** The handoff sheet; nothing while no handoff is open. Saving says where the file went, at the status bar. */
+/** The handoff sheet (or mid-turn confirmation dialog); nothing while neither is open. */
 function HandOffSheet(props: {
   handOff: ReturnType<typeof useHandOff>;
+  views: SessionViews;
   notice: (text: string) => void;
   onStarted: (id: string, message: string) => void;
 }) {
-  const { open, retry, close } = props.handOff;
-  if (!open) return null;
-  return <OpenHandOff key={open.id} open={open} retry={retry} close={close} {...props} />;
+  const { sheet, confirming, retry, close, proceed, cancelConfirm } = props.handOff;
+  if (confirming) {
+    return (
+      <RunningHandOff
+        key={confirming.id}
+        id={confirming.id}
+        views={props.views}
+        onReady={() => proceed(confirming.id)}
+        onGone={() => {
+          cancelConfirm();
+          props.notice("The session closed before its handoff could be written.");
+        }}
+        onCancel={cancelConfirm}
+      />
+    );
+  }
+  if (!sheet) return null;
+  return <OpenHandOff key={sheet.id} open={sheet} retry={retry} close={close} {...props} />;
+}
+
+/** Wraps a mid-turn session for `RunningHandoffDialog` so it watches both turn end and session archive. */
+function RunningHandOff(props: {
+  id: string;
+  views: SessionViews;
+  onReady: () => void;
+  onGone: () => void;
+  onCancel: () => void;
+}) {
+  const { id, views, onReady, onGone, onCancel } = props;
+  const plan = usePlan(id);
+  const [session] = useState(() => ({
+    isIdle: () => !views.isBusy(id),
+    isGone: () => !views.has(id),
+    subscribe: (fn: () => void) => {
+      const offViews = views.subscribe(fn);
+      const offClient = views.has(id) ? views.client(id).subscribe(fn) : () => undefined;
+      return () => {
+        offClient();
+        offViews();
+      };
+    },
+    interrupt: () => {
+      if (views.has(id)) views.client(id).send({ type: "interrupt" });
+    },
+  }));
+  return (
+    <Suspense fallback={null}>
+      <RunningHandoffDialog
+        mac={mac}
+        phase={plan?.current ?? null}
+        session={session}
+        onReady={onReady}
+        onGone={onGone}
+        onCancel={onCancel}
+      />
+    </Suspense>
+  );
 }
 
 /** The open sheet, with the default model read as it opens for Next session's model chip. */
@@ -2053,7 +2126,7 @@ function App({ views }: { views: SessionViews }) {
       .sendWhenRunning(id, message)
       .catch((err: unknown) => setNotice(`The phase's message wasn't sent: ${errorText(err)}`));
   };
-  const handOff = useHandOff();
+  const handOff = useHandOff(views);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && rowActions.archive(shown.info.id);
@@ -2518,7 +2591,7 @@ function App({ views }: { views: SessionViews }) {
         onStarted={started}
         onClose={() => setPhaseFor(null)}
       />
-      <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
+      <HandOffSheet handOff={handOff} views={views} notice={setNotice} onStarted={started} />
       <Feedback view={viewName(route, shown?.info)} onSaved={setNotice} />
       <Overlays
         open={overlay}
