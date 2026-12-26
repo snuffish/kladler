@@ -2700,8 +2700,8 @@ async function draw(at: HTMLElement): Promise<void> {
   onDrafts(draftsKept);
   const views = new SessionViews();
   bridge().sessions((list) => views.sync(list));
-  const { saveTemplate, onDrawingEnded } = bridge();
-  const surfaceHost = { saveTemplate, onDrawingEnded };
+  const { saveTemplate, onDrawingEnded, settings } = bridge();
+  const surfaceHost = { saveTemplate, onDrawingEnded, settings };
   createRoot(at).render(
     <StrictMode>
       {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}

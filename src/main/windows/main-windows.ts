@@ -285,11 +285,7 @@ async function serveFile(
   }
 }
 
-const DRAWINGS_OFF =
-  '<!doctype html><meta charset="utf-8"><style>:root{color-scheme:light dark;font:13px/1.5 system-ui}body{margin:0}</style>' +
-  "Drawings with code are off. Turn them on in Settings › Sessions.";
-
-/** Serves one drawing with code, or a font for one, under the drawing's own policy; a line that says so while they are off. */
+/** Serves one drawing with code, or a font for one, under the drawing's own policy; no drawing while they are off. */
 export async function serveDrawingRequest(
   webDist: string,
   url: string,
@@ -300,7 +296,8 @@ export async function serveDrawingRequest(
   const file = drawingFile(webDist, url);
   if (!file) return new Response("Not found", { status: 404 });
   if ("page" in file) {
-    return new Response(on ? file.page : DRAWINGS_OFF, {
+    if (!on) return new Response("Drawings with code are off", { status: 403 });
+    return new Response(file.page, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Content-Security-Policy": DRAWING_CSP,

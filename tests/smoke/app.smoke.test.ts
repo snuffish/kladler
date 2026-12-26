@@ -154,7 +154,9 @@ describe("the built app", () => {
 """
 sandbox label="Another" "<p>Beside it</p>"`,
       );
-    await (await show("off")).getByText("Drawings with code are off").waitFor();
+    await show("off");
+    await page.getByText("Drawings with code are off.").first().waitFor();
+    expect(await page.locator("iframe").count()).toBe(0);
 
     const file = join(profileDir, "settings.json");
     const flip = async () => {
@@ -179,6 +181,13 @@ sandbox label="Another" "<p>Beside it</p>"`,
     });
     // The window's own, and one for each of two drawings on two surfaces: the first stays in the page, unseen.
     expect(new Set(processes).size).toBe(5);
+    await flip();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');
+    // Off counts at once, for what is shown and what is kept unseen, and Turn on in a drawing's place is the setting.
+    await expect.poll(() => page.locator("iframe").count()).toBe(0);
+    await page.getByRole("button", { name: "Turn on" }).first().click();
+    await drawing.getByText("undefined null false false").waitFor();
+    expect(readFileSync(file, "utf8")).toContain('"codeDrawings": true');
     await flip();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');
     // Neither a surface nor its frames were ever the session's, so they leave with the page.

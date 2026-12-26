@@ -567,7 +567,7 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(page.headers.get("Permissions-Policy")).toBe("focus-without-user-activation=(), vertical-scroll=()");
     const off = await at("?page=secret", false);
-    expect(await off.text()).toMatch(/Drawings with code are off/);
+    expect(off.status).toBe(403);
 
     const font = await at("font/figtree-400-Ab_1.woff2");
     expect(await font.text()).toBe("font");

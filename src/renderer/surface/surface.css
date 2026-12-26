@@ -107,6 +107,17 @@
   color: var(--error);
 }
 
+/* Where a drawing with code would be while they are off: nothing is wrong, so it is calm. */
+.kd-surf-off {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--fg-2);
+}
+.kd-surf-off > .kd-button {
+  margin-left: auto;
+}
+
 /* The shapes of a title, two lines of text and a tile. */
 .kd-surf-loading {
   display: grid;

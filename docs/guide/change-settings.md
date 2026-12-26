@@ -61,7 +61,7 @@ A drawing with code is a small page Claude writes, with sliders to pull, things 
 until you turn it on:
 
 1. Under **Sessions**, set **Drawings with code** to On.
-2. Start a new session. Those already open stay as they were.
+2. Start a new session, since Claude hears of these drawings as a session starts.
 3. Ask for something to try, such as "let me change the angle of a throw and see how far the ball lands".
 
 The page runs sealed off: it has no network, and it can't reach your files, your clipboard or the rest of MoonVane. So

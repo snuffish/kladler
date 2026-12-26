@@ -565,8 +565,11 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
     settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
       for (const other of all.list()) trust(other.id);
     });
-  // It may have been starting as you trusted one, with the folders from before.
-  if (msg.type === "ready") trust(id);
+  // It may have been starting as you trusted one, with the folders from before, or as you changed a setting.
+  if (msg.type === "ready") {
+    trust(id);
+    all.send(id, { type: "code-drawings", on: settingsStore.current.codeDrawings });
+  }
   if (msg.type === "sent") plans.messageSent(id, msg.text);
   if (msg.type === "phase-done") plans.calledDone(id);
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
@@ -1397,6 +1400,9 @@ const settingsStore = new MainSettings({
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
     limits: () => limits.look(),
+    codeDrawings: (on) => {
+      for (const { id } of sessions?.list() ?? []) sessions?.send(id, { type: "code-drawings", on });
+    },
   },
   onZoomed: (factor) => windows.placeTrafficLights(factor),
   onSettingsChanged: () => {

@@ -153,7 +153,8 @@ function formatError(code: string, message: string): Diagnostic[] {
   return [{ severity: "error", code, message, line: 1, col: 1 }];
 }
 
-const SANDBOX_OFF = "Drawings with code are off in the user's Settings, so a surface can't hold a <sandbox>";
+const SANDBOX_OFF =
+  "The user has drawings with code off, so a surface can't hold a <sandbox>, and they don't see one that is open";
 
 const holdsCode = (node: DslNode): boolean => node.kind === "sandbox" || node.children.some(holdsCode);
 
@@ -173,6 +174,7 @@ export class SurfaceBroker {
   /** By the id of the user's message each was taken before, oldest first. */
   private checkpoints = new Map<string, Checkpoint>();
   private macros: MacroSet = NO_MACROS;
+  /** Whether a surface may hold a `sandbox`: the setting for drawings with code is on (decision 0095). */
   codeAllowed = false;
 
   constructor(
@@ -183,11 +185,6 @@ export class SurfaceBroker {
   /** Lets surfaces and patches from now on use the project's macros. */
   useMacros(macros: MacroSet): void {
     this.macros = macros;
-  }
-
-  /** Lets surfaces from now on hold a `sandbox`: the setting for drawings with code is on (decision 0095). */
-  allowCode(): void {
-    this.codeAllowed = true;
   }
 
   /** What is wrong with a surface that holds a `sandbox` while drawings with code are off, if it does. */

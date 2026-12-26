@@ -1248,7 +1248,8 @@ At each start main asks `worktreeRepository` whether the session's folder is one
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
 worktree is the fingerprint kept for it.
 
-Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`).
+Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`). It does the same with whether
+drawings with code are on (`CodeDrawingsMsg`), so the next surface that holds one is refused as soon as you turn them off.
 A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window

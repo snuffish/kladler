@@ -5,13 +5,14 @@ import figtree400 from "@fontsource/figtree/files/figtree-latin-400-normal.woff2
 import figtree600 from "@fontsource/figtree/files/figtree-latin-600-normal.woff2?url";
 import mono400 from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2?url";
 import { DRAWING_COLOURS, type DslNode, type EvalScope, type JsonObject, type JsonValue } from "@moonvane/dsl";
-import { RotateCcw } from "lucide-react";
+import { Power, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { DrawingEnd } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { errorText } from "../error-text.js";
 import { REDUCED } from "./DrawingNode.js";
 import { bodyOf, strOf } from "./data-primitives.js";
-import { useSurfaceHost } from "./host.js";
+import { useCodeDrawings, useSurfaceHost } from "./host.js";
 import { useTransientPending } from "./primitives.js";
 import { Problem } from "./States.js";
 
@@ -234,8 +235,40 @@ type SandboxProps = {
 
 export function SandboxNode(props: SandboxProps) {
   const body = bodyOf(props.node, props.scope);
+  const on = useCodeDrawings();
   // Another page is another drawing, which hasn't ended.
-  return <CodeDrawing key={body} {...props} body={body} />;
+  if (on) return <CodeDrawing key={body} {...props} body={body} />;
+  const label = labelOf(props);
+  return (
+    <figure className="kd-surf-drawing" aria-label={label} {...props.attrs}>
+      <figcaption className="kd-surf-flow-head">
+        <span className="kd-surf-flow-title">{label}</span>
+        {props.pin}
+      </figcaption>
+      {on === false && <DrawingsOff />}
+    </figure>
+  );
+}
+
+const labelOf = ({ node, scope }: Pick<SandboxProps, "node" | "scope">) => strOf(node.props.label, scope) ?? "Drawing";
+
+/** Stands where a drawing would while the setting is off, and turns it on. */
+function DrawingsOff() {
+  const { settings } = useSurfaceHost();
+  const [problem, setProblem] = useState<string>();
+  const turnOn = () => settings.set("codeDrawings", "on").catch((err: unknown) => setProblem(errorText(err)));
+  return (
+    <>
+      <div className="kd-surf-off">
+        <Power className="kd-surf-icon" aria-hidden="true" />
+        <span>Drawings with code are off.</span>
+        <Button variant="secondary" onClick={() => void turnOn()}>
+          Turn on
+        </Button>
+      </div>
+      {problem && <Problem title="They couldn't be turned on:">{problem}</Problem>}
+    </>
+  );
 }
 
 /** A press counts for a few seconds in the page, and each action is a message to Claude. */
@@ -256,7 +289,7 @@ const titleOf = (ended: DrawingEnd | undefined): string => {
 
 /** A page while it runs, what went wrong in it, and once it ended by itself a way to run it again. */
 function CodeDrawing({ node, scope, onAction, attrs, streaming, pin, body }: SandboxProps & { body: string }) {
-  const label = strOf(node.props.label, scope) ?? "Drawing";
+  const label = labelOf({ node, scope });
   const [ended, setEnded] = useState<DrawingEnd>();
   const [wrong, setWrong] = useState<string>();
   const [sent, send] = useTransientPending(BETWEEN_ACTIONS_MS);

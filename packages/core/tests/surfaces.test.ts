@@ -560,7 +560,7 @@ describe("SurfaceController & SurfaceFeature", () => {
     const feature = createSurfaceFeature(broker);
     expect(feature.mcpServers[SURFACE_SERVER_NAME]).toBeDefined();
     expect(feature.prompt).toBe(SURFACE_PROMPT);
-    broker.allowCode();
+    broker.codeAllowed = true;
     expect(createSurfaceFeature(broker, { extraPrompt: "Macros" }).prompt).toBe(
       `${SURFACE_PROMPT}\n\n${CODE_DRAWING_PROMPT}\n\nMacros`,
     );
@@ -824,7 +824,7 @@ describe("surface tools", () => {
     expect(patched.text).toContain("[sandbox-off]");
     expect(broker.snapshot()[0]?.surface.children).toHaveLength(1);
 
-    broker.allowCode();
+    broker.codeAllowed = true;
     const now = await call("surface_patch", { dsl: `patch "p" { append @p { ${sandbox} } }` });
     expect(now.isError).toBe(false);
   });

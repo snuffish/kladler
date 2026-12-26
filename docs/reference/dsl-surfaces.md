@@ -114,7 +114,9 @@ tokens by what they are for. Claude draws 480 to 560 wide, because the stage bes
 A `sandbox` holds a page of HTML, CSS and script that Claude wrote, for a drawing that has to compute. It runs in a
 frame that is sealed off from the window ([decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)), and only
 while *Drawings with code* is on in [Settings](settings.md#sessions). While it is off, a surface with a `sandbox` is
-refused (`sandbox-off`), and one from an earlier session says that they are off. While it is on,
+refused (`sandbox-off`). Turning it off counts at once, in the sessions that run too: each drawing stops, and a line in its
+place says that they are off, with *Turn on*. Turned on again, each starts over
+([decision NNNN](../decisions/NNNN-off-stops-every-drawing-with-code.md)). In a session started while it is on,
 `CODE_DRAWING_PROMPT` follows `SURFACE_PROMPT` and says when a drawing has to compute, and how to write one.
 
 - **What it can reach:** nothing but itself. It has no network, no links that open, no storage and no access to the

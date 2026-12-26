@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SurfaceHost } from "../../../src/renderer/surface/host.js";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
-import { renderInApp } from "../../helpers/surface-host.js";
+import type { SettingsSnapshot } from "../../../src/shared/ipc.js";
+import { renderInApp, withCodeDrawings } from "../../helpers/surface-host.js";
 
 const DARK = "(prefers-color-scheme: dark)";
 const queries = new Map<string, EventTarget & { matches: boolean }>();
@@ -51,6 +52,37 @@ describe("a drawing with code", () => {
     expect(frame().getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame().src).toMatch(/^drawing:\/\/d-[a-f\d-]+\/\?page=/);
     expect(pageOf()).toContain("<b>50 % & more</b>");
+  });
+
+  it("stops at once when the user turns them off, and starts over when they turn them on", async () => {
+    const set = vi.fn(async () => undefined);
+    let flip: (on: boolean) => void = () => undefined;
+    const settings: SurfaceHost["settings"] = {
+      onChange: (fn) => {
+        flip = (on) => act(() => fn({ codeDrawings: on } as SettingsSnapshot));
+        fn({ codeDrawings: true } as SettingsSnapshot);
+        return () => undefined;
+      },
+      set,
+    };
+    renderInApp(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />, { onDrawingEnded, settings });
+    const { src } = frame();
+    act(() => ends(new URL(src).host, "memory"));
+    flip(false);
+    expect(screen.queryByTitle("A simulation")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("figure", { name: "A simulation" }).textContent).toContain("Drawings with code are off.");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Turn on" })));
+    expect(set.mock.calls).toEqual([["codeDrawings", "on"]]);
+    flip(true);
+    expect(frame().src).not.toBe(src);
+  });
+
+  it("says why they couldn't be turned on", async () => {
+    const settings = withCodeDrawings(false, () => Promise.reject(new Error("The disk is full")));
+    renderInApp(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />, { onDrawingEnded, settings });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Turn on" })));
+    expect(screen.getByRole("alert").textContent).toContain("The disk is full");
   });
 
   it("is as tall as its page says, between a least and a most, and hears only its own page", () => {
