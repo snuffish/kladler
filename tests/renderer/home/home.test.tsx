@@ -60,6 +60,12 @@ async function folders() {
   await press("o", { ctrlKey: true });
   return screen.findByRole("menu", { name: "Folder" });
 }
+/** The menu of the model. */
+function models() {
+  fireEvent.click(button(/^Model/));
+  return screen.getByRole("menu", { name: "Model" });
+}
+const pickModel = (key: string) => fireEvent.keyDown(models(), { key });
 /** The menu of where the message goes. */
 async function where() {
   fireEvent.click(button(/^Where it runs/));
@@ -112,7 +118,7 @@ describe("home", () => {
     expect(button(/^Send/).disabled).toBe(true);
     write("  Plan the release  ");
     fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "plan" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
+    pickModel("3");
     expect(onStart).not.toHaveBeenCalled();
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() =>
@@ -162,16 +168,16 @@ describe("home", () => {
       write("Do #4211");
       await act(async () => void fireEvent.keyDown(await where(), { key: "2" }));
     };
-    const select = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name });
-    const pick = (name: string, value: string) => fireEvent.change(select(name), { target: { value } });
+    const mode = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Mode" });
+    const pickMode = (value: string) => fireEvent.change(mode(), { target: { value } });
     const send = () => act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
     const sent = { text: "Do #4211", images: [] };
 
     it("shows the mode and model of its sessions, and leaves them as they are unless you pick", async () => {
       const { onStart } = await home({ readFolder: reads(its) });
-      expect([select("Mode").value, select("Model").value]).toEqual(["", ""]);
+      expect([mode().value, button(/^Model/).textContent]).toEqual(["", "Opus 5.5 · high▾"]);
       await coordinate();
-      expect([select("Mode").value, select("Model").value]).toEqual(["auto", "opus"]);
+      expect([mode().value, button(/^Model/).textContent]).toEqual(["auto", "Opus▾"]);
       expect(screen.queryByText(/^The coordinator of/)).toBeNull();
       await send();
       expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "auto", "opus"), sent, "coordinate");
@@ -195,7 +201,7 @@ describe("home", () => {
       };
       const { onStart } = await home({ readFolder });
       await coordinate();
-      pick("Model", "haiku");
+      pickModel("4");
       await send();
       expect(onStart).not.toHaveBeenCalled();
       await act(async () => answer());
@@ -209,12 +215,12 @@ describe("home", () => {
     ])("says what another pick changes, with %i running", async (running, keeps) => {
       const { onStart } = await home({ readFolder: reads({ ...its, running }) });
       await coordinate();
-      pick("Mode", "");
+      pickMode("");
       const note = await screen.findByText(/^The coordinator of kladler takes this/);
       const says = "The coordinator of kladler takes this. The sessions it starts from now on use";
       expect(note.textContent).toBe(`${says} Default mode and Opus.${keeps}`);
-      pick("Mode", "plan");
-      pick("Model", "");
+      pickMode("plan");
+      pickModel("1");
       expect(note.textContent).toBe(`${says} Plan and Opus 5.5 · high.${keeps}`);
       await send();
       expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "plan"), sent, "coordinate");
@@ -524,11 +530,40 @@ describe("home", () => {
 
   it("names the model a session starts on without a pick, and offers every mode after the user's own", async () => {
     await home();
-    const options = (name: string) => [...screen.getByRole<HTMLSelectElement>("combobox", { name }).options];
-    expect(options("Model")[0]?.textContent).toBe("Opus 5.5 · high");
-    expect(options("Mode").map((o) => o.textContent)).toEqual([
-      ...["Default mode", "Ask first", "Accept edits", "Plan", "Auto"],
+    const { options } = screen.getByRole<HTMLSelectElement>("combobox", { name: "Mode" });
+    expect([...options].map((o) => o.textContent)).toEqual([
+      "Default mode",
+      "Ask first",
+      "Accept edits",
+      "Plan",
+      "Auto",
     ]);
+    const rows = within(models()).getAllByRole("menuitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "Opus 5.5 · highfrom your Claude Code settings1",
+      ...["Opusfor complex work2", "Sonnetfaster3", "Haikufastest4"],
+    ]);
+    expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual(["true", null, null, null]);
+  });
+
+  it("goes back to the message once a model is picked, and to its button with Esc", async () => {
+    await home();
+    fireEvent.click(within(models()).getByRole("menuitem", { name: /^Haiku/ }));
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(screen.queryByRole("menu")).toBeNull();
+    // A real click focuses the button.
+    button("Model: Haiku").focus();
+    const menu = models();
+    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+    await press("Escape");
+    await waitFor(() => expect(document.activeElement).toBe(button("Model: Haiku")));
+  });
+
+  it("hears a model's number pressed before its menu has the focus", async () => {
+    await home();
+    models();
+    fireEvent.keyDown(document.querySelector("button[aria-label^='Model']") as HTMLElement, { key: "3" });
+    expect(button("Model: Sonnet")).toBeTruthy();
   });
 
   it("waits for a folder when there is none, keeping what is written", async () => {
@@ -690,7 +725,7 @@ describe("home", () => {
     it("opens the New plan sheet with N for the folder, the picks and the message, and leaves home as it was", async () => {
       const { onNewPlan, onRunPlan } = await home({ openPlans });
       write(" Keep the old API working. ");
-      fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
+      pickModel("3");
       fireEvent.keyDown(await menu(), { key: "n" });
       // The message is the plan's goal, so phase 1 doesn't get it a second time.
       const first = { text: "", images: [] };
@@ -707,7 +742,7 @@ describe("home", () => {
       const { onNewPlan } = await home({ openPlans: later });
       await where();
       // The menu's button still has the focus when P comes, and N is one of the plans' keys.
-      fireEvent.keyDown(document.querySelector(".kd-home-where") as HTMLElement, { key: "p" });
+      fireEvent.keyDown(document.querySelector("button[aria-label^='Where it runs']") as HTMLElement, { key: "p" });
       expect(later).toHaveBeenCalledTimes(1);
       fireEvent.keyDown(screen.getByRole("menu"), { key: "n" });
       expect(onNewPlan).not.toHaveBeenCalled();

@@ -24,7 +24,8 @@ import { modKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { bashCommand } from "../session/session-client.js";
 import { folderName, shortPath } from "../window/sessions.js";
-import { MODELS, MODES } from "./choices.js";
+import { MODES } from "./choices.js";
+import { ModelMenu } from "./ModelMenu.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
 import type { Busy } from "./WorktreeNote.js";
 
@@ -266,7 +267,7 @@ const picksOf = ({ mode, model }: HomeProps["draft"], its: Picked | undefined): 
   model: model === undefined ? (its?.model ?? null) : model,
 });
 
-/** The mode and the model, which look like the buttons beside them. */
+/** The mode, a select that looks like the buttons beside it, and the model. */
 function Picks({ draft, picks, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"> & { picks: Picked }) {
   const { mode, model } = picks;
   return (
@@ -287,20 +288,14 @@ function Picks({ draft, picks, defaultModel }: Pick<HomeProps, "draft" | "defaul
           ))}
         </select>
       </span>
-      <span className="kd-select">
-        <select
-          className="kd-home-pick"
-          aria-label="Model"
-          value={model ?? ""}
-          onChange={(e) => draft.setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
-        >
-          {MODELS.map((m) => (
-            <option key={m.label} value={m.value ?? ""}>
-              {m.value === null ? (defaultModel ?? m.label) : m.label}
-            </option>
-          ))}
-        </select>
-      </span>
+      <ModelMenu
+        model={model}
+        defaultModel={defaultModel}
+        onPick={(to) => {
+          draft.setModel(to);
+          draft.focus();
+        }}
+      />
     </>
   );
 }
