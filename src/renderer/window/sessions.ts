@@ -3,7 +3,7 @@ import type { Pull } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
-import { asksYou, cloudEnded, cloudSaid, pushWords } from "../../shared/cards.js";
+import { asksYou, cloudEnded, cloudSaid, pushedSince, pushWords } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
@@ -291,9 +291,10 @@ function cloudStatus(s: CloudRow, now: number): Pick<SessionEntry, "ring" | "sta
  */
 export function cloudRows(sessions: readonly CloudRow[], now: number): WorkspaceEntry[] {
   return sessions.map((s) => {
+    const since = pushedSince(s).length;
     const entry: SessionEntry = {
       ...{ id: s.id, name: s.name, ...cloudStatus(s, now) },
-      ...(s.home && { home: clockTime(s.home.at, now) }),
+      ...(s.home && { home: since > 0 ? `${since} pushed since` : clockTime(s.home.at, now) }),
       path: `cloud · ${s.repository.replace(/^.*\//, "")} @ ${s.branch.replace(/^claude\//, "")}`,
       project: "claude.ai",
       activeAt: Math.max(s.pushed?.at ?? s.openedAt, s.pull?.said?.at ?? 0, s.pull?.ended?.at ?? 0),

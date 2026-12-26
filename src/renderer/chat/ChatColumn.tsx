@@ -1,5 +1,5 @@
 import type { Card } from "@moonvane/core/protocol";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import { bridge } from "../bridge.js";
@@ -55,6 +55,17 @@ function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFol
   return following ? followKey(following.offer) : "";
 }
 
+/** What stands there once no phase is done: the work items, else what the cloud pushed since. */
+function lastInBand(
+  { busy, working, fromCloud }: ChatColumnProps,
+  after: string,
+  following: ReturnType<typeof useFollow>,
+): { key: string; card: ReactNode } {
+  if (following) return { key: after, card: <FollowCard following={following} /> };
+  // Under a turn that runs the worktree stays as it is.
+  return busy || working || after || !fromCloud ? { key: after, card: null } : fromCloud;
+}
+
 export type ChatColumnProps = ChatSlotProps &
   Pick<
     ChatLogProps,
@@ -75,6 +86,8 @@ export type ChatColumnProps = ChatSlotProps &
     watchWaits: WatchWaits;
     /** What to do to the session's work item when its pull request opens or is merged (plan DO16). */
     follow: FollowSource;
+    /** What a cloud session pushed after it was brought home to this one, and a name for it; null for nothing. */
+    fromCloud?: { key: string; card: ReactNode } | null;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
     onWriteHandoff: () => void;
     /** The Phase done card's Review the changes, once the plan is done: the branch in the Review tab. */
@@ -123,6 +136,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const { phase, putAway } = usePhaseDone(props.watchPhases);
   const following = useFollow(props.follow);
   const after = afterCards(phase, following);
+  const last = lastInBand(props, after, following);
   const [oldest] = props.cards;
   const since = oldest && waits.since.get(oldest.id);
   // Remounting the turn for each Ask phase N starts it on an empty question.
@@ -222,7 +236,7 @@ export function ChatColumn(props: ChatColumnProps) {
         onReview={props.onReview}
         keys={props.visible}
         held={held}
-        childId={after}
+        childId={last.key}
         onHandOff={(id) => {
           props.answer(id, { compact: false });
           props.onWriteHandoff();
@@ -241,7 +255,7 @@ export function ChatColumn(props: ChatColumnProps) {
             }}
           />
         ) : (
-          following && <FollowCard following={following} />
+          last.card
         )}
       </WaitingBand>
       <Composer
