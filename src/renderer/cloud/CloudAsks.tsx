@@ -4,13 +4,14 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import type { HomeAnswer, HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import type { Apart } from "../../main/coordinator/worktrees.js";
 import { cloudEnded } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import { type AskActs, useAskKeys } from "../chat/ask-keys.js";
 import { typing } from "../keys.js";
 import "../session/archive-ask.css";
-import { counted } from "../window/sessions.js";
+import { hasBoth, movedOn } from "./since-words.js";
 
 type Words = [strong: string, says: string];
 
@@ -19,11 +20,7 @@ function apartWords(session: CloudRow, said: HomeAsk["said"], apart: NonNullable
   const host = cloudHost(session.repository);
   // Not brought home before, it is a branch of yours by that name.
   const side = session.home ? "worktree" : "branch";
-  const { mine, theirs } = apart;
-  const has =
-    mine > 0
-      ? `The ${side} has ${counted(mine, "commit")} that ${host} lacks, and ${host} has ${theirs} that it lacks.`
-      : `The ${side} has changes you haven’t committed, in files that ${host} has changed in ${counted(theirs, "newer commit")}.`;
+  const has = hasBoth(session, `The ${side}`, apart);
   const also =
     said === "asks"
       ? " The session here gets Claude’s question, and it leaves Needs you."
@@ -120,6 +117,36 @@ export function HomeAsks(props: {
           Open on claude.ai
         </Button>
       )}
+      <Button variant="quiet" kbd="Esc" onClick={onNotNow}>
+        Not now
+      </Button>
+    </Notice>
+  );
+}
+
+/** Get N commits, where the worktree and the repository both have what the other lacks. */
+export function GetAsks(props: {
+  session: CloudRow;
+  /** The button that asks: "Get 2 commits". */
+  name: string;
+  apart: Apart;
+  keys: boolean;
+  listed: boolean;
+  /** They are being merged. */
+  busy: boolean;
+  onMerge: () => void;
+  onNotNow: () => void;
+}) {
+  const { session, name, apart, keys, listed, busy, onMerge, onNotNow } = props;
+  const words: Words = [
+    `Your worktree and ${cloudHost(session.repository)} have both moved on.`,
+    movedOn(session, "The worktree", apart),
+  ];
+  return (
+    <Notice {...{ name, words, keys, listed }} acts={busy ? {} : { Enter: onMerge, Escape: onNotNow }}>
+      <Button variant="primary" kbd="↵" disabled={busy} onClick={onMerge}>
+        Merge them
+      </Button>
       <Button variant="quiet" kbd="Esc" onClick={onNotNow}>
         Not now
       </Button>

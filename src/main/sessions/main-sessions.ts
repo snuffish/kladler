@@ -28,7 +28,15 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
-import { type HomeAnswer, type HomeAsk, homeAnswerOf, homeAsk, homeBrief, questionOf } from "../cloud/cloud-home.js";
+import {
+  type HomeAnswer,
+  type HomeAsk,
+  homeAnswerOf,
+  homeAsk,
+  homeBrief,
+  mergeWords,
+  questionOf,
+} from "../cloud/cloud-home.js";
 import type { PullChange } from "../cloud/cloud-pull-draft.js";
 import { type openAzurePull, pullTextOf } from "../cloud/cloud-pull-open.js";
 import { type CloudSession, type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
@@ -38,7 +46,7 @@ import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
 import type { Words } from "../coordinator/words.js";
-import type { Worktrees } from "../coordinator/worktrees.js";
+import type { Apart, Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
@@ -115,6 +123,8 @@ const CLOUD_DIFF = "cloud:diff";
 const CLOUD_LINES = "cloud:lines";
 const CLOUD_IMAGE = "cloud:image";
 const CLOUD_HOME = "cloud:home";
+const CLOUD_GET = "cloud:get";
+const CLOUD_LEAVE = "cloud:leave";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -316,7 +326,10 @@ export interface MainSessionsDeps<
   workedIn: () => Promise<string[]>;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
-  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull" | "moved">;
+  cloudSessions: Pick<
+    CloudSessions,
+    "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull" | "moved" | "caughtUp"
+  >;
   /** Reads GitHub for the cloud sessions' rows. */
   cloudWatch: Pick<CloudWatch, "look">;
   originBranches: typeof originBranches;
@@ -816,7 +829,7 @@ export function serveSessions<
       failed: err instanceof Error ? err.message : String(err),
     }));
     // The row first: a session that doesn't get ready, or not before MoonVane quits, is listed all the same.
-    await cloudSessions.broughtHome(session.id, cwd, questionOf(session));
+    await cloudSessions.broughtHome(session.id, { cwd, took: questionOf(session), sha, got: apart === null });
     const brief = homeBrief(session, work, await readBefore(session), apart && { ...apart, merge: answer === "merge" });
     return { session: await sessions.startWith(cwd, session.name, brief) };
   };
@@ -828,6 +841,48 @@ export function serveSessions<
       comingHome.get(session.id) ?? bringHome(session, answer).finally(() => comingHome.delete(session.id));
     comingHome.set(session.id, coming);
     return coming;
+  });
+  const getting = new Map<string, Promise<Apart | null>>();
+  /** Gets what the branch got since; `into` is the session that is to merge it where one asked, by its id. */
+  const getSince = async (session: CloudSession, merge: boolean, into: string | null) => {
+    const { folder, branch, pushed, home } = session;
+    const there = sessions.list().filter((s) => s.cwd === home?.cwd);
+    const cwd = there[0]?.cwd;
+    if (!pushed || cwd === undefined)
+      throw new Error("The session it was brought home to isn't open. Bring it home again.");
+    // New files under a turn that runs aren't the ones Claude has read.
+    const still = () => {
+      if (sessions.worksIn(cwd)) throw new Error("Claude is at work in that worktree. Get them when it is done.");
+    };
+    still();
+    const apart = await worktrees.apart(folder, branch, pushed.sha);
+    if (apart && !merge) return apart;
+    // Apart it moves nothing, and has origin's branch there to merge.
+    await worktrees.makeOn(folder, branch, { sha: pushed.sha, asItIs: apart !== null, still });
+    if (apart) {
+      const words = mergeWords(session, apart);
+      const asked = there.filter((s) => into === null || s.id === into);
+      if (!asked.some((s) => sessions.say(s.id, words, { who: "moonvane", label: "from the cloud" })))
+        throw new Error("The session it was brought home to isn't running. Start it again first.");
+    }
+    await cloudSessions.caughtUp(session.id, pushed.sha, apart === null);
+    // A read that was under way may have listed them from before.
+    void cloudWatch.look();
+    return null;
+  };
+  handle(CLOUD_GET, (arg, merge, into) => {
+    if (typeof merge !== "boolean" || (into !== null && typeof into !== "string"))
+      throw new Error("MoonVane got a cloud session's commits asked for in a way it can't read.");
+    const session = cloudSessions.get(idOf(arg));
+    // Pressed twice, it is told once.
+    const get = getting.get(session.id) ?? getSince(session, merge, into).finally(() => getting.delete(session.id));
+    getting.set(session.id, get);
+    return get;
+  });
+  handle(CLOUD_LEAVE, (arg) => {
+    const { id, pushed } = cloudSessions.get(idOf(arg));
+    if (!pushed) throw new Error("This cloud session has pushed nothing yet");
+    return cloudSessions.caughtUp(id, pushed.sha, false);
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {

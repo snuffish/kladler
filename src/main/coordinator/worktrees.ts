@@ -327,11 +327,16 @@ export class Worktrees {
    * branch here follows origin's, so a push from the worktree goes on in the same pull request; one of yours by that
    * name is only moved forward, and so is a worktree that is there from before, which keeps what you did in it.
    * With `asItIs` neither is moved. `sha` is the newest commit origin's was seen at, for a branch that is gone there.
+   * `still` is asked right before a worktree that is there changes, and stops it by throwing.
    * Resolves with the same place in the worktree as `folder` is in its checkout, or the worktree itself where the branch
    * has no such folder. Rejects with why, and then nothing new is left of it.
    */
-  makeOn(folder: string, branch: string, how: { sha?: string; asItIs?: boolean } = {}): Promise<string> {
-    const { sha, asItIs = false } = how;
+  makeOn(
+    folder: string,
+    branch: string,
+    how: { sha?: string; asItIs?: boolean; still?: () => void } = {},
+  ): Promise<string> {
+    const { sha, asItIs = false, still } = how;
     return this.#inTurn(async () => {
       const repository = await this.#repositoryFor(folder);
       const dir = join(this.root, folderOf(repository), treeOf(branch));
@@ -348,8 +353,10 @@ export class Worktrees {
           undo.push(() => git(folder, ["update-ref", "-d", ref]));
         }
         await this.#backOn(dir, folder, branch);
-        if (worktreeRepository(this.root, dir) !== null) await goOnIn(dir, folder, branch, asItIs);
-        else {
+        if (worktreeRepository(this.root, dir) !== null) {
+          still?.();
+          await goOnIn(dir, folder, branch, asItIs);
+        } else {
           await branchFromOrigin(folder, branch, asItIs, undo);
           const copies = { from: checkout, files: await includedIn(checkout) };
           const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies };

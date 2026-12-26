@@ -4,6 +4,7 @@
 import { Suspense, useEffect, useState } from "react";
 import type { HomeAnswer, HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import type { Apart } from "../../main/coordinator/worktrees.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
@@ -45,6 +46,9 @@ export function OpenCloud(props: {
   // The newest commit as Open a pull request… was pressed; null while its sheet is closed.
   const [pullOf, setPullOf] = useState<string | null>(null);
   const [bringing, setBringing] = useState(false);
+  // What each side has, once Get N commits asks whether to merge, and the newest commit then: another makes it old.
+  const [apart, setApart] = useState<{ sha: string | undefined; has: Apart } | null>(null);
+  const { sha } = session.pushed ?? {};
   // Review needs a pushed branch and the branch it started from to compare with.
   const reviewable = session.pushed !== null && session.from !== null;
   // Asked from the row's menu and by ⌘⌫ too, and Review would cover it.
@@ -86,7 +90,21 @@ export function OpenCloud(props: {
         }}
         asks={asked?.asks ?? null}
         keys={props.keys}
-        onNotNow={props.onNotNow}
+        onNotNow={() => {
+          setApart(null);
+          props.onNotNow();
+        }}
+        onGet={(merge) => {
+          setBringing(true);
+          void bridge()
+            .cloud.get(id, merge, null)
+            .then(
+              (has) => setApart(has && { sha, has }),
+              (err: unknown) => onError(errorText(err)),
+            )
+            .finally(() => setBringing(false));
+        }}
+        apart={apart?.sha === sha ? (apart?.has ?? null) : null}
         bringing={bringing}
         onShowLocal={props.onShowLocal}
         readWork={cloudWork}
