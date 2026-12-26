@@ -17,13 +17,13 @@ export const MODES: { value: PermissionMode; label: string; note: string }[] = [
 
 /**
  * The models a session can start with, as Claude Code's aliases; null keeps the one from the user's settings, shown as the
- * model that is (`defaultModel`) once main knows.
+ * model that is (`defaultModel`) once main knows. `note` is what home's menu says of each.
  */
-export const MODELS: { value: string | null; label: string }[] = [
-  { value: null, label: "Default model" },
-  { value: "opus", label: "Opus" },
-  { value: "sonnet", label: "Sonnet" },
-  { value: "haiku", label: "Haiku" },
+export const MODELS: { value: string | null; label: string; note: string }[] = [
+  { value: null, label: "Default model", note: "from your Claude Code settings" },
+  { value: "opus", label: "Opus", note: "for complex work" },
+  { value: "sonnet", label: "Sonnet", note: "faster" },
+  { value: "haiku", label: "Haiku", note: "fastest" },
 ];
 
 /** Plans that get a number key. */
