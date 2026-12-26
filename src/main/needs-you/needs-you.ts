@@ -82,10 +82,10 @@ function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
   if (how === "ended") return { outcome: "expired", said: "Its session ended" };
   if (how === undefined) return { outcome: "dismissed", said: "Closed in its session" };
   if ("status" in how) return surfaceResolution(how);
-  // A held compact that is cancelled lets the compact go on, so work never stops on it.
+  // A cancelled compact card was never answered by the user (for example, Claude Code compacted by itself).
   if ("cancelled" in how)
     return kind === "compact"
-      ? { outcome: "answered", said: "Compact" }
+      ? { outcome: "expired", said: cutSaid(how.cancelled) }
       : { outcome: "dismissed", said: cutSaid(how.cancelled) };
   return answerResolution(how.answer);
 }

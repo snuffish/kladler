@@ -121,8 +121,8 @@ function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
   let inPlan = false;
   let held = false;
   let asking: AbortController | null = null;
-  const close = () => {
-    asking?.abort();
+  const close = (reason?: string) => {
+    asking?.abort(reason);
     asking = null;
   };
   return {
@@ -136,7 +136,7 @@ function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
     before: (trigger: "manual" | "auto"): SyncHookJSONOutput => {
       if (trigger !== "auto" || !inPlan) return {};
       if (held) {
-        close();
+        close("Claude Code compacted by itself");
         return {};
       }
       held = true;
@@ -147,7 +147,8 @@ function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
         reason: "MoonVane held this automatic compact once: the user can hand off to a fresh session instead.",
       };
     },
-    after: close,
+    after: (trigger: "manual" | "auto") =>
+      close(trigger === "manual" ? "Compacted manually" : "Claude Code compacted by itself"),
   };
 }
 
@@ -204,8 +205,9 @@ function buildCombinedFeature(
     PostCompact: [
       {
         hooks: [
-          async () => {
-            compact.after();
+          async (input) => {
+            const trigger = (input as { trigger?: "manual" | "auto" }).trigger ?? "auto";
+            compact.after(trigger);
             return {};
           },
         ],

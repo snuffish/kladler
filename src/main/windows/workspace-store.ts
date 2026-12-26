@@ -28,6 +28,7 @@ import {
 import { modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import type { OpenSession, ReviewPull, Sessions, StartsWith } from "../sessions/sessions.js";
+import type { LaunchFailure } from "./launch-failures.js";
 
 /**
  * The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026).
@@ -42,7 +43,8 @@ export type WorkspaceStoreDeps = {
   file: string;
   onChange: (workspaces: Workspace[]) => void;
   onSaveError: (err: unknown) => void;
-  onError?: (what: string, err: unknown) => string;
+  /** Logs what a launch couldn't do, and answers with its id in the log. */
+  onError: (what: string, err: unknown) => string;
 };
 
 export type RestoreOptions = {
@@ -52,7 +54,7 @@ export type RestoreOptions = {
 
 export type RestoreResult = {
   first: string | null;
-  failures: Promise<string[]>;
+  failures: Promise<LaunchFailure[]>;
   /** When MoonVane quit last; null when it ended without a quit. */
   quitAt: number | null;
 };
@@ -142,9 +144,10 @@ export class WorkspaceStore {
    */
   async restore(sessions: Sessions, opts: RestoreOptions): Promise<RestoreResult> {
     this.sessions = sessions;
-    const failures: string[] = [];
-    const fail = (what: string, err: unknown) => {
-      failures.push(this.formatError(what, err));
+    const failures: LaunchFailure[] = [];
+    const fail = (what: string, err: unknown, session: string | null = null) => {
+      const why = err instanceof Error ? err.message : String(err);
+      failures.push({ session, what, why, id: this.deps.onError(what, err) });
     };
     const saved = await readOpenSessions(this.deps.file).catch((err: unknown) => {
       fail("Reading the open sessions", err);
@@ -179,7 +182,7 @@ export class WorkspaceStore {
       back: s.ready.then(
         () => true,
         (err: unknown) => {
-          fail(`Resuming the session in ${s.cwd}`, err);
+          fail(`Resuming the session in ${s.cwd}`, err, s.id);
           return false;
         },
       ),
@@ -204,11 +207,6 @@ export class WorkspaceStore {
       fail(`Starting a session in ${cwd}`, err);
       return { first: back[0]?.id ?? null, failures: settled(), quitAt };
     }
-  }
-
-  private formatError(what: string, err: unknown): string {
-    if (this.deps.onError) return this.deps.onError(what, err);
-    return `${what}: ${err instanceof Error ? err.message : String(err)}`;
   }
 
   private update(sessions: Sessions, next: Workspace[]): void {

@@ -27,7 +27,7 @@ import {
 } from "./comments.js";
 import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
 import { type DefinitionAsk, findDefinitions } from "./definitions.js";
-import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
+import { type PushRange, pullDiff } from "./diff.js";
 import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
@@ -56,6 +56,7 @@ import {
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
+import { placeReview } from "./landing.js";
 import { type LinkAsk, type Linkable, linkables } from "./links.js";
 import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
@@ -67,7 +68,7 @@ import {
   PostError,
   type PostOutcome,
   type PostReply,
-  type postOf,
+  type PostReview,
   postReply,
   postReReview,
   postReview,
@@ -1480,11 +1481,16 @@ export class AzureDevOps {
   }
 
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
-  async post(key: PullKey, review: ReturnType<typeof postOf>): Promise<PostOutcome> {
+  async post(key: PullKey, review: PostReview): Promise<PostOutcome> {
     this.current(key);
     const { pull, auth } = await this.stillYou(this.signed(key));
     const { settles, vote } = review;
-    const comments = await withLineEnds(pull, review.comments, auth, this.deps.fetch, await this.blobs());
+    const { comments, newer } = await placeReview(pull, review, auth, this.deps.fetch, await this.blobs());
+    if (newer && newer.head !== review.seen) {
+      // For the window to show that push.
+      void this.sync.sync("sync");
+      return { posted: 0, settled: 0, error: null, unsure: false, newer };
+    }
     const progress = await this.posting.start(key, review.comments, settles);
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.

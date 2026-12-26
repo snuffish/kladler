@@ -2,6 +2,7 @@ import type {
   Chapter,
   Definitions,
   InboxPull,
+  PostAt,
   PostComment,
   PostOutcome,
   PostSettle,
@@ -444,7 +445,7 @@ export function PullReview({
   /** The bridge's `moonvane.pulls.threads`: teammates' comment threads. */
   threads: (pull: Ref) => Promise<PullThread[]>;
   /** The bridge's `moonvane.pulls.post`: your comments and vote to Azure DevOps. */
-  post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
+  post: (pull: Ref, comments: PostComment[], settles: PostSettle[], vote: PostVote, at: PostAt) => Promise<PostOutcome>;
   /** Tells the window what is open and how many drafts it has, for its breadcrumb and status bar; null once closed. */
   onReviewing: (r: Reviewing | null) => void;
   /**
@@ -489,7 +490,7 @@ export function PullReview({
   // What has the focus, for the keys the foot lists on Files.
   const [focusOn, setFocusOn] = useFocusOn(root);
   // A draft Finish review's Jump asked for, shown once Files draws it.
-  const [jumping, setJumping] = useState<PostComment | PostSettle | null>(null);
+  const [jumping, setJumping] = useState<PullDraft | PostSettle | null>(null);
   // The review's tab: Overview first, unless what was asked for is in Files.
   const { tab, setTab, ask: askClaude } = useTabs(root, tabFor(asked));
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
@@ -637,7 +638,7 @@ export function PullReview({
     onError: setRangeError,
   });
   const [step, setStep] = useStep(pull, pushed);
-  const jumpToDraft = (to: PostComment | PostSettle) => {
+  const jumpToDraft = (to: PullDraft | PostSettle) => {
     setTab("files");
     setJumping(to);
   };
@@ -672,9 +673,8 @@ export function PullReview({
   // read) waits above the files, and Post leaves it out rather than fail on it.
   const strayReply = (d: PullDraft) =>
     d.thread !== undefined && !(talk.state === "ready" && talk.value.some((t) => t.id === d.thread));
-  // Post sends the drafts written on this push, since ones from an earlier push may point at other code now, and the
-  // replies whose thread is shown, whatever push they were written on.
-  const sendable = drafts.filter((d) => (d.thread === undefined ? d.head === head : !strayReply(d)));
+  // One written on an earlier push goes too: Finish review says where its line is now before it is sent.
+  const sendable = drafts.filter((d) => !strayReply(d));
   const draftsAbove =
     loaded.state === "loading"
       ? []
@@ -1181,8 +1181,12 @@ export function PullReview({
         posting={posting}
         setPosting={setPosting}
         unsure={unsure}
-        post={async (comments, settles, vote) => {
-          const outcome = await post({ organization, repositoryId, id }, comments, settles, vote);
+        post={async (comments, settles, vote, seen) => {
+          const outcome = await post({ organization, repositoryId, id }, comments, settles, vote, {
+            ...(head === null ? {} : { read: head }),
+            ...(seen === null ? {} : { seen }),
+          });
+          if (outcome.newer) return outcome;
           // What this one says of itself replaces it.
           if (unsure !== null) {
             writeUnsure(key, null);
@@ -1197,6 +1201,10 @@ export function PullReview({
         onJump={(to) => {
           setPosting(null);
           jumpToDraft(to);
+        }}
+        onSeeChanges={(r) => {
+          setPosting(null);
+          openPushes(r);
         }}
         refocus={refocus}
         keys={keysOf(
@@ -1538,7 +1546,7 @@ const threadCard = (root: HTMLElement | null, id: number) =>
  */
 function goToDraft(
   root: HTMLElement | null,
-  to: PostComment | PostSettle,
+  to: PullDraft | PostSettle,
   { go, pane }: ReturnType<typeof useDiffs>,
   range: PushRange | null,
 ): boolean {
@@ -1652,6 +1660,7 @@ function PostFoot({
   setDrafts,
   keepDrafts,
   onJump,
+  onSeeChanges,
   refocus,
 }: {
   /** Whether the review shows with the window's keys: Finish review covers the window, so it waits until it does. */
@@ -1664,11 +1673,13 @@ function PostFoot({
   setPosting: (open: Posting | null) => void;
   /** What an earlier post that was cut off left unknown. */
   unsure: string | null;
-  post: (comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
+  post: (comments: PostComment[], settles: PostSettle[], vote: PostVote, seen: string | null) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   /** Keeps the drafts without taking the focus out of the sheet. */
   keepDrafts: (next: PullDraft[]) => void;
-  onJump: (to: PostComment | PostSettle) => void;
+  onJump: (to: PullDraft | PostSettle) => void;
+  /** Shows the pushes made since you read, in Files. */
+  onSeeChanges: (range: PushRange) => void;
   refocus: () => void;
   keys: [string, string][];
   /** The thread states Post sends, and what to do with the ones that went. */
@@ -1693,6 +1704,7 @@ function PostFoot({
             if (settled.length > 0) onSettled(settled);
           }}
           onJump={onJump}
+          onSeeChanges={onSeeChanges}
           onRemove={(d) => keepDrafts(drafts.filter((x) => x !== d))}
           onRemoveSettle={(s) => onSettled([s])}
           onClose={() => {

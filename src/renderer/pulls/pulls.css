@@ -300,6 +300,19 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
+/* Someone pushed while you reviewed (issue 1854): Post waits until you have seen where the comments go. */
+.kd-post-newer {
+  align-self: stretch;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--waiting-surface);
+  border-left: var(--focus-width) solid var(--waiting);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-post-changed {
+  color: var(--waiting);
+}
 .kd-post-votes {
   display: flex;
   flex-direction: column;
