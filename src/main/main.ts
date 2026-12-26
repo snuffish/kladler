@@ -1635,7 +1635,8 @@ app.whenReady().then(async () => {
       ipcMain.handle(channel, listener),
   };
   ipcMain.on(DRAWING_FRAMES, (e, ms: unknown) => {
-    if (fromPage(e, PAGE_URL)) drawingGuard.frames(typeof ms === "number" ? ms : null);
+    if (fromPage(e, PAGE_URL)) return drawingGuard.frames(typeof ms === "number" ? ms : null);
+    log.warn(`refused ${DRAWING_FRAMES} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
   });
   serveSettings({
     ipcMain: ipc,
