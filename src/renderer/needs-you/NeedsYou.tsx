@@ -299,6 +299,8 @@ interface NeedsYouProps {
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   /** Why some of them may be missing, or null. */
   buildsTrouble: string | null;
+  /** Azure DevOps is offline and discussions/builds weren't read, so Needs you there isn't known. */
+  devOpsOffline?: boolean;
   /** Opens claude.ai for a cloud session, where its question is answered. */
   onOpenCloud: (id: string) => void;
   /** Not now: the mention leaves Needs you, and stays in DevOps' Threads. */
@@ -553,10 +555,20 @@ export function NeedsYou(props: NeedsYouProps) {
             // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
             <label key={f.value} className="kd-needs-chip">
               <Radio value={f.value} className="kd-sr-only" />
-              {f.label} <span className="kd-needs-count">{filtered(entries, f.value).length}</span>
+              {f.label}{" "}
+              <span className="kd-needs-count">
+                {props.devOpsOffline && f.value === "all" && entries.length === 0
+                  ? "offline"
+                  : filtered(entries, f.value).length}
+              </span>
             </label>
           ))}
         </RadioGroup>
+        {props.devOpsOffline && (
+          <p className="kd-needs-empty" role="status">
+            Discussions and builds aren't kept on disk, so what needs you isn't known until you're back.
+          </p>
+        )}
         {sending.map((item) => (
           <ContextMenu
             key={item.card.id}

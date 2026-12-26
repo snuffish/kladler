@@ -14,11 +14,14 @@ export function PaletteOverlay(props: {
   onError: (message: string) => void;
 }) {
   const records = usePastRecords(bridge().history, props.folder, props.onError);
+  const { work } = props.palette;
+  const offline = work.state !== "signed-out" && work.state !== "syncing" && work.offline;
   return (
     <Palette
       items={paletteItems({ ...props.palette, records })}
       devOps={bridge().items}
       acts={props.palette}
+      offline={offline}
       onClose={props.onClose}
     />
   );
