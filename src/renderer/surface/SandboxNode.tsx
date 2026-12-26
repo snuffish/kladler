@@ -47,6 +47,7 @@ function insideFrame(first: Look, mostHeight: number, mostPayload: number, actio
   const types = (window as unknown as { trustedTypes: { createPolicy(name: string, rules: object): void } })
     .trustedTypes;
   types.createPolicy("default", { createHTML: same, createScript: same, createScriptURL: same });
+  const { apply } = Reflect;
   // The clipboard is the user's. A press lets a page copy by `execCommand`, and a page can change what is selected or
   // copied as ⌘C is pressed, so nothing is copied from here. Opening the document anew would drop these listeners.
   for (const name of ["execCommand", "open", "write", "writeln"]) {
@@ -56,12 +57,22 @@ function insideFrame(first: Look, mostHeight: number, mostPayload: number, actio
     Object.defineProperty(Document.prototype, name, { value: off, writable: false, configurable: false });
   }
   // Kept from before the page's own script, which can put others in their place.
-  const { apply } = Reflect;
   const { preventDefault, stopImmediatePropagation } = Event.prototype;
   const copyNothing = (e: Event) => {
     apply(preventDefault, e, []);
     apply(stopImmediatePropagation, e, []);
   };
+  // What a canvas or WebGL keeps in the graphics process is in no number of the drawing's own, and fills it for the whole
+  // window. So a canvas is kept in the drawing's process, where its memory and work count, and there is nothing but 2d.
+  for (const { prototype } of [HTMLCanvasElement, OffscreenCanvas]) {
+    const { getContext } = prototype;
+    const inOwnProcess = function (this: unknown, type: string, how?: object) {
+      if (type !== "2d") return null;
+      return apply(getContext, this, [type, { ...how, willReadFrequently: true }]);
+    };
+    Object.defineProperty(prototype, "getContext", { value: inOwnProcess, writable: false, configurable: false });
+  }
+  Object.defineProperty(Navigator.prototype, "gpu", { value: undefined, writable: false, configurable: false });
   addEventListener("copy", copyNothing, true);
   addEventListener("cut", copyNothing, true);
   const heard: ((data: unknown) => void)[] = [];
@@ -208,7 +219,8 @@ const BETWEEN_ACTIONS_MS = 1000;
 
 const WHY: Record<DrawingEnd, string> = {
   memory: "it used more than 400 MB of memory.",
-  busy: "it kept the processor busy for 10 seconds.",
+  busy: "it kept the processor busy for 10 seconds or more.",
+  slow: "it slowed the whole window down for 10 seconds.",
   frame: "it tried to put another page inside itself.",
   crashed: "it crashed.",
 };

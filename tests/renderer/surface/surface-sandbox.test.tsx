@@ -102,7 +102,7 @@ describe("a drawing with code", () => {
     act(() => ends(host, "busy"));
     expect(screen.queryByTitle("A simulation")).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain(
-      "MoonVane stopped this drawing: it kept the processor busy for 10 seconds.",
+      "MoonVane stopped this drawing: it kept the processor busy for 10 seconds or more.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     expect(screen.queryByRole("alert")).toBeNull();

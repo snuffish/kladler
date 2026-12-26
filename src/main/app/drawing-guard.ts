@@ -5,28 +5,39 @@ export type RunningDrawing = { host: string; pid: number; cpuSeconds: number; me
 
 /** One uses about 110 MB before it draws anything. */
 const MOST_MEGABYTES = 400;
-/** Longer than any picture takes to work out, and short enough that a fan doesn't come on for it. */
-const MOST_BUSY_MS = 10_000;
-/** The share of one core that counts as busy: an endless loop takes it all, and an animation far from it. */
-const BUSY = 0.9;
+/** The share of one core, over time, that a drawing may take: a fair animation takes some 0.55 of one. */
+const FAIR = 0.8;
+/** How many seconds of a core one may take beyond that before it is ended. An endless loop gets there in 10 seconds. */
+const MOST_OVER = 10 * (1 - FAIR);
+/** Slower than this is less than 20 frames a second. */
+const SLOW_FRAME_MS = 50;
+const MOST_SLOW_MS = 10_000;
 const CHECK_MS = 1000;
 
-type Seen = { at: number; cpuSeconds: number; busySince: number | null };
+/** `over` is what it took beyond its fair share. A rest pays that back at the same rate, and doesn't clear it. */
+type Seen = { at: number; cpuSeconds: number; over: number };
 
 /**
  * Ends a drawing with code that runs away (decision 0095). Each has a process of its own, so ending that ends the drawing
  * and nothing else. It looks only while there are drawings.
+ *
+ * What a drawing has the graphics process do is in no number of its own process, and that process is the whole window's.
+ * So when the window's frames come slowly, the drawing that worked the most goes, and then the next if that didn't help.
  */
 export class DrawingGuard {
   private seen = new Map<string, Seen>();
   private timer: NodeJS.Timeout | null = null;
   private quietChecks = 0;
+  /** Since when the window's frames come slowly, and what each drawing had used by then. */
+  private slow: { since: number; used: Map<string, number> } | null = null;
 
   constructor(
     private deps: {
       running: () => RunningDrawing[];
       end: (pid: number) => void;
       onEnd: (host: string, why: DrawingEnd) => void;
+      /** Asks the window how fast its frames come; it answers with `frames`. */
+      askFrames: () => void;
     },
   ) {}
 
@@ -44,7 +55,11 @@ export class DrawingGuard {
       this.seen.delete(host);
       this.deps.onEnd(host, "crashed");
     }
+    const working = running.some(({ host, cpuSeconds }) => cpuSeconds > (this.seen.get(host)?.cpuSeconds ?? 0));
     for (const drawing of running) this.look(drawing);
+    if (running.length === 0) this.slow = null;
+    // A still drawing slows nothing, and asking makes the window draw.
+    else if (working || this.slow) this.deps.askFrames();
     // The first one asked for may not be in its frame yet.
     this.quietChecks = running.length > 0 ? 0 : this.quietChecks + 1;
     if (this.timer && this.quietChecks > 3) {
@@ -53,14 +68,34 @@ export class DrawingGuard {
     }
   }
 
+  /** How long each of the window's frames takes, or null when it can't tell, such as while it is hidden or busy itself. */
+  frames(ms: number | null): void {
+    if (ms === null || ms < SLOW_FRAME_MS) {
+      this.slow = null;
+      return;
+    }
+    const running = this.deps.running();
+    const now = Date.now();
+    this.slow ??= { since: now, used: new Map(running.map(({ host, cpuSeconds }) => [host, cpuSeconds])) };
+    if (now - this.slow.since < MOST_SLOW_MS) return;
+    const { used } = this.slow;
+    const worked = ({ host, cpuSeconds }: RunningDrawing) => cpuSeconds - (used.get(host) ?? 0);
+    const [most] = running.sort((a, b) => worked(b) - worked(a));
+    this.slow = null;
+    // One that did nothing isn't what slows the window.
+    if (most && worked(most) > 0) this.stop(most.host, most.pid, "slow");
+  }
+
   private look({ host, pid, cpuSeconds, megabytes }: RunningDrawing): void {
     const at = Date.now();
     const last = this.seen.get(host);
-    const busy = last && (cpuSeconds - last.cpuSeconds) * 1000 >= BUSY * (at - last.at);
-    const busySince = busy ? (last.busySince ?? last.at) : null;
-    const why = megabytes > MOST_MEGABYTES ? "memory" : busySince !== null && at - busySince >= MOST_BUSY_MS && "busy";
+    const seconds = last ? (at - last.at) / 1000 : 0;
+    // At most one core: more would end it sooner than the time it is promised.
+    const used = last ? Math.min(cpuSeconds - last.cpuSeconds, seconds) : 0;
+    const over = Math.max(0, (last?.over ?? 0) + used - FAIR * seconds);
+    const why = megabytes > MOST_MEGABYTES ? "memory" : over >= MOST_OVER - 1e-6 && "busy";
     if (!why) {
-      this.seen.set(host, { at, cpuSeconds, busySince });
+      this.seen.set(host, { at, cpuSeconds, over });
       return;
     }
     this.stop(host, pid, why);
