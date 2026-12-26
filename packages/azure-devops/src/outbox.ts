@@ -3,7 +3,7 @@
 
 import { rename, rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { DevOpsRefused } from "./get.js";
+import { DevOpsRefused, isMissingItem } from "./get.js";
 import { type WorkItemDetails, type WorkItemKey, workItemKeyOf } from "./item.js";
 import { type Edit, editOf, type Move, type Moved, moveOf, type ReplyTo, replyToOf, type Sent } from "./write.js";
 
@@ -266,7 +266,7 @@ export class Outbox {
   /** Holds one that Azure DevOps refused; gives the error when it may take it later, and throws one that stops them all. */
   async #stoppedBy(one: Unsent, err: unknown): Promise<DevOpsRefused | null> {
     if (!(err instanceof DevOpsRefused) || err.status === 401) throw err;
-    if (err.status >= 500 || err.status === 429) return err;
+    if ((err.status >= 500 && !isMissingItem(err)) || err.status === 429) return err;
     await this.#update({ ...one, held: { why: "refused", error: err.message } });
     return null;
   }

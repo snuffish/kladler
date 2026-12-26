@@ -164,6 +164,23 @@ it("says it was sent when no answer came but the comment is there", async () => 
   expect(await send(gateway.get, "Yes")).toEqual({ state: "sent" });
 });
 
+it("treats HTTP 500 with TF237135 as a refusal with its reason instead of unsure", async () => {
+  const deleted = discussion(() =>
+    Response.json(
+      {
+        message: "TF237135: The work item does not exist, or you do not have permissions to read it.",
+        typeKey: "WorkItemUnauthorizedAccessException",
+      },
+      { status: 500 },
+    ),
+  );
+  expect(await send(deleted.get, "Still needed?")).toEqual({
+    state: "refused",
+    error: expect.stringContaining("TF237135"),
+    mayNot: null,
+  });
+});
+
 it("looks for the comment before it sends the same one again", async () => {
   let arrive = () => {};
   const { get, posts, goDown, comeBack } = discussion((add) => {

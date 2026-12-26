@@ -2,7 +2,7 @@
 // sheet that shows it. No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { DevOpsRefused, getJson, type Json, postJson, send } from "./get.js";
+import { DevOpsRefused, getJson, isMissingItem, type Json, postJson, send } from "./get.js";
 import { CRITERIA, childIds, isBlank, type WorkItemKey } from "./item.js";
 import { type Link, linkOf, linkUrl } from "./links.js";
 import type { Mention } from "./mentions.js";
@@ -175,6 +175,8 @@ const stillReads = (item: Item, auth: string, get: typeof fetch) =>
     () => false,
   );
 
+const isRefused = (err: DevOpsRefused) => err.status < 500 || isMissingItem(err);
+
 /** Sends `now`, the newest of `sending`'s tries, and looks for it when no answer comes. */
 async function sendOnce(item: Item, sending: SentBefore, now: Try, auth: string, get: typeof fetch): Promise<Sent> {
   try {
@@ -185,7 +187,7 @@ async function sendOnce(item: Item, sending: SentBefore, now: Try, auth: string,
     return { state: "sent" };
   } catch (err) {
     // A gateway that gave up says nothing about whether the comment got through.
-    if (err instanceof DevOpsRefused && err.status < 500) return refusedAs(item, err, auth, get);
+    if (err instanceof DevOpsRefused && isRefused(err)) return refusedAs(item, err, auth, get);
     const arrived = await newest(item, sending.after, auth, get).then(
       (said) => arrivedOf(said, sending) === now,
       () => false,
@@ -396,7 +398,7 @@ async function sinceRefused(
     const asks = asked.asks.filter(({ field }) => field !== FIELD[change.what]);
     return { ...(await refusedAs(item, refused, auth, get)), ...asked, asks };
   };
-  if (refused.status === 401 || refused.status === 403) return no();
+  if (refused.status === 401 || refused.status === 403 || isMissingItem(refused)) return no();
   try {
     const arrived = await arrivedAs(mover, change, tries);
     if (arrived) return arrived;
@@ -429,7 +431,7 @@ export async function postChange(mover: Mover, change: Move | Edit, before: (Mov
       return { state: "sent" };
     } catch (err) {
       // A gateway that gave up says nothing about whether the move got through.
-      if (!(err instanceof DevOpsRefused) || err.status >= 500) {
+      if (!(err instanceof DevOpsRefused) || !isRefused(err)) {
         const arrived = await arrivedAs(mover, change, tries).catch(() => null);
         return arrived ?? { state: "unsure", error: reason(err), tries };
       }
@@ -557,7 +559,7 @@ export async function postTasks(
       earlier.delete(task.title);
     } catch (err) {
       // A gateway that gave up says nothing about whether the task was made.
-      if (err instanceof DevOpsRefused && err.status < 500)
+      if (err instanceof DevOpsRefused && isRefused(err))
         return { ...(await refusedAs(mover.item, err, mover.auth, mover.get)), made };
       const since = await parentJson(mover)
         .then((now) => madeSince(mover, now, [...children, ...made]))
@@ -602,7 +604,7 @@ export async function postLink(item: Item, pull: LinkedPull, auth: string, get: 
     return { state: "sent" };
   } catch (err) {
     if (await has().catch(() => false)) return { state: "sent" };
-    if (err instanceof DevOpsRefused && err.status < 500) return refusedAs(item, err, auth, get);
+    if (err instanceof DevOpsRefused && isRefused(err)) return refusedAs(item, err, auth, get);
     return { state: "unsure", error: reason(err) };
   }
 }
