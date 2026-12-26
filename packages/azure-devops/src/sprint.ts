@@ -339,7 +339,12 @@ async function ownBoard(columns: Json[], states: Process["states"], url: string,
       .map((c): SprintColumn => {
         const mapped = listOf(c, "mappings", "states for a column");
         const finished = mapped.every((m) => states.get(`${m.workItemType}/${m.state}`) === "finished");
-        return { name: textOf(c, "name", "a column"), done: mapped.length > 0 && finished };
+        const mappedStates = [...new Set(mapped.flatMap((m) => (typeof m.state === "string" ? [m.state] : [])))];
+        return {
+          name: textOf(c, "name", "a column"),
+          done: mapped.length > 0 && finished,
+          ...(mappedStates.length > 0 && { states: mappedStates }),
+        };
       }),
     at: new Map(placed.map((p) => [p.workItemId, p.column])),
   };

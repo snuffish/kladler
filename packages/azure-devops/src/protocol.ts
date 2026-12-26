@@ -515,7 +515,7 @@ export type SprintWork = {
 };
 
 /** A column of the team's taskboard. `done`: what is in it is finished. */
-export type SprintColumn = { name: string; done: boolean };
+export type SprintColumn = { name: string; done: boolean; states?: readonly string[] };
 
 /** A row of the sprint: a story, a bug or a task that belongs to none, with its tasks. */
 export type SprintItem = SprintWork & {
