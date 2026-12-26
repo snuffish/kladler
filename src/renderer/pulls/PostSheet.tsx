@@ -238,8 +238,10 @@ export function PostSheet<C extends Listed>(props: {
       onSeeChanges(newer.push.range);
     }
   };
-  // Remove unmounts the button that had the focus: it goes to the next draft's Remove, else the vote.
+  // Remove unmounts the button that had the focus: it goes to the next draft's Remove, else the vote, or
+  // See what changed where the votes are gone.
   const form = useRef<HTMLFormElement>(null);
+  const seeChanges = useRef<HTMLButtonElement>(null);
   const [removedAt, setRemovedAt] = useState<number | null>(null);
   useEffect(() => {
     if (removedAt === null) return;
@@ -247,12 +249,12 @@ export function PostSheet<C extends Listed>(props: {
     const row = rows[Math.min(removedAt, rows.length - 1)];
     (
       row?.querySelector<HTMLElement>("button:last-of-type") ??
-      form.current?.querySelector<HTMLElement>('[role="radio"]')
+      form.current?.querySelector<HTMLElement>('[role="radio"]') ??
+      seeChanges.current
     )?.focus();
     setRemovedAt(null);
   }, [removedAt]);
   // The votes go when a push stops the post, and the focus with them: it goes to what sends nothing.
-  const seeChanges = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (newer) seeChanges.current?.focus();
   }, [newer]);

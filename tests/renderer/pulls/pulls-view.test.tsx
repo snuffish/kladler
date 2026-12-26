@@ -4468,17 +4468,31 @@ describe("posting a review", () => {
     expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
   });
 
-  it("shows what was pushed on S, and keeps the comments", async () => {
+  const stopped = async () => {
     twoDrafts();
     const sheet = await open(() => Promise.resolve(newer));
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Approve with/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
-    const see = await within(sheet).findByRole("button", { name: /^See what changed/ });
+    return { sheet, see: await within(sheet).findByRole("button", { name: /^See what changed/ }) };
+  };
+
+  it("shows what was pushed on S, and keeps the comments", async () => {
+    const { see } = await stopped();
     expect(document.activeElement).toBe(see);
     fireEvent.keyDown(see, { key: "s" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await screen.findByText(/1 → 2/)).toBeTruthy();
     expect(screen.getByText("Your review: 2 comments drafted")).toBeTruthy();
+  });
+
+  it("keeps the focus in the sheet once every comment is removed after a push", async () => {
+    const { sheet, see } = await stopped();
+    see.blur();
+    for (const _ of [1, 2]) {
+      const [remove] = within(sheet).getAllByRole("button", { name: "Remove" });
+      if (remove) fireEvent.click(remove);
+    }
+    await waitFor(() => expect(document.activeElement).toBe(see));
   });
 
   it("posts a stored draft on a range from its first line to its last, beside ones on a line and on a word", async () => {
