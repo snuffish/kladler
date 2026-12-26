@@ -2,7 +2,7 @@
 // sheet that shows it. No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { DevOpsRefused, getJson, type Json, postJson, send } from "./get.js";
+import { DevOpsRefused, getJson, isMissingItem, type Json, postJson, send } from "./get.js";
 import { CRITERIA, childIds, isBlank, type WorkItemKey } from "./item.js";
 import { type Link, linkOf, linkUrl } from "./links.js";
 import type { Mention } from "./mentions.js";
@@ -175,6 +175,8 @@ const stillReads = (item: Item, auth: string, get: typeof fetch) =>
     () => false,
   );
 
+const isRefused = (err: DevOpsRefused) => err.status < 500 || isMissingItem(err);
+
 /** Sends `now`, the newest of `sending`'s tries, and looks for it when no answer comes. */
 async function sendOnce(item: Item, sending: SentBefore, now: Try, auth: string, get: typeof fetch): Promise<Sent> {
   try {
@@ -185,7 +187,7 @@ async function sendOnce(item: Item, sending: SentBefore, now: Try, auth: string,
     return { state: "sent" };
   } catch (err) {
     // A gateway that gave up says nothing about whether the comment got through.
-    if (err instanceof DevOpsRefused && err.status < 500) return refusedAs(item, err, auth, get);
+    if (err instanceof DevOpsRefused && isRefused(err)) return refusedAs(item, err, auth, get);
     const arrived = await newest(item, sending.after, auth, get).then(
       (said) => arrivedOf(said, sending) === now,
       () => false,
@@ -262,13 +264,13 @@ const isFilled = (value: unknown): value is Filled =>
   value.value.trim() !== "";
 
 /** What a change from the window has besides what it sets; null when it isn't one. */
-function changeOf(value: unknown): Change | null {
+function changeOf(value: unknown, samePlace = false): Change | null {
   const { rev, from, to, comment, filled } = isObject(value) ? value : {};
   if (
     !Number.isSafeInteger(rev) ||
     typeof from !== "string" ||
     typeof to !== "string" ||
-    from === to ||
+    (!samePlace && from === to) ||
     !Array.isArray(filled) ||
     !filled.every(isFilled)
   )
@@ -287,11 +289,12 @@ const oneOf = <T extends string>(value: unknown, key: string, all: readonly T[])
 
 /** A move from the window, checked where it enters main. */
 export function moveOf(value: unknown): Move {
-  const change = changeOf(value);
   const what = oneOf(value, "what", ["state", "sprint"]);
+  const unassign = isObject(value) && value.unassign === true;
+  const change = changeOf(value, what === "sprint" && unassign);
   if (!change?.to.trim() || !what)
     throw new Error("A move is a revision, two states or sprints and what was filled in");
-  return { what, ...change, ...(isObject(value) && value.unassign === true && { unassign: true }) };
+  return { what, ...change, ...(unassign && { unassign: true }) };
 }
 
 const setsItself = ({ what, filled }: { what: Edit["what"]; filled: Filled[] }) =>
@@ -316,7 +319,7 @@ const unassigns = (change: Move | Edit) => "unassign" in change && change.unassi
 
 /** Azure DevOps refuses it unless the item still has the revision, so of all tries at one revision one can count. */
 function patch({ item, auth, get }: Mover, change: Move | Edit): Promise<Response> {
-  const { what, rev, to, comment, filled } = change;
+  const { what, rev, from, to, comment, filled } = change;
   const add = (field: string, value: string) => ({ op: "add", path: `/fields/${field}`, value });
   const markdown = "markdown" in change && change.markdown;
   return send(`${itemUrl(item)}?${API}`, auth, get, {
@@ -324,7 +327,7 @@ function patch({ item, auth, get }: Mover, change: Move | Edit): Promise<Respons
     type: "application/json-patch+json",
     body: [
       { op: "test", path: "/rev", value: rev },
-      add(FIELD[what], to),
+      ...(from === to ? [] : [add(FIELD[what], to)]),
       ...(unassigns(change) ? [add(ASSIGNED, "")] : []),
       // Azure DevOps takes a text for HTML unless told.
       ...(markdown ? [{ op: "add", path: `/multilineFieldsFormat/${FIELD[what]}`, value: "Markdown" }] : []),
@@ -360,7 +363,7 @@ async function landed({ item, you, auth, get }: Mover, change: Move | Edit): Pro
   const { "System.ChangedBy": by, "System.History": history } = fields;
   return (
     // Bold words are the same words, but not the same text.
-    now !== from &&
+    (from === to ? unassigns(change) : now !== from) &&
     isSame(what, now, to) &&
     (!unassigns(change) || !fields[ASSIGNED]) &&
     isObject(by) &&
@@ -396,7 +399,7 @@ async function sinceRefused(
     const asks = asked.asks.filter(({ field }) => field !== FIELD[change.what]);
     return { ...(await refusedAs(item, refused, auth, get)), ...asked, asks };
   };
-  if (refused.status === 401 || refused.status === 403) return no();
+  if (refused.status === 401 || refused.status === 403 || isMissingItem(refused)) return no();
   try {
     const arrived = await arrivedAs(mover, change, tries);
     if (arrived) return arrived;
@@ -429,7 +432,7 @@ export async function postChange(mover: Mover, change: Move | Edit, before: (Mov
       return { state: "sent" };
     } catch (err) {
       // A gateway that gave up says nothing about whether the move got through.
-      if (!(err instanceof DevOpsRefused) || err.status >= 500) {
+      if (!(err instanceof DevOpsRefused) || !isRefused(err)) {
         const arrived = await arrivedAs(mover, change, tries).catch(() => null);
         return arrived ?? { state: "unsure", error: reason(err), tries };
       }
@@ -557,7 +560,7 @@ export async function postTasks(
       earlier.delete(task.title);
     } catch (err) {
       // A gateway that gave up says nothing about whether the task was made.
-      if (err instanceof DevOpsRefused && err.status < 500)
+      if (err instanceof DevOpsRefused && isRefused(err))
         return { ...(await refusedAs(mover.item, err, mover.auth, mover.get)), made };
       const since = await parentJson(mover)
         .then((now) => madeSince(mover, now, [...children, ...made]))
@@ -602,7 +605,7 @@ export async function postLink(item: Item, pull: LinkedPull, auth: string, get: 
     return { state: "sent" };
   } catch (err) {
     if (await has().catch(() => false)) return { state: "sent" };
-    if (err instanceof DevOpsRefused && err.status < 500) return refusedAs(item, err, auth, get);
+    if (err instanceof DevOpsRefused && isRefused(err)) return refusedAs(item, err, auth, get);
     return { state: "unsure", error: reason(err) };
   }
 }

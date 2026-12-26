@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobLines, cacheRepo, storeBlob } from "@moonvane/core";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { pullDiff, rangeOf, withLineEnds } from "../src/diff.js";
+import { placedOn, pullDiff, rangeOf } from "../src/diff.js";
 
 const blobId = (text: string) =>
   createHash("sha1")
@@ -129,7 +129,7 @@ describe("a pull request's diff", () => {
 describe("where a comment's last line ends", () => {
   it("is after the last character of the range's last line, on the side it is on", async () => {
     const at = async (c: { path: string; line: number; end?: number; removed: boolean }) =>
-      (await withLineEnds(ref, [{ ...c, text: "Why?" }], "Bearer t", devOps([]), await cache()))[0]?.endOffset;
+      (await placedOn(ref, 2, [{ ...c, text: "Why?" }], "Bearer t", devOps([]), await cache()))[0]?.endOffset;
     expect(await at({ path: "src/a.txt", line: 1, end: 3, removed: false })).toBe(6);
     expect(await at({ path: "src/a.txt", line: 2, removed: false })).toBe(2);
     expect(await at({ path: "src/a.txt", line: 1, end: 2, removed: true })).toBe(4);
@@ -151,14 +151,14 @@ describe("where a comment's last line ends", () => {
       return new Response(crlf);
     }) as typeof fetch;
     const comment = { path: "w.txt", line: 1, end: 2, removed: false, text: "Why?" };
-    const [ended] = await withLineEnds(ref, [comment], "Bearer t", fetcher, await cache());
+    const [ended] = await placedOn(ref, 1, [comment], "Bearer t", fetcher, await cache());
     expect(ended?.endOffset).toBe(4);
   });
 
   it("asks Azure DevOps nothing for replies alone", async () => {
     const asked: string[] = [];
     const reply = { path: "src/a.txt", line: 2, removed: false, text: "Done", thread: 4 };
-    expect(await withLineEnds(ref, [reply], "Bearer t", devOps(asked), await cache())).toEqual([reply]);
+    expect(await placedOn(ref, 2, [reply], "Bearer t", devOps(asked), await cache())).toEqual([reply]);
     expect(asked).toEqual([]);
   });
 });

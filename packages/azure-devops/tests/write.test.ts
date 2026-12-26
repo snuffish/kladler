@@ -164,6 +164,23 @@ it("says it was sent when no answer came but the comment is there", async () => 
   expect(await send(gateway.get, "Yes")).toEqual({ state: "sent" });
 });
 
+it("treats HTTP 500 with TF237135 as a refusal with its reason instead of unsure", async () => {
+  const deleted = discussion(() =>
+    Response.json(
+      {
+        message: "TF237135: The work item does not exist, or you do not have permissions to read it.",
+        typeKey: "WorkItemUnauthorizedAccessException",
+      },
+      { status: 500 },
+    ),
+  );
+  expect(await send(deleted.get, "Still needed?")).toEqual({
+    state: "refused",
+    error: expect.stringContaining("TF237135"),
+    mayNot: null,
+  });
+});
+
 it("looks for the comment before it sends the same one again", async () => {
   let arrive = () => {};
   const { get, posts, goDown, comeBack } = discussion((add) => {
@@ -466,6 +483,26 @@ describe("a move", () => {
     const filled = [{ field: "Shop.Reason", value: "Fixed" }];
     expect(await post(get, move({ filled }))).toEqual({ state: "changed", now: "Active" });
     expect(patches).toHaveLength(1);
+  });
+
+  it("takes an unassign-only sprint move when the item is already in the backlog", async () => {
+    const unassign = moveOf({
+      what: "sprint",
+      rev: 23,
+      from: "Pay ments\\Sprint 51",
+      to: "Pay ments\\Sprint 51",
+      unassign: true,
+      comment: null,
+      filled: [],
+    });
+    const { get, patches } = board();
+    expect(await post(get, unassign)).toEqual({ state: "sent" });
+    expect(patches.map((p) => p.body)).toEqual([
+      [
+        { op: "test", path: "/rev", value: 23 },
+        { op: "add", path: "/fields/System.AssignedTo", value: "" },
+      ],
+    ]);
   });
 
   it("says why it was refused, also when the item can't be read after it", async () => {

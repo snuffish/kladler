@@ -112,7 +112,7 @@ describe("Azure DevOps HTTP helpers", () => {
       if (skip === "0") {
         return json({
           changeEntries: [
-            { changeType: "add", item: { path: "/src/a.ts", objectId: "111" } },
+            { changeType: "add", changeTrackingId: 7, item: { path: "/src/a.ts", objectId: "111" } },
             { changeType: "edit", item: { gitObjectType: "tree", path: "/src" } },
             { changeType: "edit", item: { isFolder: true, path: "/docs" } },
             { changeType: "edit", item: { gitObjectType: "commit", path: "/sub" } },
@@ -136,13 +136,21 @@ describe("Azure DevOps HTTP helpers", () => {
     const changes = await iterationChanges(REF, 3, 1, "Bearer t", fetcher);
     expect(skips).toEqual(["0", "4"]);
     expect(changes).toEqual([
-      { path: "/src/a.ts", originalPath: "/src/a.ts", changeType: "add", objectId: "111", originalObjectId: null },
+      {
+        path: "/src/a.ts",
+        originalPath: "/src/a.ts",
+        changeType: "add",
+        objectId: "111",
+        originalObjectId: null,
+        trackingId: 7,
+      },
       {
         path: "/src/b.ts",
         originalPath: "/src/old.ts",
         changeType: "rename",
         objectId: "222",
         originalObjectId: "111",
+        trackingId: null,
       },
     ]);
   });

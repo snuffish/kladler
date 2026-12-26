@@ -178,14 +178,22 @@ it("doesn't take the answer to one offer for the next one's", async () => {
   expect(screen.getByRole("button", { name: /Send 3 changes/ })).toBeTruthy();
 });
 
-it("tries again without the hours when the process sets them itself", async () => {
-  const { move: moved } = shown({ ...merged, changes: merged.changes.slice(0, 1) });
-  moved.mockResolvedValueOnce({ state: "refused", error: "Remaining Work must be empty", mayNot: null, asks: [] });
+it("closes the task on the first press when the process refuses 0 hours in a finished state", async () => {
+  const { move: moved, answer } = shown({ ...merged, changes: merged.changes.slice(0, 1) });
+  moved
+    .mockResolvedValueOnce({
+      state: "refused",
+      error: "TF401320: Remaining Work must be empty",
+      mayNot: null,
+      asks: [],
+    })
+    .mockResolvedValueOnce({ state: "sent" });
   await press(/Send 2 changes/);
-  expect(tick("Remaining work on #9106 to 0 h").checked).toBe(false);
-  expect(within(card()).getByRole("alert").textContent).toContain("Try again moves it without the hours.");
-  await press(/Try again/);
-  expect(moved).toHaveBeenLastCalledWith(expect.anything(), move("In review", "Done"));
+  expect(moved.mock.calls).toEqual([
+    [expect.objectContaining({ id: 9106 }), { ...move("In review", "Done"), filled: [{ field: HOURS, value: "0" }] }],
+    [expect.objectContaining({ id: 9106 }), move("In review", "Done")],
+  ]);
+  expect(answer).toHaveBeenCalledWith({ item: ITEM, pull, when: "merged" });
 });
 
 it("keeps the keys while what had the focus is disabled", async () => {

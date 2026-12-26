@@ -109,8 +109,9 @@ waits in the status bar, which no card in Needs you does.
 from the build.
 `CL-home` is a cloud session that was brought home, as Snuffish picked it from three drawings on 2026-12-24
 ([#1558](https://github.com/snuffish-labs/moonvane/issues/1558)): a line in the cloud row, and the local session a row
-of its own. It is taken from the build, where that row stands with the sessions on this computer; the drawing they
-picked from had it right under the cloud row.
+of its own. That row stands right under it as "On this computer", and `CL-told` has your task on top of what that session
+was told, both picked from three drawings on 2026-12-26 ([#1839](https://github.com/snuffish-labs/moonvane/issues/1839)).
+`CL-home`, `CL-since` and `CL-since-open` were taken again from the build with them.
 `CL-ended` is a session whose pull request was merged, with one that was closed under it, as Snuffish picked it from three
 drawings on 2026-12-26 ([#1829](https://github.com/snuffish-labs/moonvane/issues/1829),
 [#1831](https://github.com/snuffish-labs/moonvane/issues/1831)): the state says it, with no line for what you did since.
@@ -195,7 +196,15 @@ names its features had when the boards were drawn.
 of *D2* that Snuffish picked: *List and panel*, as the pull requests ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)), and once more that day with
 underlined tabs ([decision 1852](../../decisions/1852-top-level-lists-have-underlined-tabs.md)).
 
+`FR-pushed` is the Finish review sheet alone, 560px wide at twice the pixels, after someone pushed while you reviewed. It was
+drawn on 2026-12-26, after direction 3, *Show and choose*, that Snuffish picked from three
+([#1854](https://github.com/snuffish-labs/moonvane/issues/1854)).
+
 The `LK-*` boards are direction *A · Go there, Esc comes back* of
 [the three ways to follow a link](https://claude.ai/artifact/5GcdDAqUbWUwA7n6sYnkqq), picked on 2026-12-26
 ([#1805](https://github.com/snuffish-labs/moonvane/issues/1805)). They were drawn over the build and show the view without
 the sidebar: `LK-item` is a work item opened from a pull request, and `LK-pull` a pull request picked from a work item.
+
+`Not-back` is the banner when many sessions don't come back at launch, as Snuffish picked it from three drawings on
+2026-12-26 ([#1839](https://github.com/snuffish-labs/moonvane/issues/1839)), and `Not-back-all` the same with the whole list
+open. Both are taken from the build.

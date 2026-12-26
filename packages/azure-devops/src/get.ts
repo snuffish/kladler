@@ -19,6 +19,8 @@ export type IterationChange = {
   changeType: string;
   objectId: string | null;
   originalObjectId: string | null;
+  /** What a thread names its file by, for Azure DevOps to move it along with later pushes. */
+  trackingId: number | null;
 };
 
 /** Azure DevOps answered and refused: what was asked didn't happen. */
@@ -33,6 +35,10 @@ export class DevOpsRefused extends Error {
     super(message);
   }
 }
+
+/** Azure DevOps returns 500 with TF237135 when a work item was deleted or can't be seen — a refusal, not a lost answer. */
+export const isMissingItem = (err: DevOpsRefused): boolean =>
+  err.message.includes("TF237135") || err.answer?.typeKey === "WorkItemUnauthorizedAccessException";
 
 /** Azure DevOps refused the sign-in (401, 203, or its sign-in page). */
 export class SignInRefused extends DevOpsRefused {
@@ -192,6 +198,7 @@ function changeEntryOf(entry: Json): IterationChange | null {
     changeType,
     objectId: typeof item.objectId === "string" ? item.objectId : null,
     originalObjectId: typeof item.originalObjectId === "string" ? item.originalObjectId : null,
+    trackingId: typeof entry.changeTrackingId === "number" ? entry.changeTrackingId : null,
   };
 }
 

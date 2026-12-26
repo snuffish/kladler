@@ -29,7 +29,7 @@ describe("the brief of a cloud session brought home", () => {
     expect(homeBrief(session, work, null)).toBe(
       [
         "This worktree is on the branch claude/csv-export, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.",
-        "Its task was:\n\nAdd a CSV export to the report list.\nFollow the PDF export.",
+        "Its task was:\n\n<task>\nAdd a CSV export to the report list.\nFollow the PDF export.\n</task>",
         "It pushed:\n\n- 3f9c2a1 Add the CSV writer\n- 9a40c57 Test the CSV export",
         "Its draft pull request 482: https://github.com/acme/shop-web/pull/482",
         "It said it was done:\n\nThe report list has a CSV export, with tests.",
@@ -60,7 +60,7 @@ describe("the brief of a cloud session brought home", () => {
     expect(homeBrief(went, null, null)).toBe(
       [
         "This worktree is on the branch claude/csv-export, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.",
-        "Its task was:\n\nAdd a CSV export to the report list.\nFollow the PDF export.",
+        "Its task was:\n\n<task>\nAdd a CSV export to the report list.\nFollow the PDF export.\n</task>",
         "Its pull request 482: https://github.com/acme/shop-web/pull/482",
         "It may still be at work in the cloud, so look at what GitHub has of the branch before you push.",
         "Read what the branch changed, and tell me in a few lines where the work stands. Change nothing yet. Answer in the language the task is written in.",
