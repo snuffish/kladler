@@ -34,6 +34,10 @@ export class DevOpsRefused extends Error {
   }
 }
 
+/** Azure DevOps returns 500 with TF237135 when a work item was deleted or can't be seen — a refusal, not a lost answer. */
+export const isMissingItem = (err: DevOpsRefused): boolean =>
+  err.message.includes("TF237135") || err.answer?.typeKey === "WorkItemUnauthorizedAccessException";
+
 /** Azure DevOps refused the sign-in (401, 203, or its sign-in page). */
 export class SignInRefused extends DevOpsRefused {
   constructor() {

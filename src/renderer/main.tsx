@@ -380,6 +380,14 @@ function useWork(onError: (message: string) => void): Work {
     () => bridge().work.onChange(setWork, (err) => onError(`Couldn't read your work items: ${err.message}`)),
     [onError],
   );
+  const readNow = useCallback(
+    () =>
+      void bridge()
+        .work.readNow()
+        .catch((err: unknown) => onError(`Couldn't read your work items: ${errorText(err)}`)),
+    [onError],
+  );
+  useSyncOnline(work, readNow);
   return work;
 }
 
@@ -391,6 +399,14 @@ function useDiscussions(onError: (message: string) => void): Discussions {
       bridge().discussions.onChange(setDiscussions, (err) => onError(`Couldn't read your discussions: ${err.message}`)),
     [onError],
   );
+  const readNow = useCallback(
+    () =>
+      void bridge()
+        .discussions.readNow()
+        .catch((err: unknown) => onError(`Couldn't read your discussions: ${errorText(err)}`)),
+    [onError],
+  );
+  useSyncOnline(discussions, readNow);
   return discussions;
 }
 
