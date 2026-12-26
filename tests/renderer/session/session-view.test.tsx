@@ -204,11 +204,12 @@ describe("a session view's message box", () => {
     act(() => hub.propose({ type: "proposed", ask: 1, card: PROPOSAL }));
     await screen.findByRole("region", { name: "Start 1 session?" });
     await act(async () => send("Make it two"));
-    expect(sent).toEqual([{ type: "interrupt" }]);
+    const nonQueued = () => sent.filter((m) => (m as { type?: string }).type !== "queued");
+    expect(nonQueued()).toEqual([{ type: "interrupt" }]);
     expect(agent.interrupt).toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Start 1 session?" })).toBeNull();
     act(() => hub.onAgentChunk({ type: "RUN_FINISHED", threadId: "t", runId: "r" } as never));
-    expect(sent.at(-1)).toEqual({ type: "send", text: "Make it two" });
+    expect(nonQueued().at(-1)).toEqual({ type: "send", text: "Make it two" });
   });
 
   it("stops a question of a coordinator's own with what you write instead, but not one of Claude's", async () => {

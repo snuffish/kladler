@@ -3,6 +3,7 @@
 
 import { memo, type RefObject, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import type { PlanView } from "../../main/plans/plans.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
@@ -129,6 +130,8 @@ export const WindowSession = memo(function WindowSession(props: {
   const { views, info, visible, acts, land } = props;
   const { id, cwd, handoff } = info;
   const links = useMemo(() => linksOf(id, cwd, acts), [id, cwd, acts]);
+  const [plan, setPlan] = useState<PlanView | null>(null);
+  useEffect(() => bridge().plan.watch(id, setPlan), [id]);
   const since = usePushedSince(cwd);
   const archiving = useSyncExternalStore(views.subscribe, () => views.archivingOf(id));
   return (
@@ -148,6 +151,7 @@ export const WindowSession = memo(function WindowSession(props: {
         const chat: ChatColumnProps = {
           ...slot,
           ...links.chat,
+          plan,
           land,
           placeholder: info.coordinator && "Write to the coordinator",
           handoff,

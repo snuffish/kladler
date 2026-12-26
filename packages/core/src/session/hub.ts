@@ -213,6 +213,9 @@ export class SessionHub {
   /** Which session's surfaces at which revisions `onStage` got last; null before any were kept. */
   private keptStage: string | null = null;
   private pendingSurfaceRecords: Omit<SurfaceHistoryRecord, "sessionId">[] = [];
+  /** Queued user messages reported by each connected tab; cleared when a tab disconnects. */
+  private clientQueued = new Map<SessionClient<SessionServerMsg>, number>();
+  private lastQueued = 0;
   private clock: Clock;
 
   constructor(private opts: SessionHubOptions) {
@@ -311,6 +314,15 @@ export class SessionHub {
 
   disconnect(client: SessionClient<SessionServerMsg>): void {
     this.tabs.disconnect(client);
+    if (this.clientQueued.delete(client)) this.tellQueued();
+  }
+
+  private tellQueued(): void {
+    let total = this.unsaid.filter((m) => !m.by).length;
+    for (const n of this.clientQueued.values()) total += n;
+    if (total === this.lastQueued) return;
+    this.lastQueued = total;
+    this.opts.onHostMsg?.({ type: "queued", count: total });
   }
 
   private hello(): SessionServerMsg {
@@ -558,6 +570,8 @@ export class SessionHub {
     this.steered = [];
     this.openCalls.clear();
     this.doing.clear();
+    this.clientQueued.clear();
+    this.tellQueued();
     this.setBackgroundTasks([]);
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;
@@ -587,6 +601,9 @@ export class SessionHub {
     switch (msg.type) {
       case "send":
         this.handleSend(client, msg);
+        return true;
+      case "queued":
+        this.handleQueued(client, msg);
         return true;
       case "bash":
         this.handleBash(client, msg);
@@ -626,6 +643,13 @@ export class SessionHub {
       default:
         return false;
     }
+  }
+
+  private handleQueued(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
+    if (typeof msg.count !== "number" || !Number.isInteger(msg.count) || msg.count < 0) return;
+    if (msg.count === 0) this.clientQueued.delete(client);
+    else this.clientQueued.set(client, msg.count);
+    this.tellQueued();
   }
 
   private handleSetting(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
@@ -824,6 +848,7 @@ export class SessionHub {
     if (next?.by) this.submit(next.text, undefined, [], next);
     else if (next) {
       this.submitSent(next.text, undefined, []);
+      this.tellQueued();
       this.opts.onHostMsg?.({ type: "wrote", id: next.id });
     }
   }
@@ -831,6 +856,7 @@ export class SessionHub {
   /** A message of the user's from a phone, which can't hold it until the turn ends as the window does. */
   write({ id, text }: Omit<WriteMsg, "type">): void {
     this.unsaid.push({ id, text });
+    this.tellQueued();
     this.sayNext();
   }
 

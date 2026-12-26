@@ -124,7 +124,9 @@ chat's message box. MoonVane checks the phase itself rather than taking Claude's
 run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
 that fails has a ✗. A grey ✓ means that tests ran, but their output doesn't say how they went. If Claude calls
 `phase_done` while checkboxes of the phase are still open, MoonVane refuses the call and names those open boxes so
-Claude finishes and ticks them first.
+Claude finishes and ticks them first. If you have messages queued when a phase finishes, MoonVane holds the handoff
+until Claude answers them (telling Claude not to start the next phase), then writes the handoff so your answer is
+included.
 
 ![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
 ![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)

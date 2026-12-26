@@ -2181,4 +2181,90 @@ describe("Plans", () => {
       await h.cleanup();
     });
   });
+
+  describe("queued messages when a phase ends (PL2)", () => {
+    it("holds the handoff until queued user messages are answered, tells Claude not to start the next phase, then advances", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      h.plans.turnStarted("1");
+      h.plans.queued("1", 1);
+
+      // Phase 2 finishes its boxes during the turn while a user message waits in the queue.
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      expect(await h.plans.calledDone("1")).toEqual({ ok: true, ended: true });
+
+      // Turn 1 ends, but queued count is still 1: handoff MUST hold and tell Claude not to start phase 3.
+      h.plans.turnEnded("1");
+      await new Promise((r) => setTimeout(r, 30));
+      expect(h.phaseNexts).toEqual([]);
+      expect(h.plans.view("1")?.holdingHandoff).toBe("queued");
+      const holdNotes = h.hostMessages.filter(
+        ([id, msg]) => id === "1" && msg.type === "context" && /do not start the next phase/i.test(msg.text),
+      );
+      expect(holdNotes).toHaveLength(1);
+
+      // The queued message starts a new turn BEFORE the queue count drops to 0.
+      h.plans.turnStarted("1");
+      h.plans.queued("1", 0);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(h.phaseNexts).toEqual([]);
+
+      // When Claude finishes answering the queued message, the handoff is written and phase 3 starts.
+      h.plans.turnEnded("1");
+      await vi.waitFor(() => expect(h.phaseNexts).toHaveLength(1));
+      expect(h.phaseNexts[0]).toMatchObject({ from: "1", step: "started" });
+      expect(h.plans.view("1")?.holdingHandoff).toBeUndefined();
+      await h.cleanup();
+    });
+
+    it("finishes a held phase immediately if the user deletes their queued message while idle", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      h.plans.turnStarted("1");
+      h.plans.queued("1", 1);
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h.plans.calledDone("1");
+      h.plans.turnEnded("1");
+      expect(h.phaseNexts).toEqual([]);
+      expect(h.plans.view("1")?.holdingHandoff).toBe("queued");
+
+      h.plans.queued("1", 0);
+      await h.untilPhaseDones(1);
+      expect(h.phaseNexts).toEqual([{ from: "1", step: "ask" }]);
+      expect(h.plans.view("1")?.holdingHandoff).toBeUndefined();
+      await h.cleanup();
+    });
+
+    it("does not show holding state or send a handoff note when phaseEnd is off, and clears holdingHandoff on host restart", async () => {
+      const off = makeHarness({ phaseEnd: "off" });
+      await off.plans.run({ cwd: off.cwd });
+      await off.learn("1", CLAUDE);
+      off.plans.turnStarted("1");
+      off.plans.queued("1", 1);
+      writeFileSync(off.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await off.plans.calledDone("1");
+      off.plans.turnEnded("1");
+      expect(off.plans.view("1")?.holdingHandoff).toBeUndefined();
+      expect(off.hostMessages.filter(([, m]) => m.type === "context")).toEqual([]);
+      await off.cleanup();
+
+      const restart = makeHarness({ phaseEnd: "auto" });
+      await restart.plans.run({ cwd: restart.cwd });
+      await restart.learn("1", CLAUDE);
+      restart.plans.turnStarted("1");
+      restart.plans.queued("1", 1);
+      writeFileSync(restart.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await restart.plans.calledDone("1");
+      restart.plans.turnEnded("1");
+      expect(restart.plans.view("1")?.holdingHandoff).toBe("queued");
+      const beforeCount = restart.planChanges.length;
+      restart.plans.onHostReady("1");
+      expect(restart.plans.view("1")?.holdingHandoff).toBeUndefined();
+      expect(restart.planChanges.length).toBeGreaterThan(beforeCount);
+      expect(restart.planChanges.at(-1)?.[1]?.holdingHandoff).toBeUndefined();
+      await restart.cleanup();
+    });
+  });
 });

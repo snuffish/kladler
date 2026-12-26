@@ -2,6 +2,7 @@ import type { Card } from "@moonvane/core/protocol";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
+import type { PlanView } from "../../main/plans/plans.js";
 import { bridge } from "../bridge.js";
 import { FollowCard, type FollowSource, followKey, useFollow } from "../devops/FollowCard.js";
 import { AskPhase } from "../handoff/AskPhase.js";
@@ -76,6 +77,8 @@ export type ChatColumnProps = ChatSlotProps &
     empty: EmptyActions;
     /** The empty message box's words, where they aren't Claude's. */
     placeholder?: string | undefined;
+    /** The plan this session runs a phase of, when it runs one. */
+    plan?: PlanView | null;
     handoff: HandoffLink | undefined;
     onOpenHandoff: () => void;
     /** Asks a fork of the session that wrote the handoff one question (HO3c). */
@@ -176,6 +179,8 @@ export function ChatColumn(props: ChatColumnProps) {
     return undefined;
   }, [onOpenFile, resolvedSession]);
 
+  const holdingPhase = props.plan?.holdingHandoff === "queued" ? props.plan.current : null;
+
   return (
     <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined} data-waiting={oldest ? "" : undefined}>
       {handoff && (
@@ -258,6 +263,7 @@ export function ChatColumn(props: ChatColumnProps) {
           last.card
         )}
       </WaitingBand>
+      <HoldNotice phase={holdingPhase} />
       <Composer
         oneLine={isOneLine(oldest, after, missed)}
         value={props.draft}
@@ -272,6 +278,7 @@ export function ChatColumn(props: ChatColumnProps) {
         placeholder={props.placeholder}
         errors={[...props.errors, ...files.problems]}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text) }))}
+        holdingPhase={holdingPhase}
         onSendNow={props.sendQueuedNow}
         onDelete={props.deleteQueued}
         commands={props.commands}
@@ -296,6 +303,16 @@ export function ChatColumn(props: ChatColumnProps) {
           onContinue={props.empty.onContinue}
         />
       )}
+    </div>
+  );
+}
+
+function HoldNotice({ phase }: { phase: number | null }) {
+  if (phase === null) return null;
+  return (
+    <div className="kd-plan-hold-notice" role="status">
+      <strong>Holding Phase {phase} handoff</strong> until your queued message is answered, so its decision goes into
+      the handoff.
     </div>
   );
 }

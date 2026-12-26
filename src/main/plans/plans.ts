@@ -76,6 +76,8 @@ export type PlanView = {
   /** The phases that wrote a handoff: its file and the tokens the phase used then. */
   handoffs: { number: number; file: string; tokens: number | null }[];
   error: string | null;
+  /** Set when the phase ended but MoonVane holds writing the handoff until queued user messages are answered. */
+  holdingHandoff?: "queued";
 };
 
 /**
@@ -371,7 +373,13 @@ type StartingPhase = { file: string; phase: number; name: string | null };
 /** Safety ceiling before a waiting phase fails if a running turn never sends `idle` (5 minutes). */
 const DEFAULT_TURN_WAIT_MS = 5 * 60_000;
 
-type WaitingTurn = { running: Running; state: PhaseState; timer: ReturnType<typeof setTimeout> };
+type WaitingTurn = {
+  running: Running;
+  state: PhaseState;
+  timer: ReturnType<typeof setTimeout>;
+  holding?: "queued";
+  noted?: boolean;
+};
 
 type PlansSessions = Pick<Sessions, "list" | "claudeSession" | "start" | "archive" | "send">;
 
@@ -428,6 +436,8 @@ export class Plans {
   readonly #starting = new Set<StartingPhase>();
   /** Window sessions currently inside a Claude turn (between `turn` and `idle`). */
   readonly #busy = new Set<string>();
+  /** Queued user message counts per window session reported by the session host. */
+  readonly #queued = new Map<string, number>();
   /** Window sessions whose active turn was stopped by the user; its `idle` shows checks without auto-advancing. */
   readonly #interrupted = new Set<string>();
   /** Ended phases waiting for their session's current turn to finish before running checks and writing a handoff. */
@@ -521,6 +531,7 @@ export class Plans {
     if (!running) return;
     this.#running.delete(id);
     this.#busy.delete(id);
+    this.#queued.delete(id);
     this.#interrupted.delete(id);
     this.#cancelWait(id);
     this.#done.delete(id);
@@ -563,6 +574,7 @@ export class Plans {
     for (const [id] of closed) {
       this.#running.delete(id);
       this.#busy.delete(id);
+      this.#queued.delete(id);
       this.#interrupted.delete(id);
       this.#cancelWait(id);
       this.#done.delete(id);
@@ -575,6 +587,7 @@ export class Plans {
   /** A host started again (a restart) hears again that its session runs a plan, so it holds the first auto-compact. */
   onHostReady(id: string): void {
     this.#busy.delete(id);
+    this.#queued.delete(id);
     this.#interrupted.delete(id);
     this.#cancelWait(id);
     if (this.#view(id)) this.#deps.sessions()?.send(id, { type: "plan" });
@@ -586,12 +599,39 @@ export class Plans {
     this.#busy.add(id);
   }
 
-  /** Session `id`'s turn ended: run deferred phase checks (and handoff unless the user interrupted the turn). */
+  /** Updates how many user messages are queued behind the current turn for session `id`. */
+  queued(id: string, count: number): void {
+    if (count > 0) {
+      this.#queued.set(id, count);
+      const waiting = this.#waitingTurn.get(id);
+      if (waiting) this.#markHolding(id, waiting);
+      return;
+    }
+    this.#queued.delete(id);
+    if (this.#busy.has(id)) return;
+    const waiting = this.#takeWait(id);
+    if (!waiting) return;
+    if (waiting.holding) this.#pushSession(id);
+    if (this.#running.get(id) !== waiting.running || this.#lost(id, waiting.running)) return;
+    this.#finishPhase(id, waiting.running, waiting.state);
+  }
+
+  /** Session `id`'s turn ended: hold handoff while user messages are queued, else run deferred phase checks and handoff. */
   turnEnded(id: string): void {
     this.#busy.delete(id);
     const interrupted = this.#interrupted.delete(id);
-    const waiting = this.#takeWait(id);
+    const waiting = this.#waitingTurn.get(id);
     if (!waiting) return;
+    if (!interrupted && (this.#queued.get(id) ?? 0) > 0) {
+      // Reset the wait ceiling so answering the queued message has its own full turn budget.
+      clearTimeout(waiting.timer);
+      waiting.timer = setTimeout(() => this.#turnTimedOut(id), this.#turnWaitMs);
+      waiting.timer.unref?.();
+      this.#markHolding(id, waiting);
+      return;
+    }
+    this.#takeWait(id);
+    if (waiting.holding) this.#pushSession(id);
     if (this.#running.get(id) !== waiting.running || this.#lost(id, waiting.running)) return;
     if (interrupted) {
       void this.#checkPhase(id).catch((err: unknown) =>
@@ -607,6 +647,7 @@ export class Plans {
     // Keep `#busy` until `idle` arrives: another queued or steered turn may still be running in the host.
     const waiting = this.#takeWait(id);
     if (!waiting) return;
+    if (waiting.holding) this.#pushSession(id);
     this.#failWaitingTurn(id, waiting, `The turn failed before the handoff could be written: ${error}`);
   }
 
@@ -618,8 +659,10 @@ export class Plans {
   /** Session `id`'s host process exited: clear turn state, and fail any pending turn-end wait only if the exit was unexpected. */
   sessionExited(id: string, unexpected = false): void {
     this.#busy.delete(id);
+    this.#queued.delete(id);
     this.#interrupted.delete(id);
     const waiting = this.#takeWait(id);
+    if (waiting?.holding) this.#pushSession(id);
     if (waiting && unexpected) this.#failWaitingTurn(id, waiting, "The session stopped before the turn ended.");
   }
 
@@ -846,6 +889,7 @@ export class Plans {
     const followed = running && this.#followed.get(running.run.file);
     if (!running || !followed) return null;
     const phases = followed.plan?.phases ?? [];
+    const holding = this.#waitingTurn.get(id)?.holding;
     return {
       file: relative(running.run.cwd, running.run.file),
       path: running.run.file,
@@ -861,6 +905,7 @@ export class Plans {
         })
         .map((p) => ({ number: p.phase, file: p.handoff ?? "", tokens: p.tokens ?? null })),
       error: followed.error,
+      ...(holding ? { holdingHandoff: holding } : {}),
     };
   }
 
@@ -1426,7 +1471,7 @@ export class Plans {
     );
   }
 
-  /** Marks a phase ended, deferring checks and handoff until Claude's current turn ends so the transcript is settled. */
+  /** Marks a phase ended, deferring checks and handoff until Claude's current turn and any queued user messages finish. */
   #endPhase(id: string, running: Running, state: PhaseState): void {
     state.ended = true;
     const ran = this.#ranOf(running);
@@ -1434,19 +1479,56 @@ export class Plans {
       ran.ended = true;
       void this.#save();
     }
-    if (this.#busy.has(id)) {
+    const queued = (this.#queued.get(id) ?? 0) > 0;
+    if (this.#busy.has(id) || queued) {
       const existing = this.#waitingTurn.get(id);
       if (existing) {
         existing.running = running;
         existing.state = state;
+        if (queued) this.#markHolding(id, existing);
         return;
       }
       const timer = setTimeout(() => this.#turnTimedOut(id), this.#turnWaitMs);
       timer.unref?.();
-      this.#waitingTurn.set(id, { running, state, timer });
+      const waiting: WaitingTurn = { running, state, timer };
+      this.#waitingTurn.set(id, waiting);
+      if (queued) this.#markHolding(id, waiting);
       return;
     }
     this.#finishPhase(id, running, state);
+  }
+
+  /** Marks a waiting phase as held for queued user messages when a handoff is pending, and tells Claude once not to start the next phase. */
+  #markHolding(id: string, waiting: WaitingTurn): void {
+    if (!this.#willAdvance(id, waiting)) return;
+    const changed = waiting.holding !== "queued";
+    waiting.holding = "queued";
+    if (!waiting.noted) {
+      waiting.noted = true;
+      this.#deps.sessions()?.send(id, {
+        type: "context",
+        id: `phase-hold-${waiting.running.phase}`,
+        text: `Phase ${waiting.running.phase} is complete. Answer the user's queued message, and do not start the next phase; MoonVane will write the handoff and advance once you reply.`,
+      });
+    }
+    if (changed) this.#pushSession(id);
+  }
+
+  /** Whether a handoff or next phase will actually run once `waiting` finishes (false for `off` or final phase). */
+  #willAdvance(id: string, waiting: WaitingTurn): boolean {
+    const phaseEnd = this.#deps.phaseEnd();
+    if (phaseEnd === "off" || waiting.state.advanced) return false;
+    const view = this.#view(id);
+    if (!view) return false;
+    const own = view.phases.find((p) => samePhase({ phase: p.number, name: p.name }, waiting.running)) ?? null;
+    const last = !view.phases.some((p) => (own ? p.number > own.number : p.number >= waiting.running.phase) && !p.done);
+    const done = own !== null && finished(view, own.number) !== null;
+    return !(phaseEnd === "ask" ? done : last);
+  }
+
+  #pushSession(id: string): void {
+    const view = this.#view(id);
+    if (view) this.#notifyPlanChanged(id, view);
   }
 
   /** Runs phase-end checks and next-step progression from the live view once the turn has settled. */
@@ -1486,6 +1568,7 @@ export class Plans {
     this.#interrupted.delete(id);
     const waiting = this.#takeWait(id);
     if (!waiting) return;
+    if (waiting.holding) this.#pushSession(id);
     this.#deps.log.warn(
       `session ${id} turn did not end within ${this.#turnWaitMs}ms after phase ${waiting.running.phase} ended; failing handoff wait`,
     );
@@ -1501,7 +1584,8 @@ export class Plans {
   }
 
   #cancelWait(id: string): void {
-    this.#takeWait(id);
+    const waiting = this.#takeWait(id);
+    if (waiting?.holding) this.#pushSession(id);
   }
 
   async #checkPhase(id: string): Promise<void> {

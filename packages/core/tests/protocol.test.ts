@@ -343,4 +343,17 @@ describe("protocol edge parsers", () => {
       expect(poolHostMsgOf(bad)).toBeNull();
     }
   });
+
+  it("parses queued HostMsg counts and rejects invalid counts", () => {
+    expect(hostMsgOf({ type: "queued", count: 0 })).toEqual({ type: "queued", count: 0 });
+    expect(hostMsgOf({ type: "queued", count: 3, extra: true })).toEqual({ type: "queued", count: 3 });
+    for (const bad of [
+      { type: "queued" },
+      { type: "queued", count: -1 },
+      { type: "queued", count: 1.5 },
+      { type: "queued", count: "2" },
+    ]) {
+      expect(hostMsgOf(bad)).toBeNull();
+    }
+  });
 });

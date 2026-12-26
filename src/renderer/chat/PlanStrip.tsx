@@ -75,6 +75,11 @@ function Where({ plan, pane, onPane }: { plan: PlanView; pane: boolean; onPane: 
         )}
         <span className="kd-plan-at">{at}</span>
       </button>
+      {plan.holdingHandoff === "queued" && (
+        <span className="kd-plan-holding" role="status" title="Handoff waits for queued message">
+          Handoff waits for queued message
+        </span>
+      )}
       {plan.error && (
         <span className="kd-plan-error" title={plan.error}>
           Can't read the plan: {plan.error}
