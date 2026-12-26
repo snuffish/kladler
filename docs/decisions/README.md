@@ -126,6 +126,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
+| [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
 | [2009. Quitting asks while sessions are busy, and can wait for them](2009-quitting-asks-and-can-wait.md) | Accepted | 2026-12-26 |
 | [1979. A drawing with code keeps its pictures in its own process](1979-a-drawing-keeps-its-pictures-in-its-own-process.md) | Accepted | 2026-12-26 |
 | [1983. Off stops every drawing with code](1983-off-stops-every-drawing-with-code.md) | Accepted | 2026-12-26 |

@@ -1,6 +1,7 @@
 // Notes on parts of the conversation, attached to a message (plan QT). Claude gets them as Markdown under the message's
 // own words and a line that says what they are: what is quoted in `> ` lines, then what you wrote about it. Pure.
 
+import { askedLines } from "@moonvane/core/asked-lines";
 import { NOTES } from "../../shared/copied.js";
 import { closed, openAfterEach } from "./fences.js";
 import { fileName, splitFiles } from "./files.js";
@@ -31,7 +32,7 @@ function noteText(text: string): string {
 
 /** What a message says first: its own words, or those of its first note, or the name of its first file. */
 export function gistOf(message: string): string {
-  const { words: said, notes } = splitNotes(message);
+  const { words: said, notes } = splitNotes(askedLines(message)?.question ?? message);
   const { words, files } = splitFiles(said);
   const [file] = files;
   return words || notes[0]?.text || notes[0]?.quote || (file ? fileName(file) : "");

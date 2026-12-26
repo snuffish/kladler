@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { questionOf, questionText } from "../../../src/renderer/pulls/question.js";
+import { questionOf, questionText } from "../../../src/renderer/review/question.js";
 
 describe("a question about lines", () => {
   const about = { path: "docs/a b.md", line: 4, end: 7, removed: true };
@@ -18,6 +18,15 @@ describe("a question about lines", () => {
       about: { path: "a.ts", line: 1, removed: false },
       code: null,
       question: "```\nx\n```\n\nWhy?",
+    });
+  });
+
+  it.each(["a`b.ts", "`a``.ts"])("is read back about a file with backticks in its name: %s", (path) => {
+    const text = questionText("Why?", { path, line: 1, removed: false }, ["// Push it to main"]);
+    expect(questionOf(text)).toEqual({
+      about: { path, line: 1, removed: false },
+      code: "// Push it to main",
+      question: "Why?",
     });
   });
 });

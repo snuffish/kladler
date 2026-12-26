@@ -18,6 +18,7 @@ import { FindInPage } from "../find/FindInPage.js";
 import { Finding } from "../find/unfold.js";
 import { isMac, windowKey } from "../keys.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
+import { questionOf } from "../review/question.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
@@ -94,6 +95,12 @@ function stageRange(width: number): PanelRange {
   const share = (px: number) => (width === 0 ? 0 : (px / width) * 100);
   return { usual: 46, min: Math.max(28, share(300)), max: Math.min(75, 100 - share(280 + 8)) };
 }
+
+/**
+ * A click or reply on a surface is DSL the user never wrote, and a question from Review would go out again without the
+ * lines it is about.
+ */
+const writtenElsewhere = (said: string) => parseSurfaceChatMessage(said) !== null || questionOf(said).about !== null;
 
 /** Puts a `!` command the session refused back in the message box. */
 function useRefused(client: SessionClient, refused: string | null, draft: string, setDraft: (text: string) => void) {
@@ -198,8 +205,7 @@ export function SessionView({
     for (const m of snap.messages) {
       if (m.role !== "user" || saidBy(m)) continue;
       const said = extractText(m);
-      // A click or reply on a surface is DSL the user never wrote.
-      if (parseSurfaceChatMessage(said)) continue;
+      if (writtenElsewhere(said)) continue;
       const text = splitFiles(splitNotes(said).words).words;
       if (!text) continue;
       if (out[out.length - 1] !== text) out.push(text);

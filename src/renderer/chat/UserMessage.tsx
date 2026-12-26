@@ -7,8 +7,11 @@ import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { cutsOff, Folded, useUnfold } from "../find/unfold.js";
 import { ImageView } from "../parts/ImageView.js";
+import type { Spot } from "../review/comments.js";
 import { useNote } from "../review/menus.js";
+import { questionOf } from "../review/question.js";
 import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } from "../session/surface-store.js";
+import { AskedPlace } from "./AskedPlace.js";
 import { FileChip } from "./FileChip.js";
 import { splitFences } from "./fences.js";
 import { splitFiles } from "./files.js";
@@ -245,11 +248,42 @@ function HomeTask({ task, rest }: { task: string; rest: string }) {
   );
 }
 
+/** A question about lines, asked in Review: where they are, the words, and behind a button what the lines read. */
+function AskedInReview({ about, code, question }: { about: Spot; code: string | null; question: string }) {
+  const [open, setOpen] = useState(false);
+  const count = code?.split("\n").length;
+  const lang = /\.(\w+)$/.exec(about.path)?.[1];
+  let label = count === 1 ? "Show the line" : `Show the ${count} lines`;
+  if (open) label = count === 1 ? "Hide the line" : "Hide the lines";
+  return (
+    <div className="kd-asked">
+      <AskedPlace about={about} />
+      <FoldedText text={question} />
+      {code !== null && (
+        <>
+          <Folded open={open} onUnfold={() => setOpen(true)}>
+            {() => (
+              <CodeBlock>
+                <code className={lang && `language-${lang}`}>{code}</code>
+              </CodeBlock>
+            )}
+          </Folded>
+          <button type="button" className="kd-said-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {label}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** A message's words: a wake's, when you started the session again, or the text and what of yours it was sent under. */
 function Words({ by, text }: { by: SaidBy | undefined; text: string }) {
   if (by?.wake) return <WakeWords wake={by.wake} text={text} />;
   const home = by ? null : taskIn(text);
   if (home) return <HomeTask {...home} />;
+  const { about, code, question } = questionOf(text);
+  if (about && !by) return <AskedInReview about={about} code={code} question={question} />;
   return (
     <>
       <FoldedText text={by?.again ? `${againWords(by.again, Date.now())}.` : text} />

@@ -4476,6 +4476,17 @@ describe("posting a review", () => {
     return { sheet, see: await within(sheet).findByRole("button", { name: /^See what changed/ }) };
   };
 
+  it("has the focus on See what changed as soon as it stands there", async () => {
+    let focused: Element | null = null;
+    const seen = new MutationObserver(() => {
+      if (!focused && screen.queryByRole("button", { name: /^See what changed/ })) focused = document.activeElement;
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+    const { see } = await stopped();
+    seen.disconnect();
+    expect(focused).toBe(see);
+  });
+
   it("shows what was pushed on S, and keeps the comments", async () => {
     const { see } = await stopped();
     expect(document.activeElement).toBe(see);

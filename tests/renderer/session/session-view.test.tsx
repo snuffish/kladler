@@ -6,6 +6,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
+import { questionText } from "../../../src/renderer/review/question.js";
 import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
@@ -174,6 +175,15 @@ describe("a session view's message box", () => {
     send("Use UTC");
     act(() => hub.setBusy(false));
     press(box(), "ArrowUp");
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("Use UTC");
+  });
+
+  it("leaves a question about lines out of ↑, whose words alone would lose them", async () => {
+    const { hub } = await mount();
+    send("Use UTC");
+    send(questionText("!rounded, why negate it?", { path: "vat.ts", line: 25, removed: false }, ["const out = 1;"]));
+    act(() => hub.setBusy(false));
     press(box(), "ArrowUp");
     expect(box().value).toBe("Use UTC");
   });

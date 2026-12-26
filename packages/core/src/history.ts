@@ -6,6 +6,7 @@ import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-
 import { type DslNode, type DslValue, parseDsl } from "@moonvane/dsl";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { TOKEN_REJECTED } from "./agui.js";
+import { askedLines, withoutLines } from "./asked-lines.js";
 import { PROJECTS_ROOT } from "./cwd.js";
 import { isObject } from "./json-file.js";
 import {
@@ -45,8 +46,9 @@ export type InfoFn = (id: string, opts: { dir?: string }) => Promise<SDKSessionI
 
 /** A session's title as Claude Code names it (its custom title, summary or first prompt); null before it has one. */
 const titleOf = (s: SDKSessionInfo): string | null =>
-  [s.customTitle, s.summary, s.firstPrompt]
-    .map((text) => unattributed(text ?? "").slice(0, TITLE_LIMIT))
+  // A name you gave it stays as you wrote it.
+  [unattributed(s.customTitle ?? ""), ...[s.summary, s.firstPrompt].map((t) => withoutLines(unattributed(t ?? "")))]
+    .map((text) => text.slice(0, TITLE_LIMIT))
     .find((text) => text && !text.startsWith(NOTES_LEAD)) ?? null;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
@@ -710,10 +712,11 @@ export async function historyMessages(
 /** A message's words for a preview: its text parts only, cut to PREVIEW_TEXT. */
 function previewLine(m: UIMessage): PreviewLine | null {
   if (m.role !== "user" && m.role !== "assistant") return null;
-  const text = m.parts
+  const said = m.parts
     .map((p) => (p.type === "text" ? p.content : ""))
     .join("\n")
     .trim();
+  const text = (m.role === "user" && askedLines(said)?.question) || said;
   if (!text) return null;
   const by = m.metadata?.[SAID_FLAG] as SaidBy | undefined;
   return {
