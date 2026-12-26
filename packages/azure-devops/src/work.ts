@@ -20,6 +20,16 @@ const FIELDS = [
   "System.ChangedDate",
 ];
 
+const CHANGED_FIELDS = [
+  ...FIELDS,
+  "Microsoft.VSTS.Common.StateChangeDate",
+  "Microsoft.VSTS.Common.ClosedDate",
+  "Microsoft.VSTS.Common.ClosedBy",
+  "Microsoft.VSTS.Common.ResolvedDate",
+  "Microsoft.VSTS.Common.ResolvedBy",
+  "System.ChangedBy",
+];
+
 /**
  * Your items, the ones changed last first. A query can't ask for a state's category, so the usual names of finished
  * states are left out here, and a process's own are dropped once its states are read.
@@ -50,6 +60,19 @@ export function textOf(fields: Json, name: string): string {
   return value;
 }
 
+const optionalText = (fields: Json, name: string): string | undefined => {
+  const value = fields[name];
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+};
+
+/** Who made a change, when Azure DevOps gave their identity and yours is known. */
+export type ChangedBy = "you" | "other";
+
+const byOf = (value: unknown, you: string | null): ChangedBy | undefined => {
+  if (you === null || !isObject(value) || typeof value.id !== "string") return undefined;
+  return value.id === you ? "you" : "other";
+};
+
 /** The states of every type in a project's process, whether Basic, Agile, Scrum or the team's own. */
 export async function statesOf(base: string, project: string, auth: string, get: typeof fetch): Promise<States> {
   const states: States = new Map();
@@ -63,10 +86,48 @@ export async function statesOf(base: string, project: string, auth: string, get:
   return states;
 }
 
-/** One of your items, open or finished. */
-export type AnyWorkItem = Omit<WorkItemRow, "category"> & { category: StateCategory | "finished" };
+/** One of your items, open or finished, with state-change metadata when read for a stand-up. */
+export type AnyWorkItem = Omit<WorkItemRow, "category"> & {
+  category: StateCategory | "finished";
+  /** When the item entered its current state, when Azure DevOps sent it. */
+  stateChanged?: string;
+  /** Who moved the item into its current state, when Azure DevOps said. */
+  stateBy?: ChangedBy;
+  /** Who made the last change on the item, when Azure DevOps said. */
+  changedBy?: ChangedBy;
+};
 
 const isOpen = (item: AnyWorkItem): item is WorkItemRow => item.category !== "finished";
+
+function stateChangeOf(
+  fields: Json,
+  category: AnyWorkItem["category"],
+  changed: string,
+  you: string | null,
+): Pick<AnyWorkItem, "stateChanged" | "stateBy" | "changedBy"> {
+  const stateChanged =
+    optionalText(fields, "Microsoft.VSTS.Common.StateChangeDate") ??
+    (category === "finished"
+      ? optionalText(fields, "Microsoft.VSTS.Common.ClosedDate")
+      : category === "resolved"
+        ? optionalText(fields, "Microsoft.VSTS.Common.ResolvedDate")
+        : undefined);
+  const changedBy = byOf(fields["System.ChangedBy"], you);
+  const actor =
+    category === "finished"
+      ? byOf(fields["Microsoft.VSTS.Common.ClosedBy"], you)
+      : category === "resolved"
+        ? byOf(fields["Microsoft.VSTS.Common.ResolvedBy"], you)
+        : undefined;
+  // Processes without ClosedBy/ResolvedBy (such as Basic) still record ChangedBy on the state-change revision.
+  const sameMoment = stateChanged !== undefined && Math.abs(Date.parse(changed) - Date.parse(stateChanged)) <= 2_000;
+  const stateBy = actor ?? (sameMoment ? changedBy : undefined);
+  return {
+    ...(stateChanged !== undefined && { stateChanged }),
+    ...(stateBy !== undefined && { stateBy }),
+    ...(changedBy !== undefined && { changedBy }),
+  };
+}
 
 /** Looks up what a state means in a project, reading its states again, once, for one it lacks: a team may add some. */
 export function categories(
@@ -99,7 +160,7 @@ export function categories(
  */
 async function organizationItems(
   organization: string,
-  { query, precise }: { query: string; precise: boolean },
+  { query, precise, fields: wanted, you }: { query: string; precise: boolean; fields: string[]; you: string | null },
   auth: string,
   get: typeof fetch,
   known: Map<string, Promise<States>>,
@@ -111,7 +172,7 @@ async function organizationItems(
   const ids = answer.workItems.filter(isObject).map((w) => w.id);
   const items: Json[] = [];
   for (let i = 0; i < ids.length; i += BATCH) {
-    const body = { ids: ids.slice(i, i + BATCH), fields: FIELDS, errorPolicy: "omit" };
+    const body = { ids: ids.slice(i, i + BATCH), fields: wanted, errorPolicy: "omit" };
     items.push(...listOf(await postJson(`${base}/_apis/wit/workitemsbatch?${API}`, body, auth, get)));
   }
   const categoryOf = categories(organization, base, auth, get, known);
@@ -128,6 +189,7 @@ async function organizationItems(
       unlisted = `${project} no longer has the state ${state} for a ${type}, which #${item.id} is in`;
       continue;
     }
+    const changed = textOf(fields, "System.ChangedDate");
     rows.push({
       organization,
       project,
@@ -137,8 +199,9 @@ async function organizationItems(
       state,
       category,
       sprint: textOf(fields, "System.IterationPath"),
-      changed: textOf(fields, "System.ChangedDate"),
+      changed,
       url: `${base}/${encodeURIComponent(project)}/_workitems/edit/${item.id}`,
+      ...(wanted === CHANGED_FIELDS ? stateChangeOf(fields, category, changed, you) : {}),
     });
   }
   return { rows, unlisted };
@@ -168,7 +231,7 @@ async function fromEach(
 
 /**
  * Your items changed at `since` or later, finished ones too but not those that were cut, in every organization; one that fails is named, and it
- * rejects when all of them do.
+ * rejects when all of them do. `youOf` gives your identity id in an organization so state changes by others are marked.
  */
 export async function readChanged(
   since: Date,
@@ -176,12 +239,14 @@ export async function readChanged(
   auth: string,
   get: typeof fetch,
   known: Map<string, Promise<States>>,
+  youOf?: (organization: string) => Promise<string | null>,
 ): Promise<{ items: AnyWorkItem[]; failures: SyncFailure[] }> {
   const query = `SELECT [System.Id] FROM WorkItems WHERE [System.AssignedTo] = @Me
   AND [System.State] <> 'Removed' AND [System.ChangedDate] >= '${since.toISOString()}' ORDER BY [System.ChangedDate] DESC`;
-  const { items, failures, answered } = await fromEach(organizations, (organization) =>
-    organizationItems(organization, { query, precise: true }, auth, get, known),
-  );
+  const { items, failures, answered } = await fromEach(organizations, async (organization) => {
+    const you = youOf ? await youOf(organization).catch(() => null) : null;
+    return organizationItems(organization, { query, precise: true, fields: CHANGED_FIELDS, you }, auth, get, known);
+  });
   if (!answered && failures[0]) throw new Error(failures[0].error);
   return { items, failures };
 }
@@ -198,7 +263,7 @@ export async function readWork(
   known: Map<string, Promise<States>>,
 ): Promise<{ items: WorkItemRow[]; failures: SyncFailure[]; answered: boolean }> {
   const { items, ...rest } = await fromEach(organizations, (organization) =>
-    organizationItems(organization, { query: MINE, precise: false }, auth, get, known),
+    organizationItems(organization, { query: MINE, precise: false, fields: FIELDS, you: null }, auth, get, known),
   );
   return { items: items.filter(isOpen), ...rest };
 }
