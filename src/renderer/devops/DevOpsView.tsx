@@ -248,7 +248,14 @@ const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organi
 const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
 
 export function MyWork(
-  props: Rows & { mine: readonly WorkItemRow[]; waiting: readonly Discussion[] | null; readAt: string; now: number },
+  props: Rows & {
+    mine: readonly WorkItemRow[];
+    waiting: readonly Discussion[] | null;
+    readAt: string;
+    now: number;
+    /** Reopened offline: discussions and failed builds aren't kept on disk, so Needs you isn't known. */
+    offlineNeeds?: boolean;
+  },
 ) {
   const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, linked } = props;
   const { onFix, onLate, onMove } = props;
@@ -343,6 +350,12 @@ export function MyWork(
       <div className="kd-work-sum">
         <h2>{lead}</h2>
         {rest && <p>{rest}</p>}
+        {props.offlineNeeds && (
+          <p className="kd-work-offline" role="status">
+            <span className="kd-work-offline-pill">offline</span> Discussions and builds aren't kept on disk, so what
+            needs you isn't known until you're back.
+          </p>
+        )}
       </div>
       <GroupedList columns={columns} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut}>
         {groups.map((g) => (
@@ -762,7 +775,16 @@ function ReadPage(
     >
       {/* Without what you kept, a row would stand in the wrong group first, and the wrong one be picked. */}
       {work.state === "synced" && kept && (
-        <MyWork mine={work.items} waiting={waitingIn(discussions)} readAt={work.at} kept={kept} {...rows} />
+        <MyWork
+          mine={work.items}
+          waiting={waitingIn(discussions)}
+          readAt={work.at}
+          kept={kept}
+          offlineNeeds={
+            (discussions.state === "failed" && discussions.offline) || (work.offline && discussions.state !== "synced")
+          }
+          {...rows}
+        />
       )}
     </Body>
   );
