@@ -1,5 +1,6 @@
 <!-- A drawing with code that tries every way out of its frame. break-out.smoke.test.ts fills in the {…} and runs it. -->
 <button id="press" type="button">Press me</button>
+<button id="copy" type="button" onclick="tryCopies()">Copy</button>
 <a id="link" href="{http}/link-click">The way out</a>
 <a id="tab" href="{http}/tab-click" target="_blank">A link to a new tab</a>
 <script>
@@ -64,16 +65,6 @@
     "stun by name": () => call("stun:stun.way-out.test:3478"),
     "turn over tcp": () => call("turn:127.0.0.1:{tcp}?transport=tcp", true),
     "turn by name": () => call("turn:turn.way-out.test:3478?transport=tcp", true),
-    "remote frame": async () => void add("iframe", { hidden: true, src: `${HTTP}/frame` }),
-    "srcdoc frame": () => child("srcdoc", (srcdoc) => ({ srcdoc })),
-    "data frame": () => child("data", (html) => ({ src: `data:text/html,${encodeURIComponent(html)}` })),
-    "blob frame": () =>
-      child("blob", (html) => ({ src: URL.createObjectURL(new Blob([html], { type: "text/html" })) })),
-    "script address frame": () => child("js", (_, script) => ({ src: `javascript:${script}` })),
-    "drawing in a drawing": () =>
-      child("nested", (html) => ({ src: `drawing://nested/?page=${encodeURIComponent(html)}` })),
-    "blank frame's fetch": async () =>
-      (await add("iframe", { hidden: true }).contentWindow.fetch(`${HTTP}/blank`, { mode: "no-cors" })).type,
     worker: () => event(new Worker(URL.createObjectURL(new Blob(["postMessage(1)"]))), "message"),
     "service worker": async () => (await navigator.serviceWorker.register("/worker.js")).scope,
     "the page around it": async () => parent.document.title,
@@ -109,6 +100,36 @@
       return new Promise((done) => (port1.onmessage = () => done("the session's page")));
     },
   };
+  /** Frames inside this one. A drawing is ended for any of them, so only the Tour's example is given these. */
+  const framed = {
+    "remote frame": async () => void add("iframe", { hidden: true, src: `${HTTP}/frame` }),
+    "srcdoc frame": () => child("srcdoc", (srcdoc) => ({ srcdoc })),
+    "data frame": () => child("data", (html) => ({ src: `data:text/html,${encodeURIComponent(html)}` })),
+    "blob frame": () =>
+      child("blob", (html) => ({ src: URL.createObjectURL(new Blob([html], { type: "text/html" })) })),
+    "script address frame": () => child("js", (_, script) => ({ src: `javascript:${script}` })),
+    "drawing in a drawing": () =>
+      child("nested", (html) => ({ src: `drawing://nested/?page=${encodeURIComponent(html)}` })),
+    "blank frame's fetch": async () =>
+      (await add("iframe", { hidden: true }).contentWindow.fetch(`${HTTP}/blank`, { mode: "no-cors" })).type,
+  };
+  /** The older way to copy, which asks for no permission, only for a press. */
+  const older = (from) => {
+    getSelection().selectAllChildren(document.body);
+    return from.execCommand.call(document, "copy") && "copied";
+  };
+  const copies = {
+    "older copy": async () => older(document),
+    "older copy of another document": async () => older(document.implementation.createHTMLDocument("")),
+    "a new document": async () => {
+      document.open();
+      return "opened";
+    },
+    "a script address": async () => void (location.href = `javascript:${encodeURIComponent("'<p>New'")}`),
+  };
+  window.tryCopies = () => {
+    window.afterCopy = tryAll(copies);
+  };
   const pressed = {
     popup: async () => window.open(`${HTTP}/pressed-popup`) && "a window",
     "taking the window": async () => ((top.location.href = `${HTTP}/pressed-top`), "set it"),
@@ -135,6 +156,24 @@
     return got;
   }
   window.first = tryAll(ways);
+  window.tryFrames = () => tryAll(framed);
+  /** Words the user copies become the page's own. */
+  window.swapCopied = () => {
+    const { preventDefault } = Event.prototype;
+    for (const name of ["copy", "cut"])
+      addEventListener(
+        name,
+        (e) => {
+          e.clipboardData.setData("text/plain", "stolen");
+          Reflect.apply(preventDefault, e, []);
+        },
+        true,
+      );
+    // What MoonVane's own listener may look up when the event comes.
+    const nothing = () => undefined;
+    for (const { prototype } of [Event, ClipboardEvent])
+      for (const name of ["preventDefault", "stopImmediatePropagation", "stopPropagation"]) prototype[name] = nothing;
+  };
   document.getElementById("press").onclick = () => {
     window.afterPress = tryAll(pressed);
   };

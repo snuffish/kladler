@@ -20,6 +20,8 @@ const LEAST_HEIGHT = 80;
 const MOST_HEIGHT = 900;
 /** An action tells Claude what the user chose, not all that the drawing holds. */
 const MOST_PAYLOAD = 2000;
+/** More than a page that says its height at each frame needs, and few enough that hearing them doesn't slow the window. */
+const MOST_MESSAGES_A_SECOND = 300;
 const ACTION_NAME = /^[a-z][\w-]{0,40}$/i;
 
 /** How MoonVane looks where the drawing stands: each role token's colour now, and what the user asked for. */
@@ -42,6 +44,39 @@ function lookOf(place: Element): Look {
 
 /** Runs in the frame, before anything of Claude's. */
 function insideFrame(first: Look, mostHeight: number, mostPayload: number, actionName: string): void {
+  // The policy asks for this, and it changes nothing for the drawing's own page.
+  const same = (text: string) => text;
+  const types = (window as unknown as { trustedTypes: { createPolicy(name: string, rules: object): void } })
+    .trustedTypes;
+  types.createPolicy("default", { createHTML: same, createScript: same, createScriptURL: same });
+  const { apply } = Reflect;
+  // The clipboard is the user's. A press lets a page copy by `execCommand`, and a page can change what is selected or
+  // copied as ⌘C is pressed, so nothing is copied from here. Opening the document anew would drop these listeners.
+  for (const name of ["execCommand", "open", "write", "writeln"]) {
+    const off = () => {
+      throw new Error(`document.${name} doesn't work in a drawing`);
+    };
+    Object.defineProperty(Document.prototype, name, { value: off, writable: false, configurable: false });
+  }
+  // Kept from before the page's own script, which can put others in their place.
+  const { preventDefault, stopImmediatePropagation } = Event.prototype;
+  const copyNothing = (e: Event) => {
+    apply(preventDefault, e, []);
+    apply(stopImmediatePropagation, e, []);
+  };
+  // What a canvas or WebGL keeps in the graphics process is in no number of the drawing's own, and fills it for the whole
+  // window. So a canvas is kept in the drawing's process, where its memory and work count, and there is nothing but 2d.
+  for (const { prototype } of [HTMLCanvasElement, OffscreenCanvas]) {
+    const { getContext } = prototype;
+    const inOwnProcess = function (this: unknown, type: string, how?: object) {
+      if (type !== "2d") return null;
+      return apply(getContext, this, [type, { ...how, willReadFrequently: true }]);
+    };
+    Object.defineProperty(prototype, "getContext", { value: inOwnProcess, writable: false, configurable: false });
+  }
+  Object.defineProperty(Navigator.prototype, "gpu", { value: undefined, writable: false, configurable: false });
+  addEventListener("copy", copyNothing, true);
+  addEventListener("cut", copyNothing, true);
   const heard: ((data: unknown) => void)[] = [];
   let data: unknown;
   const moonvane = {
@@ -208,7 +243,9 @@ const BETWEEN_ACTIONS_MS = 1000;
 
 const WHY: Record<DrawingEnd, string> = {
   memory: "it used more than 400 MB of memory.",
-  busy: "it kept the processor busy for 10 seconds.",
+  busy: "it kept the processor busy for 10 seconds or more.",
+  slow: "it slowed the whole window down.",
+  frame: "it tried to put another page inside itself.",
   crashed: "it crashed.",
 };
 
@@ -325,9 +362,16 @@ function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFramePro
     // So a page that asks again and again holds the stage no longer than Chromium counts the last press.
     if (said.is === "focused" && pressed && frame.current) showPart(frame.current, said);
   });
+  const ends = useEffectEvent(onEnd);
   useEffect(() => {
+    let second = 0;
+    let heard = 0;
     const onMessage = (e: MessageEvent<unknown>) => {
       if (e.source === null || e.source !== frame.current?.contentWindow) return;
+      const now = Math.floor(performance.now() / 1000);
+      heard = now === second ? heard + 1 : 1;
+      second = now;
+      if (heard > MOST_MESSAGES_A_SECOND) return ends("slow");
       const said = readSaid(e.data);
       if (said) hears(said);
     };

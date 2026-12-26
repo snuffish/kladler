@@ -1,7 +1,7 @@
 // The native right-click menu for text, links and images (decision 0029), as plain data. Main turns it into an
 // Electron menu; keeping Electron out of here lets tests import it.
 
-import { isExample, isSealed } from "../app/shell.js";
+import { isDrawing, isExample } from "../app/shell.js";
 
 /** The part of Electron's `ContextMenuParams` the menu reads. */
 export type ContextParams = {
@@ -29,6 +29,10 @@ const entry = (label: string, a: MenuAction, enabled = true): MenuEntry => ({ la
 /** What the menu shows for a right-click, in order; empty when there is nothing to offer, so no menu opens. */
 export function contextMenuFor(p: ContextParams): MenuEntry[] {
   const groups: MenuEntry[][] = [];
+  // Nothing in a drawing with code goes on the clipboard or opens: its words and addresses are the page's to change.
+  const sealed = isDrawing(p.frameURL);
+  const cut = entry("Cut", { action: "cut" }, p.editFlags.canCut);
+  const copy = entry("Copy", { action: "copy" }, p.editFlags.canCopy);
   if (p.isEditable && p.misspelledWord) {
     groups.push([
       ...p.dictionarySuggestions.map((word) => entry(word, { action: "replace-word", word })),
@@ -38,20 +42,19 @@ export function contextMenuFor(p: ContextParams): MenuEntry[] {
   }
   if (p.isEditable) {
     groups.push([
-      entry("Cut", { action: "cut" }, p.editFlags.canCut),
-      entry("Copy", { action: "copy" }, p.editFlags.canCopy),
+      ...(sealed ? [] : [cut, copy]),
       entry("Paste", { action: "paste" }, p.editFlags.canPaste),
       entry("Select all", { action: "select-all" }, p.editFlags.canSelectAll),
     ]);
-  } else if (p.selectionText && p.editFlags.canCopy) {
-    groups.push([entry("Copy", { action: "copy" })]);
+  } else if (p.selectionText && p.editFlags.canCopy && !sealed) {
+    groups.push([copy]);
   }
-  if (p.linkURL) {
-    const copy = entry("Copy link", { action: "copy-link" });
-    // No Open link in a drawing with code: the address is Claude's, and can hold what the drawing was shown. In the
-    // Tour's example it is made up.
-    groups.push(isSealed(p.frameURL) ? [copy] : [entry("Open link", { action: "open-link" }), copy]);
+  if (p.linkURL && !sealed) {
+    const copyLink = entry("Copy link", { action: "copy-link" });
+    // The addresses in the Tour's example are made up.
+    groups.push(isExample(p.frameURL) ? [copyLink] : [entry("Open link", { action: "open-link" }), copyLink]);
   }
-  if (p.mediaType === "image" && p.hasImageContents) groups.push([entry("Copy image", { action: "copy-image" })]);
+  if (!sealed && p.mediaType === "image" && p.hasImageContents)
+    groups.push([entry("Copy image", { action: "copy-image" })]);
   return groups.flatMap((g, i) => (i === 0 ? g : [{ separator: true } as const, ...g]));
 }
