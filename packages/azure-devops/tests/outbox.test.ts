@@ -133,6 +133,38 @@ it("won't send again what may have arrived: without an answer, or when MoonVane 
   expect(send).not.toHaveBeenCalled();
 });
 
+it("records an online send on disk as going without showing it as waiting, cleans up or keeps it waiting, and reloads it as unsure", async () => {
+  const file = newFile();
+  const changed = vi.fn();
+  const outbox = new Outbox(file, changed);
+  await outbox.load();
+  changed.mockClear();
+
+  await outbox.addGoing("me", waits("a", reply("Online")));
+  expect(outbox.waiting()).toEqual([]);
+  expect(outbox.isSending()).toBe(true);
+  expect(changed).not.toHaveBeenCalled();
+  expect(readFileSync(file, "utf8")).toContain('"going"');
+
+  // Reopening the profile while it was in flight holds it as unsure, never sent again.
+  const reopened = await opened(file);
+  expect(heldIn(reopened)).toEqual([["a", { why: "unsure" }]]);
+
+  // A normal answer removes the file without disturbing listeners.
+  await outbox.finishGoing("a");
+  expect(outbox.isSending()).toBe(false);
+  expect(outbox.waiting()).toEqual([]);
+  expect(existsSync(file)).toBe(false);
+  expect(changed).not.toHaveBeenCalled();
+
+  // Falling offline before reaching Azure DevOps promotes it to waiting and notifies listeners.
+  await outbox.addGoing("me", waits("b", reply("Offline")));
+  await outbox.keepWaiting("b");
+  expect(outbox.isSending()).toBe(false);
+  expect(heldIn(outbox)).toEqual([["b", null]]);
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
 it("keeps waiting when Azure DevOps can't be reached, and says what it refused", async () => {
   const outbox = await opened(newFile());
   await outbox.add("me", waits("a", reply("One")));

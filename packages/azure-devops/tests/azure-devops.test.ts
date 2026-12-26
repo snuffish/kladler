@@ -2616,6 +2616,81 @@ describe("a work item you open", () => {
     expect(existsSync(join(first.profile, "devops-outbox.json"))).toBe(false);
   });
 
+  it("keeps an online comment or move as unsure when MoonVane quits before Azure DevOps answers, and never sends it twice", async () => {
+    let posts = 0;
+    let patches = 0;
+    const stall = () => new Promise<Response>(() => undefined);
+    const first = await opened([
+      [
+        "/comments?format=html",
+        () => {
+          posts += 1;
+          return stall();
+        },
+      ],
+    ]);
+    await first.d.item(KEY);
+    const seen: unknown[][] = [];
+    first.d.onWaiting((w) => seen.push([...w]));
+    void first.d.comment(KEY, { draft: "d", text: "In flight", mentions: [] });
+    await vi.waitFor(() => expect(posts).toBe(1));
+    // An online send doesn't flash the offline outbox band while it is in flight.
+    expect(first.d.waiting()).toEqual([]);
+    expect(seen).toEqual([]);
+    first.d.stop();
+
+    let resends = 0;
+    const second = devOps(
+      (async (input, init) => {
+        if (init?.method === "POST" && String(input).includes("/comments?format=html")) resends += 1;
+        return devOpsFetch(input, init);
+      }) as typeof fetch,
+      undefined,
+      first.profile,
+    );
+    await second.d.start();
+    expect(second.d.waiting().map((w) => [w.id, w.held, w.approved])).toEqual([
+      [9012, { why: "unsure" }, { comment: { draft: "d", text: "In flight", mentions: [] } }],
+    ]);
+    const child = await second.asked();
+    await vi.waitFor(() => expect(child.work.length).toBeGreaterThan(0));
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    await vi.waitFor(() => expect(second.d.workState().state).toBe("synced"));
+    expect(resends).toBe(0);
+    expect(second.d.waiting().map((w) => w.held)).toEqual([{ why: "unsure" }]);
+    second.d.stop();
+
+    const third = await opened([
+      [
+        "/workitems/9012?api-version=7.1",
+        () => {
+          patches += 1;
+          return stall();
+        },
+      ],
+    ]);
+    await third.d.item(KEY);
+    const move = {
+      what: "state" as const,
+      rev: 1,
+      from: "Active",
+      to: "Resolved",
+      comment: { text: "Ready to test", mentions: [] },
+      filled: [],
+    };
+    void third.d.change(KEY, move);
+    await vi.waitFor(() => expect(patches).toBe(1));
+    expect(third.d.waiting()).toEqual([]);
+    third.d.stop();
+
+    const fourth = devOps(devOpsFetch, undefined, third.profile);
+    await fourth.d.start();
+    expect(fourth.d.waiting().map((w) => [w.id, w.held, w.approved])).toEqual([
+      [9012, { why: "unsure" }, { change: move }],
+    ]);
+    fourth.d.stop();
+  });
+
   it("says that an earlier try may have arrived when the next one can't even start", async () => {
     let up = true;
     const { d } = await opened([
