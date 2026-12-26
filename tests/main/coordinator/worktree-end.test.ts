@@ -285,6 +285,31 @@ describe("removing an archived session's worktree", () => {
     running = [];
   }, 15_000);
 
+  it("names what would be lost before a program that still runs", async () => {
+    await run(tree);
+    writeFileSync(join(tree, "draft.ts"), "export {};");
+    expect(await archive()).toEqual({ stays: "1 file not committed" });
+  }, 15_000);
+
+  it("says when something else had removed it already, but not when MoonVane had", async () => {
+    git(web, "worktree", "remove", "--force", tree);
+    expect(await archive()).toEqual({ gone: true });
+    tree = await make("lanes/4212-tidy");
+    expect(await archive()).toEqual({ branch: "lanes/4212-tidy" });
+    expect(await archive()).toBeNull();
+    expect(await archive(join(top, "code", "gone"))).toBeNull();
+  });
+
+  it("says when something else removes it while git is asked", async () => {
+    const open = vi
+      .fn((): string[] => [])
+      .mockImplementationOnce(() => {
+        git(web, "worktree", "remove", "--force", tree);
+        return [];
+      });
+    expect(await worktrees.remove(tree, open)).toEqual({ gone: true });
+  });
+
   it.skipIf(!existsSync("/usr/bin/lsof") && !existsSync("/usr/sbin/lsof"))(
     "asks lsof what runs there where there is no /proc, as on a Mac",
     async () => {
@@ -306,14 +331,14 @@ describe("removing an archived session's worktree", () => {
     for (const folder of [web, yours, moved, tree]) expect(existsSync(folder)).toBe(true);
   });
 
-  it("says nothing stays of one that something else deletes while git looks in it", async () => {
+  it("says that one is gone that something else deletes while git looks in it", async () => {
     // A git that finds the folder gone, as when a clean-up script was first.
     const bin = join(top, "bin");
     mkdirSync(bin);
     const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
     writeFileSync(join(bin, "git"), `#!/bin/sh\nrm -rf '${tree}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
     vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
-    expect(await archive()).toBeNull();
+    expect(await archive()).toEqual({ gone: true });
     expect(existsSync(tree)).toBe(false);
   });
 

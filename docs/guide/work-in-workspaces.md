@@ -32,8 +32,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - **Back to CLI** (⇧⌘E) copies the command that goes on with the session in a terminal, and archives it here so the two
   don't write to one conversation. History (⌘Y) can reopen it. While messages wait for Claude it does nothing and says
   so.
-- **Archive** (⌘⌫) asks first while Claude is working: stop and archive now, archive when the turn ends, or keep the
-  session. When Claude isn't working, it says when messages still wait for Claude. Archive again to drop them.
+- **Archive** (⌘⌫) asks first while Claude or one of its subagents is working: stop and archive now, archive when that
+  is done, or keep the session. When nothing is working, it says when messages still wait for Claude. Archive again to drop them.
 - Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would
   conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
   MoonVane asks git each time a session ends a turn, on the folders as they are, committed or not. The sessions

@@ -25,7 +25,7 @@ function ask(what: Props["what"], more: Partial<Props> = {}) {
   const on = { onTo: vi.fn(), onArchive: vi.fn() };
   const el = (next: Partial<Props>) => (
     <ArchiveAsk
-      {...{ what, info: its, busy: true, queued: 0, agents: false, failed: false, keys: true, ...on, ...more, ...next }}
+      {...{ what, info: its, busy: true, queued: 0, agents: 0, failed: false, keys: true, ...on, ...more, ...next }}
     />
   );
   const { rerender } = render(el({}));
@@ -98,13 +98,38 @@ describe("archiving a session at work", () => {
     expect(onTo.mock.calls).toEqual([[]]);
   });
 
-  it("waits for a subagent that works on after the turn", () => {
+  it("asks while only subagents work, says so, and lets them finish", () => {
+    const { now, onArchive, onTo } = ask("asks", { busy: false, agents: 1 });
+    expect(words()).toBe("A subagent still works on this. 3 files are not committed. Archive it anyway?");
+    expect(screen.getByRole("button", { name: /^Stop and archive/ })).toBeTruthy();
+    now({ agents: 2, info: { ...its, workLeft: { files: 0, commits: 0 } } });
+    expect(words()).toBe("2 subagents still work on this. Archive it anyway?");
+    fireEvent.click(screen.getByRole("button", { name: /^Archive when they are done/ }));
+    expect(onTo.mock.calls).toEqual([["later"]]);
+    now({ what: "later", agents: 2 });
+    expect(words()).toMatch(/^Archived when its subagents are done\./);
+    expect(onArchive).not.toHaveBeenCalled();
+  });
+
+  it("waits for a subagent that works on after the turn, and for what Claude then does with its answer", () => {
     const { now, onArchive } = ask("later");
-    now({ busy: false, agents: true });
-    act(() => void vi.advanceTimersByTime(5000));
+    now({ busy: false, agents: 1 });
+    act(() => void vi.advanceTimersByTime(60_000));
+    now({ busy: false });
+    // Claude's own turn shows only with the first word of its answer.
+    act(() => void vi.advanceTimersByTime(8000));
+    now({ busy: true });
+    act(() => void vi.advanceTimersByTime(60_000));
     expect(onArchive).not.toHaveBeenCalled();
     now({ busy: false });
-    act(() => void vi.advanceTimersByTime(5000));
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(onArchive).toHaveBeenCalledOnce();
+  });
+
+  it("goes once a subagent is done that Claude has nothing to say about", () => {
+    const { now, onArchive } = ask("later", { busy: false, agents: 1 });
+    now({ agents: 0 });
+    act(() => void vi.advanceTimersByTime(20_000));
     expect(onArchive).toHaveBeenCalledOnce();
   });
 
