@@ -34,10 +34,11 @@ export default defineConfig({
           groups: [
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
             // Small modules of the first paint that later chunks share too. As a file each, their imports weigh more
-            // than some of them do.
+            // than some of them do. The shared styles are in it because every page starts from it, so they come before a
+            // view's own and that view's rules win. In a file of styles alone, Vite links them after the views'.
             {
               name: "small",
-              test: /src[\\/](ui[\\/]components[\\/](Kbd|Button|PlanIcon|StatusRing|Divider|EmptyState|KeysFooter|ReportButton)|renderer[\\/](error-text|fuzzy|lazy-view|in-view|use-gone|panel-size|\w+[\\/]place|settings[\\/]section-names)|shared[\\/](copied|folders|key-map|landing|limits))\.tsx?$/,
+              test: /@ui-sdk[\\/]core[\\/].*web\.css$|src[\\/](ui[\\/](tokens|spark|components)\.css$|ui[\\/]components[\\/](Kbd|Button|PlanIcon|StatusRing|Divider|EmptyState|KeysFooter|ReportButton)\.tsx?$|renderer[\\/](error-text|fuzzy|lazy-view|in-view|use-gone|panel-size|\w+[\\/]place|settings[\\/]section-names)\.tsx?$|shared[\\/](copied|folders|key-map|landing|limits)\.tsx?$)/,
               priority: 1,
             },
             // What every menu and dialog of the first paint starts from, and the Tour's switch too: one file, as above.
