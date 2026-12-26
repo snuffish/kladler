@@ -69,7 +69,14 @@ const PULL: Record<keyof GroupedPull, Check> = {
   about: orError(
     having({
       description: text,
-      workItems: listOf(having({ id: number, title: orNull(text) })),
+      workItems: listOf(
+        having({
+          id: number,
+          title: orNull(text),
+          type: orNone(text),
+          openTasks: orNone(listOf(having({ id: number, title: orNull(text) }))),
+        }),
+      ),
       titlesError: orNull(text),
     }),
   ),

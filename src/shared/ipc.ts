@@ -780,8 +780,8 @@ export type SprintBridge = {
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */
 export type WorkBridge = {
-  /** Asks Claude for your stand-up since the last working day (plan DO20); rejects with why it couldn't be written. */
-  standUp(): Promise<StandUp>;
+  /** Asks Claude for your stand-up since the last working day, or a chosen YYYY-MM-DD day (plan DO20). */
+  standUp(since?: string): Promise<StandUp>;
   /** Calls `fn` with them now and after each read, `onError` if main can't be asked; returns an unsubscribe. */
   onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
   /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
@@ -839,7 +839,9 @@ export type ItemsBridge = {
   /** The organizations the sign-in reaches, where an item with a number may be. */
   organizations(): Promise<string[]>;
   /** What a session from an item of the project starts with, or from a build of one of its repositories. */
-  start(at: Pick<SessionItem, "organization" | "project"> & { repositoryId?: string }): Promise<ItemStart>;
+  start(
+    at: Pick<SessionItem, "organization" | "project"> & { repositoryId?: string; repository?: string },
+  ): Promise<ItemStart>;
   /**
    * Adds the comment to the discussion of an item read before, as you: only Send on the sheet that shows it may. Rejects
    * when nothing was sent. Without network it waits, and goes out once there is one.

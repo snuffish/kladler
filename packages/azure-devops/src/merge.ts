@@ -5,7 +5,14 @@ import { isObject } from "@moonvane/core/json-file";
 import { DevOpsRefused, getJson, type Json, type PullRef, pullUrl, send } from "./get.js";
 
 /** What you chose in the merge dialog, and the commit you saw when you chose it. */
-export type MergeAsk = { head: string; squash: boolean; deleteBranch: boolean; closeTasks: boolean };
+export type MergeAsk = {
+  head: string;
+  squash: boolean;
+  deleteBranch: boolean;
+  closeTasks: boolean;
+  /** Specific work item ids to close after merge (used instead of Azure DevOps' all-or-nothing transitionWorkItems). */
+  closeIds?: number[];
+};
 
 /** `merging`: Azure DevOps took it and is still at it, so a later sync says how it went. */
 export type MergeState = "merged" | "merging";
@@ -45,7 +52,7 @@ export async function mergePull(ref: PullRef, ask: MergeAsk, auth: string, fetch
         completionOptions: {
           mergeStrategy: ask.squash ? "squash" : "noFastForward",
           deleteSourceBranch: ask.deleteBranch,
-          transitionWorkItems: ask.closeTasks,
+          transitionWorkItems: ask.closeIds !== undefined ? false : ask.closeTasks,
           bypassPolicy: false,
         },
       },
@@ -125,9 +132,9 @@ function unfinished(now: Json | string, id: number, lost: string | null): MergeS
   return "merging";
 }
 
-/** The window's merge, checked where it enters main: the commit you saw and your three choices. */
+/** The window's merge, checked where it enters main: the commit you saw and your choices. */
 export function mergeOf(value: unknown): MergeAsk {
-  const { head, squash, deleteBranch, closeTasks } = (
+  const { head, squash, deleteBranch, closeTasks, closeIds } = (
     typeof value === "object" && value !== null ? value : {}
   ) as Record<string, unknown>;
   if (
@@ -135,8 +142,11 @@ export function mergeOf(value: unknown): MergeAsk {
     !/^[0-9a-f]{40,64}$/.test(head) ||
     typeof squash !== "boolean" ||
     typeof deleteBranch !== "boolean" ||
-    typeof closeTasks !== "boolean"
+    typeof closeTasks !== "boolean" ||
+    (closeIds !== undefined &&
+      (!Array.isArray(closeIds) || !closeIds.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)))
   )
     throw new Error("A merge needs the commit you saw and whether to squash, delete the branch and close its tasks");
-  return { head, squash, deleteBranch, closeTasks };
+  const ids = Array.isArray(closeIds) ? [...new Set(closeIds as number[])] : undefined;
+  return { head, squash, deleteBranch, closeTasks, ...(ids !== undefined && { closeIds: ids }) };
 }
