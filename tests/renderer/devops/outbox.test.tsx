@@ -132,6 +132,21 @@ it("says over an item that you are offline and what waits, and lists it as it wa
   ]);
 });
 
+it("formats filled field names in readable words instead of raw Azure DevOps names", async () => {
+  const withHours: Unsent["approved"] = {
+    change: {
+      what: "state",
+      rev: 3,
+      from: "Active",
+      to: "Closed",
+      comment: null,
+      filled: [{ field: "Microsoft.VSTS.Scheduling.RemainingWork", value: "0" }],
+    },
+  };
+  show([unsent("a", withHours)], { opened: true });
+  expect(lines(await list())).toEqual(["Move#9012 Retry card payments, Active to Closed, Remaining work: 0"]);
+});
+
 it("offers to read again while you are offline and nothing waits", async () => {
   const { read } = show([], { opened: true });
   const again = await screen.findByRole("button", { name: /^Try again/ });

@@ -612,7 +612,7 @@ describe("an edited text", () => {
       const RuleValidationErrors = [required(FIELD), required("Shop.Reason")];
       return Response.json({ message: "Rule Error", customProperties: { RuleValidationErrors } }, { status: 400 });
     }) as typeof fetch;
-    const asks = [{ field: "Shop.Reason", name: "Shop.Reason", values: [] }];
+    const asks = [{ field: "Shop.Reason", name: "Reason", values: [] }];
     expect(await post(get, edit({ from: "Try again", to: "" }))).toMatchObject({ state: "refused", asks });
   });
 

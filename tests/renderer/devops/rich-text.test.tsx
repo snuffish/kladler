@@ -99,3 +99,9 @@ describe("acceptance criteria", () => {
     expect(items("<div>Given a card</div>", "html")).toBeNull();
   });
 });
+
+it("keeps a spaced * literal so 5 * 3 becomes *15* emphasizes only 15", () => {
+  const { container } = render(<RichText text={{ format: "markdown", text: "5 * 3 becomes *15*" }} />);
+  expect(container.textContent).toBe("5 * 3 becomes 15");
+  expect([...container.querySelectorAll("em")].map((el) => el.textContent)).toEqual(["15"]);
+});

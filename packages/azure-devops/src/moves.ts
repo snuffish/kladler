@@ -69,7 +69,13 @@ export async function askedOf(
     const { name, allowedValues } = await getJson(url, auth, get).catch((): Json => ({}));
     return {
       field,
-      name: typeof name === "string" ? name : field,
+      name:
+        typeof name === "string"
+          ? name
+          : (field.split(".").at(-1) ?? field)
+              .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+              .replaceAll("_", " ")
+              .trim(),
       values: Array.isArray(allowedValues) ? allowedValues.map(String) : [],
     };
   });
