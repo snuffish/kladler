@@ -248,7 +248,13 @@ const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organi
 const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
 
 export function MyWork(
-  props: Rows & { mine: readonly WorkItemRow[]; waiting: readonly Discussion[] | null; readAt: string; now: number },
+  props: Rows & {
+    mine: readonly WorkItemRow[];
+    waiting: readonly Discussion[] | null;
+    readAt: string;
+    now: number;
+    onSetAside?: (thread: Discussion, aside: boolean) => void;
+  },
 ) {
   const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, linked } = props;
   const { onFix, onLate, onMove } = props;
@@ -380,7 +386,22 @@ export function MyWork(
                   onPick={cut ? () => onPick(keyOf(i)) : undefined}
                   picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
-                  onKeyDown={startKey(i)}
+                  onKeyDown={(e) => {
+                    if (
+                      waits &&
+                      props.onSetAside &&
+                      e.key === "x" &&
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.altKey &&
+                      !e.repeat
+                    ) {
+                      e.preventDefault();
+                      props.onSetAside(waits, true);
+                      return;
+                    }
+                    startKey(i)(e);
+                  }}
                   columns={columns}
                   cells={[
                     waits ? (
@@ -530,7 +551,7 @@ function opensIn(
 const Foot = ({ on }: { on: Keys }) => <KeysFooter className="kd-work-foot" hints={FOOT[on]} />;
 
 /** The stand-up over My work: what opens it, null when there is no work to write it from, its key, and its sheet. */
-function useStandUp(shown: DevOpsTab, work: Work, write: () => Promise<StandUp>) {
+function useStandUp(shown: DevOpsTab, work: Work, write: (since?: string) => Promise<StandUp>) {
   const [open, setOpen] = useState(false);
   const can = shown === "work" && work.state === "synced";
   const onKey = useCallback(
@@ -762,7 +783,14 @@ function ReadPage(
     >
       {/* Without what you kept, a row would stand in the wrong group first, and the wrong one be picked. */}
       {work.state === "synced" && kept && (
-        <MyWork mine={work.items} waiting={waitingIn(discussions)} readAt={work.at} kept={kept} {...rows} />
+        <MyWork
+          mine={work.items}
+          waiting={waitingIn(discussions)}
+          readAt={work.at}
+          kept={kept}
+          onSetAside={onSetAside}
+          {...rows}
+        />
       )}
     </Body>
   );
@@ -897,7 +925,7 @@ export function DevOpsView(
     onSetAside: (thread: Discussion, aside: boolean) => void;
     now: number;
     /** Asks Claude for your stand-up. */
-    onStandUp: () => Promise<StandUp>;
+    onStandUp: (since?: string) => Promise<StandUp>;
     keeping: Pick<WorkBridge, "onKept" | "keep">;
     builds: readonly ExplainedBuild[];
     onFix: OnFix;

@@ -116,7 +116,14 @@ export type PullComments =
   { open: number; yours: { answered: number; all: number; unanswered?: string } } | { error: string };
 
 /** A work item a pull request links; `title` is null when Azure DevOps wouldn't give it. */
-export type WorkItem = { id: number; title: string | null };
+export type WorkItem = {
+  id: number;
+  title: string | null;
+  /** Work item type when known (e.g. "Task", "User Story"). */
+  type?: string;
+  /** Open child tasks under this item when known. */
+  openTasks?: { id: number; title: string | null }[];
+};
 
 /**
  * What the author says about a pull request: the whole description (empty when there is none) and its linked work

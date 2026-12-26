@@ -707,10 +707,17 @@ export class AzureDevOps {
    * What Claude writes for your stand-up from your items, pull requests and `sessions` since the last working day
    * (plan DO20). `sessionsSince` gives those you worked in since a time.
    */
-  async standUp(now: Date, sessionsSince: (since: Date) => Promise<StandUpSession[]>): Promise<StandUp> {
+  async standUp(
+    now: Date,
+    sessionsSince: (since: Date) => Promise<StandUpSession[]>,
+    sinceDay?: string,
+  ): Promise<StandUp> {
     const { person } = this;
     const { work, inbox } = person;
-    const since = lastWorkday(now);
+    const parsedSince = sinceDay && /^(\d{4})-(\d{2})-(\d{2})$/.exec(sinceDay);
+    const since = parsedSince
+      ? new Date(Number(parsedSince[1]), Number(parsedSince[2]) - 1, Number(parsedSince[3]), 9)
+      : lastWorkday(now);
     const signIn = await this.keptSignIn();
     const auth = await authHeader(signIn);
     const { id, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
@@ -1567,6 +1574,9 @@ export class AzureDevOps {
       const { pull, auth } = await this.stillYou(this.yours(key));
       const state = await mergePull(pull, ask, auth, this.deps.fetch);
       this.deps.log.info(`azure devops: ${state} ${pull.organization} !${pull.id} at ${ask.head}`);
+      if (ask.closeIds && ask.closeIds.length > 0) {
+        await this.closeWorkItems(pull.organization, ask.closeIds);
+      }
       return state;
     } catch (err) {
       throw new Error(this.deps.log.error(`merging ${key.organization} !${key.id}`, err));
@@ -1574,6 +1584,33 @@ export class AzureDevOps {
       this.merging.delete(at);
       // Merged, it leaves the inbox; refused for a new push, it gets the new head.
       void this.sync.sync("sync");
+    }
+  }
+
+  private async closeWorkItems(organization: string, ids: readonly number[]): Promise<void> {
+    for (const id of ids) {
+      try {
+        const key = { organization, id };
+        const item = await this.item(key);
+        if (item.category === "finished") continue;
+        const states = await this.itemStates(key);
+        const done = states.find((s) => s.category === "finished" && !s.removes);
+        if (!done || done.name === item.state) continue;
+        const filled =
+          item.remaining && item.remaining > 0
+            ? [{ field: "Microsoft.VSTS.Scheduling.RemainingWork", value: "0" }]
+            : [];
+        await this.changeNow(key, {
+          what: "state",
+          rev: item.rev,
+          from: item.state,
+          to: done.name,
+          comment: null,
+          filled,
+        });
+      } catch (err) {
+        this.deps.log.warn(`azure devops: couldn't close #${id} after merge: ${String(err)}`);
+      }
     }
   }
 
