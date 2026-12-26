@@ -109,6 +109,22 @@ describe("a drawing with code", () => {
     expect(new URL(frame().src).host).not.toBe(host);
   });
 
+  it("is ended when it says so much that hearing it slows the window", () => {
+    vi.useFakeTimers();
+    render(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);
+    const many = (count: number) => {
+      for (let i = 0; i < count; i++) says({ height: 100 + (i % 2) });
+    };
+    for (let i = 0; i < 3; i++) {
+      many(300);
+      act(() => vi.advanceTimersByTime(1000));
+    }
+    expect(screen.queryByRole("alert")).toBeNull();
+    many(301);
+    expect(screen.getByRole("alert").textContent).toContain("it slowed the whole window down.");
+    expect(screen.queryByTitle("A simulation")).toBeNull();
+  });
+
   it("tells Claude what the user presses in it, once a second, and nothing the user didn't", () => {
     vi.useFakeTimers();
     const activation = { isActive: true };

@@ -28,8 +28,8 @@ export class DrawingGuard {
   private seen = new Map<string, Seen>();
   private timer: NodeJS.Timeout | null = null;
   private quietChecks = 0;
-  /** Since when the window's frames come slowly, and what each drawing had used by then. */
-  private slow: { since: number; used: Map<string, number> } | null = null;
+  /** How long the window's frames have come slowly, and what each drawing had used when that began or it came. */
+  private slow: { ms: number; at: number; used: Map<string, number> } | null = null;
 
   constructor(
     private deps: {
@@ -70,16 +70,21 @@ export class DrawingGuard {
 
   /** How long each of the window's frames takes, or null when it can't tell, such as while it is hidden or busy itself. */
   frames(ms: number | null): void {
-    if (ms === null || ms < SLOW_FRAME_MS) {
-      this.slow = null;
-      return;
-    }
-    const running = this.deps.running();
     const now = Date.now();
-    this.slow ??= { since: now, used: new Map(running.map(({ host, cpuSeconds }) => [host, cpuSeconds])) };
-    if (now - this.slow.since < MOST_SLOW_MS) return;
-    const { used } = this.slow;
-    const worked = ({ host, cpuSeconds }: RunningDrawing) => cpuSeconds - (used.get(host) ?? 0);
+    const running = this.deps.running();
+    if (!this.slow) {
+      if (ms === null || ms < SLOW_FRAME_MS) return;
+      this.slow = { ms: 0, at: now, used: new Map() };
+    }
+    const { slow } = this;
+    const since = now - slow.at;
+    slow.at = now;
+    for (const { host, cpuSeconds } of running) if (!slow.used.has(host)) slow.used.set(host, cpuSeconds);
+    // As for a busy core, a moment's rest pays back only as much as it lasts.
+    if (ms !== null) slow.ms += ms < SLOW_FRAME_MS ? -since : since;
+    if (slow.ms < 0) this.slow = null;
+    if (slow.ms < MOST_SLOW_MS) return;
+    const worked = ({ host, cpuSeconds }: RunningDrawing) => cpuSeconds - (slow.used.get(host) ?? cpuSeconds);
     const [most] = running.sort((a, b) => worked(b) - worked(a));
     this.slow = null;
     // One that did nothing isn't what slows the window.

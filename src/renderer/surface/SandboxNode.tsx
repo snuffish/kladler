@@ -20,6 +20,8 @@ const LEAST_HEIGHT = 80;
 const MOST_HEIGHT = 900;
 /** An action tells Claude what the user chose, not all that the drawing holds. */
 const MOST_PAYLOAD = 2000;
+/** More than a page that says its height at each frame needs, and few enough that hearing them doesn't slow the window. */
+const MOST_MESSAGES_A_SECOND = 300;
 const ACTION_NAME = /^[a-z][\w-]{0,40}$/i;
 
 /** How MoonVane looks where the drawing stands: each role token's colour now, and what the user asked for. */
@@ -220,7 +222,7 @@ const BETWEEN_ACTIONS_MS = 1000;
 const WHY: Record<DrawingEnd, string> = {
   memory: "it used more than 400 MB of memory.",
   busy: "it kept the processor busy for 10 seconds or more.",
-  slow: "it slowed the whole window down for 10 seconds.",
+  slow: "it slowed the whole window down.",
   frame: "it tried to put another page inside itself.",
   crashed: "it crashed.",
 };
@@ -323,9 +325,16 @@ function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFramePro
     const pressed = document.activeElement === frame.current && navigator.userActivation.isActive;
     if (said.is === "action" && pressed) onAction(said.name, said.payload);
   });
+  const ends = useEffectEvent(onEnd);
   useEffect(() => {
+    let second = 0;
+    let heard = 0;
     const onMessage = (e: MessageEvent<unknown>) => {
       if (e.source === null || e.source !== frame.current?.contentWindow) return;
+      const now = Math.floor(performance.now() / 1000);
+      heard = now === second ? heard + 1 : 1;
+      second = now;
+      if (heard > MOST_MESSAGES_A_SECOND) return ends("slow");
       const said = readSaid(e.data);
       if (said) hears(said);
     };

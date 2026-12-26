@@ -69,6 +69,6 @@ setInterval(() => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.focus());
   await expect
     .poll(said, { timeout: 30_000 })
-    .toEqual([memory, expect.stringContaining("slowed the whole window down for 10 seconds")]);
+    .toEqual([memory, expect.stringContaining("slowed the whole window down")]);
   expect(await ask("[...document.querySelectorAll('iframe')].map((f) => f.title)")).toEqual(["Moves"]);
 }, 60_000);

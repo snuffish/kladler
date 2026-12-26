@@ -100,17 +100,25 @@ describe("the guard on drawings with code", () => {
     running.set("shader", { pid: 12, load: 0.01, megabytes: 110 });
     seconds(1);
     expect(askFrames).toHaveBeenCalled();
+    slowly(20, 17);
+    slowly(8);
+    // Neither a moment's rest nor one that tells nothing starts the count over.
     slowly(1, 17);
-    slowly(10);
     slowly(1, null);
-    slowly(10);
+    slowly(2);
     expect(onEnd).not.toHaveBeenCalled();
+    // One that just opened isn't blamed for what it took to start.
+    running.set("new", { pid: 13, load: 5, megabytes: 110 });
+    seconds(1);
+    running.set("new", { pid: 13, load: 0, megabytes: 110 });
+    guard.frames(66);
     slowly(1);
     expect(onEnd.mock.calls).toEqual([["blur", "slow"]]);
     slowly(11);
     expect(onEnd.mock.calls.slice(1)).toEqual([["shader", "slow"]]);
     slowly(30);
     expect(onEnd).toHaveBeenCalledTimes(2);
+    expect([...running.keys()]).toEqual(["still", "new"]);
   });
 
   it("ends one that holds more than 400 MB at once", () => {

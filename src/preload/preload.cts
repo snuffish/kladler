@@ -470,15 +470,17 @@ ipcRenderer.on("drawing:ask-frames", () => {
   if (timing) return;
   timing = true;
   let busyMs = 0;
-  const tasks = new PerformanceObserver((seen) => {
-    for (const task of seen.getEntries()) busyMs += task.duration;
-  });
+  const add = (seen: PerformanceEntry[]) => {
+    for (const task of seen) busyMs += task.duration;
+  };
+  const tasks = new PerformanceObserver((seen) => add(seen.getEntries()));
   tasks.observe({ type: "longtask" });
   const from = performance.now();
   let frames = 0;
   const done = () => {
     clearTimeout(late);
     cancelAnimationFrame(next);
+    add(tasks.takeRecords());
     tasks.disconnect();
     timing = false;
     const ms = performance.now() - from;

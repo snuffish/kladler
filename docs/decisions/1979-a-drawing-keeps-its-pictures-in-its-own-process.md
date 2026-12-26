@@ -21,7 +21,8 @@ it. And 60 blurred layers in plain CSS slowed the window as much as a shader doe
   400 MB limit sees them.
 - **No WebGL and no WebGPU.** What they keep can't be moved, or counted.
 - **A slow window ends the drawing that worked the most.** While a drawing works, main asks how long the window's frames
-  take. After 10 seconds under 20 frames a second it ends one, and the next 10 seconds later if that didn't help.
+  take. After 10 seconds under 20 frames a second it ends one, and the next 10 seconds later if that didn't help. The page
+  ends one that sends it more than 300 messages in a second, since hearing them would slow the window too.
 - **A drawing may take 0.8 of a core over time.** What it takes beyond that adds up to a limit, which an endless loop reaches
   in 10 seconds. Before, one check under 0.9 cleared the count
   ([#1965](https://github.com/snuffish-labs/moonvane/issues/1965)).
@@ -30,5 +31,8 @@ it. And 60 blurred layers in plain CSS slowed the window as much as a shader doe
 
 - A canvas that is drawn anew for each frame takes more processor time. On a slow machine it was about a third to a half of
   a core for one as wide as the stage.
-- When two drawings work while the window is slow, the wrong one can go first. Start again brings it back.
+- When two drawings work while the window is slow, the wrong one can go first, and when another app slows the machine, a
+  drawing that works can go for nothing. Start again brings it back.
+- Layers in CSS still stand in the graphics process. Chromium stops them at some 550 MB for a page: we asked for 10 GB.
+- macOS can compress memory that isn't used, and it isn't checked yet that the 400 MB limit sees a canvas after that.
 - We turned down a cap on the size of canvases. A page has many ways to make one larger later, and each would need a guard.
