@@ -550,10 +550,10 @@ describe("preload pullKey unpacking", () => {
     void env.bridge.pulls.pushRead(fullPull as never, range);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:push-read", args: [{ ...key, range }] });
 
-    void env.bridge.pulls.post(fullPull as never, [], [], "approve" as never);
+    void env.bridge.pulls.post(fullPull as never, [], [], "approve" as never, { read: "abc" });
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "pulls:post",
-      args: [{ ...key, comments: [], settles: [], vote: "approve" }],
+      args: [{ ...key, comments: [], settles: [], vote: "approve", read: "abc" }],
     });
   });
 });

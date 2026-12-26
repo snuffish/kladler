@@ -4,6 +4,7 @@
 // `fetch` in.
 
 import { DevOpsRefused, type PullRef, pullUrl, send } from "./get.js";
+import type { Newer } from "./landing.js";
 
 /** The votes Post offers, as Azure DevOps numbers them. None is picked for the user. */
 export const VOTES = { approve: 10, suggestions: 5, wait: -5, reject: -10 } as const;
@@ -14,7 +15,8 @@ export type PostVote = keyof typeof VOTES;
  * side's for removed lines. With `thread`, it is a reply in that teammate's thread instead (T3b), and its path and line
  * only say where the thread is. With `part`, the thread is on those characters only, from one of its first line up to one
  * of its last, counted from 0. Main sets `endOffset` before posting: the position after its last line's last character,
- * from `withLineEnds`.
+ * from `placedOn`, and `on`, the push the comment is tied to. `head` is that push's commit, as the window knows it;
+ * without one it goes on the latest.
  */
 export type PostComment = {
   path: string;
@@ -24,7 +26,9 @@ export type PostComment = {
   text: string;
   part?: { from: number; to: number };
   thread?: number;
+  head?: string;
   endOffset?: number;
+  on?: { iteration: number; trackingId: number };
 };
 
 /** A teammate's thread to settle on Post (plan M3 TT2): resolved, or won't fix. */
@@ -63,6 +67,13 @@ function threadOf(c: PostComment) {
     comments: [{ parentCommentId: 0, content: c.text.trim(), commentType: 1 }],
     status: ACTIVE,
     threadContext: { filePath: `/${c.path}`, ...side },
+    // Without it the thread is on the latest push by its number alone, so on other code when that push moved the line.
+    ...(c.on && {
+      pullRequestThreadContext: {
+        iterationContext: { firstComparingIteration: c.on.iteration, secondComparingIteration: c.on.iteration },
+        changeTrackingId: c.on.trackingId,
+      },
+    }),
   };
 }
 
@@ -145,9 +156,15 @@ function stoppedAt(posted: number, comments: number, settled: number, settles: n
 
 /**
  * How a Post went, for the window: how many comments and thread states are in Azure DevOps, and why it stopped if it
- * did.
+ * did. With `newer`, nothing went out: someone pushed since you read, and a post that says it has seen that push goes.
  */
-export type PostOutcome = { posted: number; settled: number; error: string | null; unsure: boolean };
+export type PostOutcome = { posted: number; settled: number; error: string | null; unsure: boolean; newer?: Newer };
+
+/** The push the window shows (`read`), and the newer one it told you of (`seen`), if any, each by its commit. */
+export type PostAt = { read?: string; seen?: string };
+
+/** Your review as the window sends it. */
+export type PostReview = PostAt & { comments: PostComment[]; settles: PostSettle[]; vote: PostVote };
 
 const isVote = (v: unknown): v is PostVote => typeof v === "string" && Object.hasOwn(VOTES, v);
 
@@ -155,15 +172,28 @@ const isVote = (v: unknown): v is PostVote => typeof v === "string" && Object.ha
  * The window's Post, checked where it enters main: the comments to post, the thread states, and the vote. Throws on
  * anything else.
  */
-export function postOf(value: unknown): { comments: PostComment[]; settles: PostSettle[]; vote: PostVote } {
-  const { comments, settles, vote } = (typeof value === "object" && value !== null ? value : {}) as Record<
+export function postOf(value: unknown): PostReview {
+  const { comments, settles, vote, read, seen } = (typeof value === "object" && value !== null ? value : {}) as Record<
     string,
     unknown
   >;
   if (!isVote(vote)) throw new Error(`A vote is one of ${Object.keys(VOTES).join(", ")}`);
   if (!Array.isArray(comments)) throw new Error("Post needs its comments as a list");
   if (!Array.isArray(settles)) throw new Error("Post needs its thread states as a list");
-  return { vote, comments: comments.map(commentOf), settles: settles.map(settleOf) };
+  return {
+    vote,
+    comments: comments.map(commentOf),
+    settles: settles.map(settleOf),
+    ...commitIn("read", read),
+    ...commitIn("seen", seen),
+  };
+}
+
+/** A push's commit under its name, checked; nothing when the window doesn't know it. */
+function commitIn<Name extends string>(name: Name, value: unknown): { [N in Name]?: string } {
+  if (value === undefined) return {};
+  if (typeof value !== "string" || value === "") throw new Error("A push to post on needs its commit");
+  return { [name]: value } as { [N in Name]?: string };
 }
 
 /** One thread state to post, checked: a thread's id, and resolved or won't fix. */
@@ -185,10 +215,9 @@ function partOf(p: unknown, oneLine: boolean): { from: number; to: number } {
 
 /** One comment to post, checked: a reply needs its thread and text; a new thread needs its file, line and side too. */
 export function commentOf(c: unknown): PostComment {
-  const { path, line, end, removed, text, part, thread } = (typeof c === "object" && c !== null ? c : {}) as Record<
-    string,
-    unknown
-  >;
+  const { path, line, end, removed, text, part, thread, head } = (
+    typeof c === "object" && c !== null ? c : {}
+  ) as Record<string, unknown>;
   const said = typeof text === "string" && text.trim() !== "";
   const where = typeof path === "string" && Number.isInteger(line) && typeof removed === "boolean";
   if (thread !== undefined) {
@@ -212,6 +241,7 @@ export function commentOf(c: unknown): PostComment {
     removed: removed as boolean,
     text: text as string,
     ...(part === undefined ? {} : { part: partOf(part, end === undefined) }),
+    ...commitIn("head", head),
   };
 }
 

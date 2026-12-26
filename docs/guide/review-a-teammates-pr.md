@@ -264,8 +264,13 @@ MoonVane posts your comments, then the threads you settled, then your vote. If s
 keeps what didn't go out as drafts, so you can post again. **Open in Azure DevOps** opens the pull request in your
 browser.
 
+If someone pushed while you were reviewing, the first **Post** sends nothing. It says who pushed and which commits, and
+where each comment goes now, such as `src/pay.ts:10 → 14`, or that its line changed. **See what changed** (S) shows the
+push in Files and keeps your comments. **Post** again sends them: each follows its line, and one whose line changed goes
+on the version you read. If there is yet another push by then, you are told of that one too.
+
 Once your vote is out, the review's session is marked done, until the next push or **Mark not done** (⌘D). Its row says
-how many drafts from an earlier push it still holds.
+how many drafts it still holds.
 
 When the pull request is completed or abandoned, or no longer asks you for a review, the session is archived by itself;
 History keeps its conversation. If you still have drafts that never went out, the session stays and lists them:

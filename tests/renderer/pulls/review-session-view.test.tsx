@@ -965,7 +965,7 @@ describe("Ask Claude in a review session", () => {
 
   const made = { content: `A draft for the reviewer at package.json:2, commit ${HEAD}. It isn't posted.` };
 
-  it("keeps a suggestion from before a push above the files, and a draft made of it out of Post", async () => {
+  it("keeps a suggestion from before a push above the files, and has Post send a draft made of it", async () => {
     const { claude, starts, say, ends } = running();
     await open({ claude, inbox: synced([{ ...pull(1), head: "b".repeat(40) }]) });
     ask("Worth a comment?");
@@ -977,7 +977,7 @@ describe("Ask Claude in a review session", () => {
     fireEvent.click(above.getByRole("button", { name: /^Add to my review/ }));
     expect(screen.getByText(/written before the latest push/)).toBeTruthy();
     // Finish review counts what it would post.
-    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).not.toMatch(/1/);
+    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toContain("1 draft");
   });
 
   it("shows a suggestion on a file the pull request doesn't change only in the conversation, in words", async () => {

@@ -133,7 +133,12 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
       return { port1, port2 };
     },
   });
-  const store = new WorkspaceStore({ file, onChange: () => undefined, onSaveError: (err) => expect(err).toBeNull() });
+  const store = new WorkspaceStore({
+    file,
+    onChange: () => undefined,
+    onError: () => "e1",
+    onSaveError: (err) => expect(err).toBeNull(),
+  });
   const sessions: Sessions = new Sessions(
     (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start, null), "{}", "test-token"),
     { forked: () => undefined, changed: () => store.syncSessions(sessions), died: () => undefined, pushFailed },
@@ -234,7 +239,7 @@ describe("a review session", () => {
     writeFileSync(file, JSON.stringify({ sessions: [saved], workspaces: [] }));
     rmSync(tree, { recursive: true });
     const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
-    expect(await failures).toEqual([expect.stringMatching(/branch of !7 isn't checked out any more/)]);
+    expect(await failures).toMatchObject([{ why: expect.stringMatching(/branch of !7 isn't checked out any more/) }]);
     expect(sessions.list()).toMatchObject([{ state: "stopped", pull }]);
     await sessions.review(tree, pull, async () => void mkdirSync(tree)).ready;
     await expectReadOnlyStart(1);
@@ -266,7 +271,7 @@ describe("a review session", () => {
     writeFileSync(file, JSON.stringify({ sessions: [old], workspaces: [] }));
     const next = launch();
     const { failures } = await next.store.restore(next.sessions, { dir: null, baseDir: dir });
-    expect(await failures).toEqual([expect.stringMatching(refused)]);
+    expect(await failures).toMatchObject([{ why: expect.stringMatching(refused) }]);
     expect(starts()).toEqual([]);
     await next.quit();
   });
@@ -588,7 +593,7 @@ describe("a review session", () => {
     writeFileSync(file, JSON.stringify({ sessions: [{ cwd: tree, resume: null, mode: null, pull }], workspaces: [] }));
     const { sessions, store, quit } = launch();
     const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
-    expect(await failures).toEqual([expect.stringMatching(/a review session is not read-only/)]);
+    expect(await failures).toMatchObject([{ why: expect.stringMatching(/a review session is not read-only/) }]);
     expect(sessions.list()).toEqual([]);
     await quit();
   });

@@ -29,7 +29,7 @@ import {
   upToOf,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
-import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
+import type { Builds, InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
@@ -105,6 +105,7 @@ import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
 import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktrees.js";
+import { branchOfSession, buildsWithSessions } from "./devops/build-items.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
@@ -122,7 +123,7 @@ import { Tailscale } from "./phone/tailscale.js";
 import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
 import { SavedPlans } from "./plans/saved-plans.js";
-import { Follows, followAnswerOf } from "./pulls/follows.js";
+import { Follows, followAnswerOf, sessionBranch } from "./pulls/follows.js";
 import {
   serveClaudeAccount,
   serveDevOps,
@@ -158,6 +159,7 @@ import {
   dockMenuFor,
   folderFromSecondInstance,
 } from "./windows/dock.js";
+import { launchBanner } from "./windows/launch-failures.js";
 import { MainWindows } from "./windows/main-windows.js";
 import { WorkspaceStore } from "./windows/workspace-store.js";
 
@@ -433,10 +435,7 @@ const workspaceStore = new WorkspaceStore({
       withErrorId(`They won't come back on the next launch. ${err instanceof Error ? err.message : String(err)}`, id),
     );
   },
-  onError: (what, err) => {
-    const id = log.error(what, err);
-    return withErrorId(`${what}: ${err instanceof Error ? err.message : String(err)}`, id);
-  },
+  onError: (what, err) => log.error(what, err),
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
@@ -1554,6 +1553,7 @@ const devOps = new AzureDevOps({
 const follows = new Follows({
   file: join(app.getPath("userData"), "pull-follows.json"),
   sessions: () => sessions?.list() ?? null,
+  branchOf: (s) => sessionBranch(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
   asks: () => settingsStore.current.followPulls,
   follow: (item, ask) => devOps.follow(item, ask),
   endOf: (pull) => devOps.endOf(pull),
@@ -1587,9 +1587,20 @@ devOps.onDiscussions((discussions, added) => {
   entries.onDiscussions(discussions, added);
 });
 devOps.onWaiting((waiting) => win?.webContents.send(OUTBOX_CHANGED, waiting));
+const enrichBuilds = (builds: Builds) =>
+  buildsWithSessions(builds, sessions?.list() ?? [], (s) =>
+    branchOfSession(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
+  );
+let buildSeq = 0;
 devOps.onBuilds((builds) => {
-  win?.webContents.send(BUILDS_CHANGED, builds);
-  entries.onBuilds(builds);
+  const seq = ++buildSeq;
+  void enrichBuilds(builds)
+    .catch(() => builds)
+    .then((enriched) => {
+      if (seq !== buildSeq) return;
+      win?.webContents.send(BUILDS_CHANGED, enriched);
+      entries.onBuilds(enriched);
+    });
 });
 
 const setMenu = (): void => windows.setMenu();
@@ -1722,18 +1733,16 @@ app.whenReady().then(async () => {
     for (const extraDir of pendingOpenFiles) {
       if (extraDir !== launchDir) openFolderInSession(extraDir);
     }
-    const showFailures = (title: string, list: string[]) => {
-      // Quitting stops the sessions still starting: that is no failure to show.
-      if (list.length === 0 || quitting) return;
-      reportError(title, [...list, "MoonVane won't try these again on the next launch."].join("\n\n"));
-    };
     // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
     // back (including a clean install) it opens on Home, so a session can be started from there.
     void failures.then((list) => {
-      showFailures(
-        all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
-        list,
-      );
+      // Quitting stops the sessions still starting: that is no failure to show.
+      const open = all.list();
+      const banner = launchBanner(list, {
+        running: open.some((s) => s.state === "running"),
+        nameOf: (id) => (open.some((s) => s.id === id) ? sessionMeta(id).sessionName : null),
+      });
+      if (banner && !quitting) errorBanners.push(banner.title, banner.detail, banner.each);
       return wakes.opened(quitAt);
     });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
@@ -1879,10 +1888,10 @@ app.whenReady().then(async () => {
     handle(TOUR_CLOSED, (ids) => tourMarks.closed(ids));
     handle(TOUR_FORGET, () => tourMarks.forget());
     handle(WORK_GET, () => devOps.workState());
-    handle(WORK_READ, () => devOps.readWorkNow());
+    handle(WORK_READ, () => devOps.readMyWorkNow());
     handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());
-    handle(BUILDS_GET, () => devOps.buildsState());
+    handle(BUILDS_GET, () => enrichBuilds(devOps.buildsState()));
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(OUTBOX_GET, () => devOps.waiting());

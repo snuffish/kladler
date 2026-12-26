@@ -1167,6 +1167,26 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });
 
+  it("posts nothing while the window hasn't seen the latest push, and the review once it has", async () => {
+    const writes: string[] = [];
+    const pushedTwice = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      const push = (id: number) => ({ id, sourceRefCommit: { commitId: `c${id}` } });
+      if (at.includes("/iterations?")) return Response.json({ value: [push(1), push(2)] });
+      if (at.includes("/commits?")) return Response.json({ value: [] });
+      if (init?.method === "PUT") writes.push(at);
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const { d, child } = await syncedWith([pull(1)], pushedTwice);
+    const review = { comments: [], settles: [], vote: "approve" as const, read: "c1" };
+    expect(await d.post(keyOf(1), review)).toMatchObject({ posted: 0, error: null, newer: { head: "c2" } });
+    expect(writes).toEqual([]);
+    // The window gets the new push to show.
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    expect(await d.post(keyOf(1), { ...review, seen: "c2" })).toMatchObject({ posted: 0, error: null });
+    expect(writes).toHaveLength(1);
+  });
+
   it("knows after a crash what of a review went out, and which comment may have, until its drafts are put away", async () => {
     let answers = 0;
     const stopsAtThird = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -3969,5 +3989,43 @@ describe("your failed builds", () => {
     d.readWorkNow();
     child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     await vi.waitFor(() => expect(d.buildsState()).toEqual({ state: "syncing" }));
+  });
+
+  it("reads work items, discussions and builds together when My work is read now", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "discussed", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "built", items: [build(20)], failures: [], answered: true, wait: 0 });
+    expect(ids(d.buildsState())).toEqual([20]);
+    const before = {
+      work: child.work.length,
+      discussions: child.discussions.length,
+      builds: child.builds.length,
+    };
+    d.readMyWorkNow();
+    await vi.waitFor(() => {
+      expect(child.work.length).toBeGreaterThan(before.work);
+      expect(child.discussions.length).toBeGreaterThan(before.discussions);
+      expect(child.builds.length).toBeGreaterThan(before.builds);
+    });
+    const answer = {
+      organization: "shop",
+      project: "Payments",
+      id: 9012,
+      type: "Bug",
+      title: "Double charge",
+      state: "Active",
+      category: "inProgress" as const,
+      changed: "2026-01-20T09:15:00Z",
+      url: "https://dev.azure.com/shop/Payments/_workitems/edit/9012",
+      mention: { id: 9, author: "Sara", created: "2026-01-20T09:15:00Z", text: "@Sam does this fix it?" },
+      others: 1,
+      waiting: true,
+    };
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "discussed", items: [answer], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "built", items: [], failures: [], answered: true, wait: 0 });
+    expect(d.discussionsState()).toMatchObject({ state: "synced", items: [expect.objectContaining({ id: 9012 })] });
+    expect(ids(d.buildsState())).toEqual([]);
   });
 });

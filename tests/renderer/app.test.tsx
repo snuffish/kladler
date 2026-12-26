@@ -2937,3 +2937,21 @@ it("opens Settings at Accounts when pressing Open Settings in signed-out DevOps"
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Accounts"),
   );
 });
+
+it("restores focus inside DevOps when ⇧⌘D or the sidebar opens it with a page already open", async () => {
+  await open({ sessions: two, work: withTask }, { items: { read: vi.fn(async () => TASK) } });
+  // Go to DevOps and open the work item's page.
+  await press("d", { ctrlKey: true, shiftKey: true });
+  const itemRow = await screen.findByText(TASK.title);
+  await act(async () => void fireEvent.click(itemRow));
+  await screen.findByRole("region", { name: `#${TASK.id}` });
+
+  // Move focus outside DevOps (to the sidebar), then press ⇧⌘D and Esc: Esc must close the page.
+  const devopsEntry = screen.getByRole("button", { name: /^DevOps/ });
+  act(() => devopsEntry.focus());
+  expect(document.activeElement).toBe(devopsEntry);
+  await press("d", { ctrlKey: true, shiftKey: true });
+  expect(document.activeElement).not.toBe(devopsEntry);
+  await act(async () => void fireEvent.keyDown(document.activeElement as Element, { key: "Escape" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: `#${TASK.id}` })).toBeNull());
+});

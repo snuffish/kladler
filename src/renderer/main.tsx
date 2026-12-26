@@ -151,7 +151,6 @@ import {
 import { useCloses } from "./window/closes.js";
 import { coordinatorRows } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
-import { ErrorBanner } from "./window/ErrorBanner.js";
 import { stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
@@ -189,6 +188,7 @@ import {
   reviewRow,
   shortPath,
   stageOf,
+  underCloud,
   waitsAloud,
   withClashes,
   workspaceRows,
@@ -197,6 +197,7 @@ import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
 const OpenCloud = lazyView(async () => (await import("./cloud/OpenCloud.js")).OpenCloud);
+const ErrorBanner = lazyView(async () => (await import("./window/ErrorBanner.js")).ErrorBanner);
 const FeedbackView = lazyView(async () => (await import("./feedback/FeedbackView.js")).FeedbackView);
 const HandoffSheet = lazyView(async () => (await import("./handoff/HandoffSheet.js")).HandoffSheet);
 const NewPlanSheet = lazyView(async () => (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet);
@@ -1793,7 +1794,12 @@ function App({ views }: { views: SessionViews }) {
   const local = useWorkspaceRows(entries, setNotice);
   const { resizeTo } = local;
   const { cloud, remove: removeCloud } = useCloudSessions(setNotice);
-  const rows = [...cloudRows(cloud, now), ...local.rows];
+  const here = underCloud(
+    local.rows,
+    cloud,
+    sessions.map((s) => s.info),
+  );
+  const rows = [...cloudRows(cloud, now), ...here];
   const { route, behind, go, change, covers, landed } = useWhere(sessions, entries, cloud, setNotice);
   const session = sessionOf(route);
   const over = overOf(route);
@@ -2263,7 +2269,11 @@ function App({ views }: { views: SessionViews }) {
       messages={messages}
       banner={
         <div className="kd-window-banners">
-          <ErrorBanner errors={appErrors} />
+          <ErrorBoundary view="The error banner">
+            <Suspense fallback={null}>
+              <ErrorBanner errors={appErrors} />
+            </Suspense>
+          </ErrorBoundary>
           <LimitBanner usages={sessions.map((s) => s.usage)} now={now} />
         </div>
       }

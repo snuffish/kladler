@@ -121,16 +121,18 @@ function diffs(s: SessionEntry, e: KeyboardEvent, { vimKeys, actions }: KeyConte
 interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd"> {
   session: SessionEntry;
   kbd: string | undefined;
-  /** It stands under its coordinator's row. */
+  /** It stands under its coordinator's row, or the cloud session's it goes on from. */
   listed?: boolean;
+  /** What its row calls it in place of its name. */
+  called?: string | undefined;
   /** Whether its workspace is pinned. */
   pinned: boolean;
-  /** What makes the row take a dropped session. */
+  /** What makes the row take a dropped session; absent under a cloud session, where it isn't dragged either. */
   takes?: ReturnType<SessionDrag["target"]> & { "data-drop": boolean | undefined };
 }
 
 /** A session in a row of its own: alone in its workspace, or one of a coordinator's, which are always listed. */
-function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) {
+function PlainRow({ session, kbd, listed, called, pinned, takes, ...p }: PlainRowProps) {
   const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const current = session.id === selected || session.earlierPhases?.some((e) => e.id === selected) === true;
   return (
@@ -143,10 +145,10 @@ function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) 
       actions={actions}
       onPlace={onPlace}
       {...takes}
-      {...drag.source(session.id)}
+      {...(called === undefined && drag.source(session.id))}
     >
       <SessionRow
-        name={session.name}
+        name={called ?? session.name}
         word={words?.get(session.id)?.word}
         state={session.ring}
         status={session.status}
@@ -161,7 +163,7 @@ function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) 
         pull={session.pull === true}
         own={session.own === true}
         // The pin is the workspace's, so its first row says it for all of them.
-        pinned={pinned && !listed}
+        pinned={pinned && (!listed || called !== undefined)}
         selected={current}
         {...(kbd ? { kbd } : {})}
         onSelect={() => onSelect(session.id)}
@@ -278,6 +280,7 @@ export function WorkspaceRow({
   };
   const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
   if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
+  if (only && row.under) return <PlainRow session={only} {...plain} kbd={kbd} listed called={row.under.name} />;
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} takes={takes} />;
   if (isLed(row)) {
     return (

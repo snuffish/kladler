@@ -33,26 +33,39 @@ function groupOf(row: WorkspaceEntry): number {
   return allIn(row).some((s) => s.ring === "waiting" || s.asks) ? 1 : 2;
 }
 
+/** Each row with the one that stands under it, which moves with it. */
+function heads(rows: readonly WorkspaceEntry[]): WorkspaceEntry[][] {
+  const under = (row: WorkspaceEntry) => rows.find((r) => r.id === row.under?.row);
+  return rows.flatMap((row) => (under(row) ? [] : [[row, ...rows.filter((r) => under(r) === row)]]));
+}
+
 /**
  * The rows as `sort` has them, the pinned ones first as you pinned them, so their ⌘ numbers hold, then those that need
  * you. Rows that tie keep your order.
  */
 function sorted(rows: readonly WorkspaceEntry[], sort: Sort): readonly WorkspaceEntry[] {
-  return [...rows].sort(
-    (a, b) =>
-      groupOf(a) - groupOf(b) ||
-      (a.pinned ?? 0) - (b.pinned ?? 0) ||
-      (sort === "recent" && a.pinned === undefined ? activeAt(b) - activeAt(a) : 0),
-  );
+  const group = (head: WorkspaceEntry[]) => Math.min(...head.map(groupOf));
+  const pin = (head: WorkspaceEntry[]) => head.find((r) => r.pinned !== undefined)?.pinned;
+  const active = (head: WorkspaceEntry[]) => Math.max(...head.map(activeAt));
+  return heads(rows)
+    .sort(
+      (a, b) =>
+        group(a) - group(b) ||
+        (pin(a) ?? 0) - (pin(b) ?? 0) ||
+        (sort === "recent" && pin(a) === undefined ? active(b) - active(a) : 0),
+    )
+    .flat();
 }
 
 /** The rows in the order of `ids`, the last ones shown; one that wasn't there yet comes last. */
 function asShown(rows: readonly WorkspaceEntry[], ids: readonly string[]): readonly WorkspaceEntry[] {
-  const place = (row: WorkspaceEntry) => {
-    const at = ids.indexOf(row.id);
+  const place = ([row]: WorkspaceEntry[]) => {
+    const at = row ? ids.indexOf(row.id) : -1;
     return at < 0 ? ids.length : at;
   };
-  return [...rows].sort((a, b) => place(a) - place(b));
+  return heads(rows)
+    .sort((a, b) => place(a) - place(b))
+    .flat();
 }
 
 /** Whether the pointer or the keyboard is at work in the list, and what the list spreads on itself to tell. */
