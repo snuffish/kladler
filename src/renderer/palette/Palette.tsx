@@ -51,9 +51,11 @@ export function Palette(props: {
   items: readonly PaletteItem[];
   devOps: Pick<ItemsBridge, "organizations" | "read">;
   acts: ItemActs;
+  offline?: boolean;
   onClose: () => void;
 }) {
-  const { devOps, acts, onClose } = props;
+  const { devOps, acts, offline = false, onClose } = props;
+  const keptWork = props.items.filter((i) => i.group === "Work items").length;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [picked, setPicked] = useState<PaletteTab>("All");
@@ -150,7 +152,7 @@ export function Palette(props: {
         <div id="kd-palette-list" className="kd-palette-list" role="listbox" aria-label="Results">
           {shown.length === 0 && !numbered.note && (
             <p className="kd-palette-note" role="status">
-              {`${query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing here yet"}${tab === "All" ? "" : ` in ${tab}`}.`}
+              {`${query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing here yet"}${tab === "All" ? "" : ` in ${tab}`}${offline && query.trim() ? " among your kept items" : ""}.`}
             </p>
           )}
           {[...new Set(shown.map((item) => item.group))].map((group) => {
@@ -201,6 +203,11 @@ export function Palette(props: {
         {numbered.note && (
           <p className="kd-palette-note" role="status">
             {numbered.note}
+          </p>
+        )}
+        {offline && (
+          <p className="kd-palette-foot" role="status">
+            Offline — searching only your {keptWork} kept {keptWork === 1 ? "item" : "items"}.
           </p>
         )}
         {itemsOnly(query) && (

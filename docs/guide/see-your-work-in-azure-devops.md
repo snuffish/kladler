@@ -292,13 +292,16 @@ looks in descriptions and comments.
 MoonVane reads your work and your discussions every 5 minutes, and the sprint and an item's page when you open them. It
 keeps the last read of your work on your computer, with your team's current sprint and the last 50 items you opened,
 or stopped on in **Threads** or beside **My work**.
-When a read fails, the last ones stay, all but your discussions also after a restart, and a band above them says why and
-when they were read:
+When a read fails, the last ones stay, all but your discussions and failed builds also after a restart, and a band
+above them says why and when they were read:
 
 - **You are offline.** MoonVane tries again by itself. Press **Try again** (⌘R) to do it now.
-  A reply, an edit or a move to another state that you send meanwhile waits, and goes out when you are back. Press W to
-  see what waits, and to edit it or remove it. If someone changed the item first, you are asked before yours goes out.
-  Moving an item to another sprint needs a connection.
+  Discussions and failed builds aren't kept on disk, so after an offline restart **My work** and **Needs you** note
+  that what needs you there isn't known until you're back, and ⌘K searches only your kept items.
+  On an item you have opened before, a reply, an edit or a move to another state waits and goes out when you are back
+  (unopened items need a connection once to read first). Press W to see what waits, and to edit it or remove it. If
+  someone changed the item first, you are asked before yours goes out. Moving an item to another sprint needs a
+  connection.
 - **Azure DevOps answered with an error.** The band says when the next try is. **Try again** (⌘R) doesn't wait for it.
 - **Your Azure DevOps sign-in has run out.** Press **Sign in** (⌘,), then **Replace token** under
   Accounts, and type a new one. Don't sign out: that removes the kept items.
