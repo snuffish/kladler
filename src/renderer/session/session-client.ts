@@ -79,7 +79,8 @@ export type SessionOutboundMsg =
   | { type: "bash"; command: string }
   | { type: "rewind"; messageId: string }
   | { type: "stop-subagent"; id: string }
-  | { type: "subagent-note"; id: string; text: string; pins: number[] };
+  | { type: "subagent-note"; id: string; text: string; pins: number[] }
+  | { type: "queued"; count: number };
 
 const SOCKET_OPEN = 1;
 const SOCKET_CLOSED = 3;
@@ -429,6 +430,7 @@ export class SessionClient {
         queue: [...this.snap.queue, { id: newLocalId("q"), text, images }],
       };
       this.emit();
+      this.postQueued();
       return;
     }
     this.dispatchChat(text, images);
@@ -440,13 +442,25 @@ export class SessionClient {
     if (!queued) return;
     this.clearError();
     this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q.id !== id) };
+    // Send before lowering the queued count so main sees the new turn before the queue drops to 0.
     this.dispatchChat(queued.text, queued.images, this.running);
+    this.postQueued();
   }
 
   /** Drops a queued message, so it is never sent. */
   deleteQueued(id: string): void {
-    this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q.id !== id) };
+    const next = this.snap.queue.filter((q) => q.id !== id);
+    if (next.length === this.snap.queue.length) return;
+    this.snap = { ...this.snap, queue: next };
     this.emit();
+    this.postQueued();
+  }
+
+  private postQueued(): void {
+    // Ephemeral state frame: never buffer into `outbox`, which is for user actions and reports dropped messages on thread change.
+    if (this.ready && this.socket?.readyState === SOCKET_OPEN) {
+      this.socket.send(JSON.stringify({ type: "queued", count: this.snap.queue.length }));
+    }
   }
 
   /** Sends a serialized `@moonvane/dsl` surface reply back to the session host. */
@@ -474,16 +488,7 @@ export class SessionClient {
   /** Directly feeds an inbound protocol message (useful for tests and local playback). */
   handleInbound(msg: Record<string, unknown>): void {
     if (msg.type === "hello") {
-      if (typeof msg.threadId === "string" && msg.threadId !== this.snap.state.threadId) {
-        this.surfaces.reset();
-      }
-      const nextState = reduceSessionEvent(this.snap.state, msg);
-      const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
-      this.running = nextState.busy;
-      this.beforeRun = null;
-      this.snap = { ...this.snap, state: nextState, messages };
-      this.emit();
-      this.flushOutbox(nextState.threadId);
+      this.handleHello(msg);
       return;
     }
     if ((msg.type === "agui" || msg.type === "chunk") && isObject(msg.chunk)) {
@@ -502,6 +507,22 @@ export class SessionClient {
       this.snap = { ...this.snap, state: nextState };
       this.emit();
     }
+  }
+
+  private handleHello(msg: Record<string, unknown>): void {
+    if (typeof msg.threadId === "string" && msg.threadId !== this.snap.state.threadId) {
+      this.surfaces.reset();
+    }
+    const nextState = reduceSessionEvent(this.snap.state, msg);
+    const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
+    this.running = nextState.busy;
+    this.beforeRun = null;
+    this.snap = { ...this.snap, state: nextState, messages };
+    this.emit();
+    this.flushOutbox(nextState.threadId);
+    if (nextState.stopped || this.snap.queue.length === 0) return;
+    if (!nextState.busy) this.dequeueNext();
+    else this.postQueued();
   }
 
   private connect(): void {
@@ -566,6 +587,15 @@ export class SessionClient {
     if (stale.length > 0) this.patchState({ error: droppedNotice("session-changed", stale.length) });
   }
 
+  private dequeueNext(): void {
+    const next = this.snap.queue[0];
+    if (!next) return;
+    this.snap = { ...this.snap, queue: this.snap.queue.slice(1) };
+    // Dispatch the next message before reporting the lower queue count so the new turn starts before count reaches 0.
+    this.dispatchChat(next.text, next.images);
+    this.postQueued();
+  }
+
   private handleAguiChunk(chunk: StreamChunk & Record<string, unknown>): void {
     this.surfaces.applyChunk(chunk);
     const type = chunk.type;
@@ -581,11 +611,7 @@ export class SessionClient {
     }
     if (type === "RUN_FINISHED" || type === "RUN_ERROR") {
       this.running = false;
-      const next = this.snap.queue[0];
-      if (next) {
-        this.snap = { ...this.snap, queue: this.snap.queue.slice(1) };
-        this.dispatchChat(next.text, next.images);
-      }
+      this.dequeueNext();
       return;
     }
     const messages = applyChatChunk(this.snap.messages, chunk, this.beforeRun);

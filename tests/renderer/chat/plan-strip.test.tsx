@@ -212,4 +212,33 @@ describe("PlanStrip", () => {
     fireEvent.click(button);
     expect(onPane).toHaveBeenCalledTimes(1);
   });
+
+  it("shows a calm badge when the phase handoff is held for a queued user message", () => {
+    const plan = {
+      file: "docs/plan.md",
+      path: "/shop-web/docs/plan.md",
+      title: "Checkout rewrite",
+      phases: [
+        { number: 1, name: "Payment API", done: true },
+        { number: 2, name: "Checkout screens", done: true },
+      ],
+      current: 2,
+      handoffs: [],
+      error: null,
+      holdingHandoff: "queued" as const,
+    };
+    render(
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac
+        plan={plan}
+        onHandOff={vi.fn()}
+        context={null}
+        pane={false}
+        onPane={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Handoff waits for queued message")).toBeTruthy();
+  });
 });

@@ -68,8 +68,14 @@
   flex-direction: column;
   min-width: 0;
 }
+.kd-queued > li:has(.kd-queued-label[data-holding]) {
+  background: var(--surface-raised);
+}
 .kd-queued-label {
   font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-queued-label[data-holding] {
+  color: var(--waiting);
 }
 .kd-queued-words {
   display: -webkit-box;

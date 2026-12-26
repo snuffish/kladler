@@ -397,16 +397,76 @@ describe("SessionClient chat queue", () => {
     client.handleInbound(chunk("RUN_STARTED"));
     client.sendChat("second");
     client.sendChat("third");
-    expect(sends().map((m) => m.text)).toEqual(["first"]);
+    expect(
+      sends()
+        .filter((m) => m.type === "send")
+        .map((m) => m.text),
+    ).toEqual(["first"]);
 
     client.handleInbound(chunk("RUN_FINISHED"));
-    expect(sends().map((m) => m.text)).toEqual(["first", "second"]);
+    expect(
+      sends()
+        .filter((m) => m.type === "send")
+        .map((m) => m.text),
+    ).toEqual(["first", "second"]);
     expect(client.getSnapshot().queue.map((q) => q.text)).toEqual(["third"]);
 
     client.handleInbound(chunk("RUN_STARTED"));
     client.handleInbound(chunk("RUN_ERROR", { message: "Overloaded" }));
-    expect(sends().map((m) => m.text)).toEqual(["first", "second", "third"]);
+    expect(
+      sends()
+        .filter((m) => m.type === "send")
+        .map((m) => m.text),
+    ).toEqual(["first", "second", "third"]);
     expect(client.getSnapshot().queue).toEqual([]);
+  });
+
+  it("reports queued count changes to the host, always sending a dequeued message before lowering the count", () => {
+    const { client, sends } = connected();
+    client.sendChat("first");
+    client.handleInbound(chunk("RUN_STARTED"));
+    client.sendChat("second");
+    client.sendChat("third");
+    client.handleInbound(chunk("RUN_FINISHED"));
+    const remainingId = client.getSnapshot().queue[0]?.id ?? "";
+    client.deleteQueued(remainingId);
+
+    expect(sends()).toEqual([
+      { type: "send", text: "first" },
+      { type: "queued", count: 1 },
+      { type: "queued", count: 2 },
+      { type: "send", text: "second" },
+      { type: "queued", count: 1 },
+      { type: "queued", count: 0 },
+    ]);
+  });
+
+  it("never buffers queued counts in the offline outbox, and dequeues a queued message when hello reconnects idle", () => {
+    const { client, sock, sends } = connected();
+    client.sendChat("first");
+    client.handleInbound(chunk("RUN_STARTED"));
+    sock.close();
+    // Queue and delete while disconnected: neither may enter the outbox or produce a false session-changed error.
+    client.sendChat("ephemeral");
+    client.deleteQueued(client.getSnapshot().queue[0]?.id ?? "");
+    client.sendChat("keep-me");
+    expect(sends().filter((m) => m.type === "queued")).toEqual([]);
+
+    // Reconnect onto a new thread with busy: false -> no false droppedNotice, and "keep-me" dequeues immediately.
+    const nextSock = makeSocket(0);
+    const reconnected = new SessionClient(() => nextSock);
+    reconnected.open();
+    nextSock.openNow();
+    nextSock.receive({ ...hello("t1"), busy: true });
+    reconnected.sendChat("after-turn");
+    nextSock.sent.length = 0;
+    nextSock.receive({ ...hello("t2"), busy: false });
+    expect(reconnected.getSnapshot().state.error).toBeNull();
+    expect(reconnected.getSnapshot().queue).toEqual([]);
+    expect(nextSock.sent.map((s) => JSON.parse(s) as { type: string; text?: string; count?: number })).toEqual([
+      { type: "send", text: "after-turn" },
+      { type: "queued", count: 0 },
+    ]);
   });
 });
 

@@ -555,13 +555,8 @@ function tellAlerts(id: string, msg: HostMsg): void {
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
-  if (msg.type === "ready") plans.onHostReady(id);
-  if (msg.type === "turn") {
-    void reviews.turnStarted(id);
-    plans.turnStarted(id);
-  }
-  if (msg.type === "failed") plans.turnFailed(id, msg.error);
-  if (msg.type === "interrupted") plans.turnInterrupted(id);
+  if (msg.type === "turn") void reviews.turnStarted(id);
+  forwardPlanHostMsg(all, id, msg);
   tellAlerts(id, msg);
   const trust = (to: string) => all.send(to, { type: "trusted", folders: settingsStore.current.trustedFolders });
   // Another session's card may ask about the same settings, such as in a worktree of this repository.
@@ -571,33 +566,6 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
     });
   // It may have been starting as you trusted one, with the folders from before.
   if (msg.type === "ready") trust(id);
-  if (msg.type === "sent") plans.messageSent(id, msg.text);
-  if (msg.type === "phase-done") {
-    const ask = msg.ask;
-    void plans
-      .calledDone(id)
-      .then((outcome) => {
-        if (ask === undefined) return;
-        all.send(
-          id,
-          outcome.ok
-            ? { type: "phase-done-reply", ask, ok: true }
-            : {
-                type: "phase-done-reply",
-                ask,
-                ok: false,
-                phase: outcome.phase,
-                name: outcome.name,
-                file: outcome.file,
-                open: outcome.open,
-              },
-        );
-      })
-      .catch((err: unknown) => {
-        log.error(`checking phase_done for session ${id}`, err);
-        if (ask !== undefined) all.send(id, { type: "phase-done-reply", ask, ok: true });
-      });
-  }
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") {
@@ -608,6 +576,60 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "rate-limits") limits.heard(msg.rateLimits);
   if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
   sessionNames.heard(id, msg);
+}
+
+function forwardPlanHostMsg(all: Sessions, id: string, msg: HostMsg): void {
+  switch (msg.type) {
+    case "ready":
+      plans.onHostReady(id);
+      return;
+    case "turn":
+      plans.turnStarted(id);
+      return;
+    case "failed":
+      plans.turnFailed(id, msg.error);
+      return;
+    case "interrupted":
+      plans.turnInterrupted(id);
+      return;
+    case "sent":
+      plans.messageSent(id, msg.text);
+      return;
+    case "queued":
+      plans.queued(id, msg.count);
+      return;
+    case "phase-done":
+      handlePhaseDone(all, id, msg.ask);
+      return;
+    default:
+      return;
+  }
+}
+
+function handlePhaseDone(all: Sessions, id: string, ask: number | undefined): void {
+  void plans
+    .calledDone(id)
+    .then((outcome) => {
+      if (ask === undefined) return;
+      all.send(
+        id,
+        outcome.ok
+          ? { type: "phase-done-reply", ask, ok: true }
+          : {
+              type: "phase-done-reply",
+              ask,
+              ok: false,
+              phase: outcome.phase,
+              name: outcome.name,
+              file: outcome.file,
+              open: outcome.open,
+            },
+      );
+    })
+    .catch((err: unknown) => {
+      log.error(`checking phase_done for session ${id}`, err);
+      if (ask !== undefined) all.send(id, { type: "phase-done-reply", ask, ok: true });
+    });
 }
 
 function sessionsFor(host: string, extra: string[]): Sessions {

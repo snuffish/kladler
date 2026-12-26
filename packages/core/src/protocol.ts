@@ -126,6 +126,8 @@ export type HostMsg =
   | { type: "work" }
   /** A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. */
   | { type: "sent"; text: string }
+  /** How many user messages are currently queued behind the running turn across connected clients. */
+  | { type: "queued"; count: number }
   /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now, with the `id` main gave it. */
   | { type: "said"; id?: string }
   /** What an `UnsayMsg` was about still waited here, so Claude never gets it, nor the message that would have followed it. */
@@ -590,8 +592,13 @@ function latestOf(turn: unknown): HostMsg | null {
   return ok ? { type: "latest", turn: turn as LatestTurn } : null;
 }
 
+function queuedOf(count: unknown): HostMsg | null {
+  return typeof count === "number" && Number.isInteger(count) && count >= 0 ? { type: "queued", count } : null;
+}
+
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
+  ["queued", (m) => queuedOf(m.count)],
   ["said", (m) => saidMsgOf(m.id)],
   ["withdrawn", (m) => withdrawnOf(m.id)],
   ["failed", failedOf],
