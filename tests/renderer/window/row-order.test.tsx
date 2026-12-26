@@ -235,7 +235,7 @@ describe("the session a cloud session was brought home to", () => {
   it("keeps its place where it shares a workspace, and only the first session in the worktree goes there", () => {
     const id = counter();
     const two = sync([], ["1", "2"], id);
-    const group = move(two, "2", { row: two[0]?.id ?? "" }, id);
+    const group = move(two, "1", { row: two[1]?.id ?? "" }, id);
     const rows = workspaceRows(group, [named("1", "Login"), named("2", csv.name)]);
     expect(under(rows, { "1": "/code/shop-api", "2": cwd })).toEqual([null]);
     expect(under(oneRowEach([named("2", csv.name), named("3", "Another")]), { "2": cwd, "3": cwd })).toEqual([
