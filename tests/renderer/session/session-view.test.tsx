@@ -103,9 +103,9 @@ async function mount(
   });
 
   const draw = (visible: boolean) => (
-    <div data-session="s1">
+    <main tabIndex={-1} data-session="s1">
       <SessionView {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview }} />
-    </div>
+    </main>
   );
   const { rerender } = renderInApp(draw(true), { onDrawingEnded: () => () => undefined });
   // What the hub says on connecting comes a moment later.
@@ -590,6 +590,34 @@ describe("a session view's stage", () => {
     expect(drawing("a")).toBe(frame);
   });
 
+  it("gives the keyboard back from a stage or a surface that stays in the page unseen", async () => {
+    const { hub } = await mount();
+    const main = document.querySelector("main");
+    const body = 'sandbox label="Drawing a" "<p>a</p>"\ninput name="why" label="Why"';
+    open(hub, "a", false, "stage", body);
+    act(() => screen.getByRole("textbox", { name: "Why" }).focus());
+    open(hub, "words", false);
+    expect(document.activeElement).toBe(main);
+    act(() => screen.getByRole("button", { name: /^Hide stage/ }).focus());
+    hide();
+    expect(document.activeElement).toBe(main);
+  });
+
+  it("doesn't say that find leaves out a drawing or tabs that aren't in sight", async () => {
+    withHighlights();
+    const { hub } = await mount();
+    const unread = () => screen.queryByText(/aren't searched/)?.textContent;
+    draw(hub, "a");
+    open(hub, "words", false);
+    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+    const find = screen.getByRole("textbox", { name: "Find" });
+    await act(async () => fireEvent.change(find, { target: { value: "pallet" } }));
+    expect(unread()).toBe("Tabs that aren't open aren't searched.");
+    hide();
+    await act(async () => fireEvent.change(find, { target: { value: "crate" } }));
+    expect(unread()).toBeUndefined();
+  });
+
   it("keeps the last four surfaces with a drawing with code that were shown, and no other surface", async () => {
     const { hub } = await mount();
     draw(hub, "a");
@@ -604,6 +632,9 @@ describe("a session view's stage", () => {
     expect(drawing("a")).toBe(first);
     expect(first?.closest("[hidden]")).toBeNull();
     draw(hub, "d");
+    expect(["a", "b", "c", "d"].filter((id) => drawing(id))).toEqual(["a", "b", "c", "d"]);
+    // One without a drawing doesn't take the place of one.
+    open(hub, "more", false);
     expect(["a", "b", "c", "d"].filter((id) => drawing(id))).toEqual(["a", "b", "c", "d"]);
     draw(hub, "e");
     // b was shown longest ago.

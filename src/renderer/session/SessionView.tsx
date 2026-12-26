@@ -22,7 +22,7 @@ import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWo
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
-import { holdsCode } from "./held-surfaces.js";
+import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
 import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
@@ -155,6 +155,7 @@ export function SessionView({
   const maximized = showStage && stageMaximized;
   const toggleMaximized = useCallback(() => setStageMaximized((prev) => !prev), []);
   useCoversChat(maximized && visible, stagePaneRef, toggleMaximized);
+  useLeavesFocus(stagePaneRef, !showStage);
 
   // A stage that closes or hides gives the chat back, and comes back beside it.
   useEffect(() => {

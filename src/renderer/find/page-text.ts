@@ -102,9 +102,11 @@ export function findIn(pane: Element, query: string): Found {
 
 /** What `pane` shows of itself but not to find: a sealed drawing, and what other tabs hold. */
 export function unreadIn(pane: Element): string[] {
+  const shows = (what: string) =>
+    [...pane.querySelectorAll(what)].some((el) => !el.closest("[hidden]:not([data-folded-text])"));
   return [
-    ...(pane.querySelector("iframe") ? ["drawings with code"] : []),
-    ...(pane.querySelector('[role="tab"][aria-selected="false"]') ? ["tabs that aren't open"] : []),
+    ...(shows("iframe") ? ["drawings with code"] : []),
+    ...(shows('[role="tab"][aria-selected="false"]') ? ["tabs that aren't open"] : []),
   ];
 }
 

@@ -3,7 +3,15 @@
 import type { SurfaceSnapshotItem } from "@moonvane/core";
 import type { JsonObject, JsonValue, SurfaceReply } from "@moonvane/dsl";
 import { type LucideIcon, Maximize2, Minimize2, PanelRightClose, Pin } from "lucide-react";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -16,7 +24,7 @@ import type { HostActionVerb } from "../surface/primitives.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { onSurfaceCommand } from "../surface/surface-commands.js";
-import { useHeldSurfaces } from "./held-surfaces.js";
+import { useHeldSurfaces, useLeavesFocus } from "./held-surfaces.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
 import {
   STREAMING_TAB_ID,
@@ -185,6 +193,17 @@ export function StageTools({
           <StageTool label="Maximize" Icon={Maximize2} onClick={onMaximize} />
         ))}
     </>
+  );
+}
+
+/** One of the surfaces that are in the page, seen or not. */
+function Held({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLeavesFocus(box, !shown);
+  return (
+    <div ref={box} className="kd-stage-held" hidden={!shown}>
+      {children}
+    </div>
   );
 }
 
@@ -361,7 +380,7 @@ function PinnedSurfaceDock({
             )}
             <div className="kd-stage-dock-body">
               {held.map((item) => (
-                <div key={item.id} className="kd-stage-held" hidden={item !== activePinned}>
+                <Held key={item.id} shown={item === activePinned}>
                   <SurfaceRenderer
                     surface={item.surface}
                     data={item.data}
@@ -373,7 +392,7 @@ function PinnedSurfaceDock({
                     onAction={(name, payload, ui) => onAction(item.id, name, payload, ui)}
                     onHostAction={onHostAction}
                   />
-                </div>
+                </Held>
               ))}
             </div>
           </>
@@ -575,7 +594,7 @@ export function SurfaceStage({
           <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
         )}
         {held.map((item) => (
-          <div key={item.id} className="kd-stage-held" hidden={item !== showing}>
+          <Held key={item.id} shown={item === showing}>
             <ActiveStageSurface
               active={item}
               shown={item === showing && !away}
@@ -594,7 +613,7 @@ export function SurfaceStage({
               onMaximize={onMaximize}
               onClose={onClose}
             />
-          </div>
+          </Held>
         ))}
         {!hasPrimary && !activePinned && <EmptyStage last={snap.history[0]} onClose={onClose} />}
       </div>
