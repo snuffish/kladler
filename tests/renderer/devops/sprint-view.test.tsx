@@ -1144,3 +1144,35 @@ it("opens a right-click context menu on Sprint rows with Open, Start with Claude
   fireEvent.click(await screen.findByRole("menuitem", { name: /Move/ }));
   expect(await screen.findByRole("menuitem", { name: /Active/ })).toBeTruthy();
 });
+
+it("places items without tasks in the column mapped to their state when column names differ from states", async () => {
+  const { boardOf } = await import("../../../src/renderer/devops/sprint/board-columns.js");
+  const columns = [
+    { name: "Ready", done: false, states: ["New"] },
+    { name: "Building", done: false, states: ["Active"] },
+    { name: "Code review", done: false, states: ["Ready for test"] },
+    { name: "Released", done: true, states: ["Closed"] },
+  ];
+  const base = ITEMS[1];
+  if (!base) throw new Error("expected fixture item");
+  const bare = (id: number, state: string, category: "proposed" | "inProgress" | "finished") => ({
+    ...base,
+    id,
+    title: `Story ${id}`,
+    state,
+    category,
+    column: null,
+    tasks: [],
+  });
+  const board = boardOf(
+    columns,
+    [bare(10, "Active", "inProgress"), bare(11, "Ready for test", "inProgress"), bare(12, "Closed", "finished")],
+    { mine: false, group: "item" },
+  );
+  expect(board.open.map((c) => [c.name, c.bare.map((i) => i.id)])).toEqual([
+    ["Ready", []],
+    ["Building", [10]],
+    ["Code review", [11]],
+  ]);
+  expect(board.done.map((c) => [c.name, c.bare.map((i) => i.id)])).toEqual([["Released", [12]]]);
+});

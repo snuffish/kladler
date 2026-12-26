@@ -51,6 +51,7 @@ export function warnsOfWaiting(
 /** What became of an archived session's worktree, as a sentence after the first; "" for a session without one. */
 function worktreeWords(end: WorktreeEnd | null): string {
   if (end === null) return "";
+  if ("gone" in end) return " Its worktree was already gone: something else removed it, not MoonVane.";
   if ("stays" in end) return ` Its worktree stays: ${end.stays}.`;
   return ` Its worktree is removed; its branch ${end.branch} stays.`;
 }

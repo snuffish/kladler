@@ -7,6 +7,8 @@ const made = vi.hoisted(() => new Map<string, { open: number; close: number }>()
 const sent = vi.hoisted(() => [] as unknown[]);
 /** The sessions that are in the middle of a turn. */
 const busy = vi.hoisted(() => new Set<string>());
+/** The sessions with a subagent that works on beside their turns. */
+const helped = vi.hoisted(() => new Set<string>());
 /** The sessions that have their process on the line. */
 const online = vi.hoisted(() => new Set<string>());
 /** How the fake session answers a settings change: with the settings it then reports, or not at all. */
@@ -26,6 +28,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       busy: busy.has(id),
       stopped: false,
       cards: [],
+      subagents: [{ id: "done", status: "completed" }, ...(helped.has(id) ? [{ id: "s", status: "running" }] : [])],
       waitingSurfaces: 0,
       context: null,
       settings: { model: "sonnet", effort: "high", mode: "plan", models: [] } as Record<string, unknown>,
@@ -88,6 +91,15 @@ describe("SessionViews", () => {
     views.setArchiving("a");
     expect(views.archivingOf("a")).toBeUndefined();
     expect(views.asksToArchive("a")).toBe(true);
+  });
+
+  it("asks before it archives a session in which only a subagent works, while its process runs", () => {
+    helped.add("a").add("stopped");
+    const views = new SessionViews();
+    views.sync([info("a", "running"), info("b", "running"), info("stopped", "stopped")]);
+    helped.clear();
+    expect(["a", "b", "stopped"].map((id) => views.asksToArchive(id))).toEqual([true, false, false]);
+    expect(views.archivingOf("a")).toBe("asks");
   });
 
   it("dials a session only once main reports it running, and again after a restart", () => {

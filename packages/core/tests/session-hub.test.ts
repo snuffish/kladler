@@ -355,10 +355,10 @@ describe("SessionHub turns", () => {
     expect(turns()).toEqual([{ startedAt: 4 * MIN, endedAt: 6 * MIN, end: "stopped", answered: true }]);
   });
 
-  it("starts a turn sent during another when that one ends", () => {
+  it("starts a surface's turn sent during another when that one ends", () => {
     const { hub, tab, turns, at } = clocked();
     hub.handle(tab, { type: "send", text: "one" });
-    hub.handle(tab, { type: "send", text: "two" });
+    hub.submit("two");
     expect(turns()).toEqual([{ startedAt: 0 }, undefined]);
     at(4, run("RUN_FINISHED"));
     expect(turns()).toEqual([{ startedAt: 0, endedAt: 4 * MIN, end: "done" }, { startedAt: 4 * MIN }]);
@@ -730,7 +730,7 @@ describe("what MoonVane says to a session", () => {
     hub.handle(tab, { type: "send", text: "Go on" });
     say("You were stopped.");
     hub.attachAgent(agent);
-    expect(calls.sent).toEqual([`${LINE}You were stopped.`, "Go on"]);
+    expect(calls).toMatchObject({ sent: [`${LINE}You were stopped.`], steered: ["Go on"] });
   });
 
   it("runs the command you sent while its turn ran after that turn, before it says more", () => {
@@ -911,7 +911,8 @@ describe("SessionHub control messages", () => {
     hub.attachAgent(fakeAgent().agent);
     const ended = { type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk;
     const both = () => {
-      for (const text of ["one", "two"]) hub.handle(tab, { type: "send", text });
+      hub.handle(tab, { type: "send", text: "one" });
+      hub.submit("two");
       return posted.splice(0);
     };
     expect(both()).toEqual(["work"]);
@@ -1007,6 +1008,22 @@ describe("SessionHub control messages", () => {
     expect(calls.steered).toEqual(["also this"]);
   });
 
+  it("keeps a turn's calls in it when a message is sent before the window hears that it runs", () => {
+    for (const early of [false, true]) {
+      const { hub, tab, sent } = setup({});
+      const { agent, calls } = fakeAgent();
+      if (!early) hub.attachAgent(agent);
+      hub.handle(tab, { type: "send", text: "Run the tests" });
+      hub.handle(tab, { type: "send", text: "Only the fast ones" });
+      if (early) hub.attachAgent(agent);
+      expect(calls).toMatchObject({ sent: ["Run the tests"], steered: ["Only the fast ones"] });
+      const snap = sent.findLast((m) => m.type === "agui" && m.chunk.type === EventType.MESSAGES_SNAPSHOT);
+      const second = (snap as unknown as { chunk: { messages: UIMessage[] } }).chunk.messages.at(-1);
+      // A turn of its own would be over, with the running command under it as stopped.
+      expect(second?.metadata).toEqual({ [STEERED_FLAG]: true });
+    }
+  });
+
   it("tells main each time Claude gets work, and not of a command the user runs", async () => {
     const posted: string[] = [];
     const { hub, tab } = setup({
@@ -1022,8 +1039,8 @@ describe("SessionHub control messages", () => {
     expect(works()).toBe(1);
     hub.handle(tab, { type: "send", text: "also this", now: true });
     expect(works()).toBe(2);
-    // A queued message is work once its turn starts.
-    hub.handle(tab, { type: "send", text: "next" });
+    // What a surface sends meanwhile is work once its turn starts.
+    hub.submit("next");
     expect(works()).toBe(2);
     hub.onAgentChunk({ type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk);
     expect(works()).toBe(3);

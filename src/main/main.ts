@@ -255,6 +255,8 @@ const CLOUD_CHANGED = "cloud:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
 const DRAWING_ENDED = "drawing:ended";
+const DRAWING_ASK_FRAMES = "drawing:ask-frames";
+const DRAWING_FRAMES = "drawing:frames";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -773,6 +775,9 @@ const drawingGuard = new DrawingGuard({
   onEnd: (host, why) => {
     if (why !== "crashed") log.warn(`ended a drawing with code: ${why}`);
     if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ENDED, host, why);
+  },
+  askFrames: () => {
+    if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ASK_FRAMES);
   },
 });
 
@@ -1637,6 +1642,10 @@ app.whenReady().then(async () => {
     handle: (channel: string, listener: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
       ipcMain.handle(channel, listener),
   };
+  ipcMain.on(DRAWING_FRAMES, (e, ms: unknown) => {
+    if (fromPage(e, PAGE_URL)) return drawingGuard.frames(typeof ms === "number" ? ms : null);
+    log.warn(`refused ${DRAWING_FRAMES} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
+  });
   serveSettings({
     ipcMain: ipc,
     fromSettings,
@@ -1907,7 +1916,12 @@ app.whenReady().then(async () => {
     handle(TOUR_FORGET, () => tourMarks.forget());
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readMyWorkNow());
-    handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));
+    handle(WORK_STAND_UP, (since?: unknown) => {
+      if (since !== undefined && (typeof since !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(since))) {
+        throw new Error("A stand-up start date must be YYYY-MM-DD");
+      }
+      return devOps.standUp(new Date(), sessionsApi.workedInSince, since);
+    });
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());
     handle(BUILDS_GET, () => enrichBuilds(devOps.buildsState()));
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());

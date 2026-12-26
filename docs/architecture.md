@@ -270,10 +270,12 @@ what a build makes again. It reads names, never a file's contents. `src/main/coo
 `bringBack` to copy again. The window counts which of the sessions beside it are in
 a turn or wait for you, as their states change after the read.
 
-**Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first. The window keeps the
+**Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first: in a turn, and while a
+subagent works on after one. The window keeps the
 answer (`Archiving`), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
 (`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over. It waits a second first, since main
-hears what Claude asks at a turn's end after the chat hears that it ended.
+hears what Claude asks at a turn's end after the chat hears that it ended, and up to 15 seconds after a subagent, since
+Claude then takes a turn that shows only with its first word.
 
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
@@ -857,6 +859,9 @@ that makes a frame, where a page could find them again, and Trusted Types refuse
 before that. Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
 on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
 drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
+Work on the graphics process, which the whole window shares, shows in no drawing's numbers. So the frame's first script keeps
+canvases in the drawing's own process and leaves WebGL out, and while a drawing works main asks the preload how fast the
+window's frames come (`drawing:ask-frames`): after 10 slow seconds the drawing that worked the most is ended.
 
 The Tour's example is the app's own build in a frame, on made-up data, and gets the same wall
 ([decision 1750](decisions/1750-the-tour-plays-the-app-in-a-sealed-frame.md)). Main serves `example.html` and the built

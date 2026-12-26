@@ -939,7 +939,8 @@ export function WorkItemPage(
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
   const start = useStart();
-  const mine = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item)).length;
+  const itemWaiting = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item));
+  const mine = itemWaiting.length;
   const waited = useRef(mine);
   // One that went out has changed the item.
   useEffect(() => {
@@ -1033,7 +1034,7 @@ export function WorkItemPage(
       {moving.sheet}
       {outbox.sheet}
       <OutboxBand
-        {...{ now, waiting: outbox.waiting, onList: outbox.list }}
+        {...{ now, waiting: itemWaiting, onList: outbox.list }}
         offline={offline ?? undefined}
         signInRefused={props.refused || expired !== null}
       />

@@ -536,8 +536,58 @@ describe("what the author says about a pull request", () => {
     });
     expect(asked).toEqual([
       "https://dev.azure.com/shop/p1/_apis/git/repositories/r1/pullRequests/7?includeWorkItemRefs=true&api-version=7.1",
-      "https://dev.azure.com/shop/_apis/wit/workitems?ids=9012,9013&fields=System.Title&errorPolicy=omit&api-version=7.1",
+      "https://dev.azure.com/shop/_apis/wit/workitems?ids=9012,9013&$expand=relations&errorPolicy=omit&api-version=7.1",
     ]);
+  });
+
+  it("reads linked item types and open child tasks under a User Story", async () => {
+    const get = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/pullRequests/7")) {
+        return json({ description: "Story PR", workItemRefs: [{ id: "9012" }] });
+      }
+      if (url.includes("$expand=relations")) {
+        return json({
+          value: [
+            {
+              id: 9012,
+              fields: { "System.Title": "Retry payments", "System.WorkItemType": "User Story" },
+              relations: [
+                {
+                  rel: "System.LinkTypes.Hierarchy-Forward",
+                  url: "https://dev.azure.com/shop/_apis/wit/workItems/9106",
+                },
+                {
+                  rel: "System.LinkTypes.Hierarchy-Forward",
+                  url: "https://dev.azure.com/shop/_apis/wit/workItems/9107",
+                },
+              ],
+            },
+          ],
+        });
+      }
+      return json({
+        value: [
+          {
+            id: 9106,
+            fields: { "System.Title": "Add retry", "System.WorkItemType": "Task", "System.State": "Active" },
+          },
+          { id: 9107, fields: { "System.Title": "Old task", "System.WorkItemType": "Task", "System.State": "Closed" } },
+        ],
+      });
+    }) as typeof fetch;
+    expect(await pullAbout(ref, "Bearer t", get)).toEqual({
+      description: "Story PR",
+      workItems: [
+        {
+          id: 9012,
+          title: "Retry payments",
+          type: "User Story",
+          openTasks: [{ id: 9106, title: "Add retry" }],
+        },
+      ],
+      titlesError: null,
+    });
   });
 
   it("keeps the description and the ids when the titles can't be read, and says why", async () => {

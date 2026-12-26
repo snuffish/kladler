@@ -178,6 +178,12 @@ describe("the taskboard", () => {
       placed: { 1: "Building", 2: "Code review" },
     });
     expect(columnsOf(sprint)).toEqual(["Ready", "Building", "Code review", "Released ✓"]);
+    expect(sprint.columns.map((c) => c.states)).toEqual([
+      ["New"],
+      ["Active"],
+      ["Active", "Ready for test"],
+      ["Closed"],
+    ]);
     expect(places(sprint)).toEqual({ 1: "Building", 2: "Code review" });
   });
 

@@ -56,4 +56,6 @@ Archive (⌘⌫) removes the worktree and keeps the branch. MoonVane never delet
 
 The worktree stays when something would be lost with it, and the status bar says what: a file that isn't committed, a
 commit that isn't pushed, an ignored file that differs from the one in your folder, or a program that still runs there.
+Work that would be lost is named before a program. When something else, such as a clean-up script, had already removed
+the worktree, the status bar says that it is gone.
 Reopen the session in History to go on; that brings a removed worktree back.
