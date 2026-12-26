@@ -2222,6 +2222,15 @@ function App({ views }: { views: SessionViews }) {
     goOnWith: continuePast,
     openHandoff: handOff.view,
     writeHandoff: handOff.start,
+    continuePaused: async (id) => {
+      try {
+        const next = await bridge().plan.continuePaused(id);
+        started(next.id, next.message);
+      } catch (err) {
+        setNotice(`Couldn't continue the plan: ${errorText(err)}`);
+        throw err;
+      }
+    },
     stopOwn: (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice),
     archive: rowActions.archive,
     archiveNow: (id) => {

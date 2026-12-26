@@ -33,6 +33,8 @@ export interface SessionActs {
   openHandoff: (file: string) => void;
   /** Writes session `id`'s handoff, at a phase's end (HO2c). */
   writeHandoff: (id: string) => void;
+  /** Continues a relaunch-paused plan from session `id` in one press (PL4). */
+  continuePaused: (id: string) => Promise<void>;
   /** Stops the phase session `id` started on its own; with `edit`, opens its handoff to change it. */
   stopOwn: (id: string, edit: boolean) => void;
   /** Starts a session in `cwd` with `message`, which has it show a surface again. */
@@ -83,6 +85,8 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
     onLanded: () => acts.current.landed(),
     onStop: (edit) => acts.current.stopOwn(id, edit),
     onWriteHandoff: () => acts.current.writeHandoff(id),
+    onContinuePaused: () => acts.current.continuePaused(id),
+    onLeavePaused: () => bridge().plan.leavePaused(id),
   } satisfies Partial<ChatColumnProps>;
   const coordinator = {
     watchQueue,

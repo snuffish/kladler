@@ -86,6 +86,11 @@ If another session still works on the phase, MoonVane starts nothing and names t
 This goes for a new session too, since two sessions on one phase would write over each other's files. A session that
 has stopped doesn't count. To run the phase in a new one instead, archive the session that has it first.
 
+If MoonVane quits or crashes after a phase finishes and before its handoff is written, reopening MoonVane marks the
+plan's row as **Plan paused** and shows a band over the chat offering **Write handoff & continue** (⌘↵) or **Leave
+paused**. Choosing **Run as phases…** when an earlier finished phase has no handoff yet also warns so you can open that
+session and write its handoff first.
+
 ## Write the plan file yourself
 
 A plan is a Markdown file, so you can write one in your editor or have Claude write it in a session. Each heading with

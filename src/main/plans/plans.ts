@@ -61,6 +61,14 @@ type RanPhase = {
 export type PhaseDoneOutcome =
   { ok: true; ended: boolean } | { ok: false; phase: number; name: string; file: string; open: string[] };
 
+/** A phase that finished while MoonVane was closed without writing its handoff (PL4). */
+export type PausedPlan = {
+  phase: number;
+  name: string;
+  nextPhase: number;
+  nextName: string;
+};
+
 /**
  * What a session's plan strip shows: the plan file as the session's folder names it, its phases as the file has them
  * now, and the phase this session runs. `error` says why the file can't be read now; the phases are from the last
@@ -78,6 +86,8 @@ export type PlanView = {
   error: string | null;
   /** Set when the phase ended but MoonVane holds writing the handoff until queued user messages are answered. */
   holdingHandoff?: "queued";
+  /** Set when a relaunched session's phase finished while MoonVane was closed without writing a handoff. */
+  paused?: PausedPlan;
 };
 
 /**
@@ -149,6 +159,8 @@ export type OpenPlan = {
   phases: number;
   /** The first phase not done. */
   next: { number: number; name: string };
+  /** Set when an earlier finished phase in a saved run of this plan has no handoff yet (PL4). */
+  missingHandoff?: { phase: number; name: string | null };
 };
 
 /** Null for a file or folder that isn't there, or whose parent is a file; any other failure is thrown on. */
@@ -180,8 +192,23 @@ async function planFiles(cwd: string): Promise<string[]> {
   ];
 }
 
+/** Latest finished phase of `run` before `nextNumber` if it has no handoff saved yet; undefined if a later phase already ran or it has a handoff. */
+function missingHandoffFor(run: PlanRun | undefined, phases: readonly PlanPhase[], nextNumber: number) {
+  if (!run) return undefined;
+  const latest = run.phases
+    .map((p) => {
+      const hit = locatePhase({ phase: p.phase, name: p.name ?? null }, null, phases);
+      if (!hit || hit.number >= nextNumber) return null;
+      return { phase: hit.number, name: hit.name, done: hit.done || p.ended === true, handoff: p.handoff };
+    })
+    .filter((c): c is { phase: number; name: string; done: boolean; handoff: string | undefined } => c !== null)
+    .sort((a, b) => b.phase - a.phase)[0];
+  if (!latest || !latest.done || latest.handoff !== undefined) return undefined;
+  return { phase: latest.phase, name: latest.name };
+}
+
 /** `file` as an open plan; null when it isn't there, isn't a plan, or every phase of it is done. */
-async function openPlan(file: string, cwd: string): Promise<OpenPlan | null> {
+async function openPlan(file: string, cwd: string, run?: PlanRun): Promise<OpenPlan | null> {
   const text = await readFile(file, "utf8").catch(goneIsNull);
   if (text === null) return null;
   let plan: Plan;
@@ -193,11 +220,13 @@ async function openPlan(file: string, cwd: string): Promise<OpenPlan | null> {
   }
   const next = plan.phases.find((p) => !p.done);
   if (!next) return null;
+  const missingHandoff = missingHandoffFor(run, plan.phases, next.number);
   return {
     file,
     name: plan.title ?? relative(cwd, file),
     phases: plan.phases.length,
     next: { number: next.number, name: next.name },
+    ...(missingHandoff ? { missingHandoff } : {}),
   };
 }
 
@@ -350,6 +379,8 @@ type Running = {
   claude?: string;
   replaced?: RanPhase;
   joined?: { sent: boolean; waits: string | null };
+  /** Set on relaunch when this phase finished while MoonVane was closed without writing a handoff (PL4). */
+  paused?: PausedPlan;
 };
 
 /**
@@ -442,6 +473,8 @@ export class Plans {
   readonly #interrupted = new Set<string>();
   /** Ended phases waiting for their session's current turn to finish before running checks and writing a handoff. */
   readonly #waitingTurn = new Map<string, WaitingTurn>();
+  /** Paused plan sessions currently running `continuePaused`, preventing duplicate handoffs on double-click. */
+  readonly #continuing = new Set<string>();
   /** Checks of the phase each session last ended, for `phase:get`. */
   readonly #done = new Map<string, PhaseDone>();
   /** Per-session check generation, so an earlier slow check never overwrites a newer one. */
@@ -497,8 +530,78 @@ export class Plans {
   async open(cwd: unknown): Promise<OpenPlan[]> {
     if (typeof cwd !== "string") throw new Error("A plan's folder must be a string");
     const folder = this.#deps.folder(cwd);
-    const plans = await Promise.all((await planFiles(folder)).map((file) => openPlan(file, folder)));
+    const plans = await Promise.all(
+      (await planFiles(folder)).map((file) =>
+        openPlan(
+          file,
+          folder,
+          this.#runs.find((r) => r.file === file),
+        ),
+      ),
+    );
     return plans.filter((plan) => plan !== null);
+  }
+
+  /**
+   * Continues a plan paused on relaunch (`plan:continue`, PL4): writes the handoff from session `id` and starts the
+   * next undone phase in one press, refusing if the session is mid-turn or another session already runs that phase.
+   */
+  async continuePaused(id: unknown): Promise<{ id: string; message: string }> {
+    if (typeof id !== "string") throw new Error("A session id must be a string");
+    const running = this.#running.get(id);
+    const paused = running?.paused;
+    if (!running || !paused) throw new Error("This plan isn't paused.");
+    if (this.#continuing.has(id)) throw new Error("Already continuing this plan.");
+    const sessions = this.#sessions();
+    const claude = sessions.claudeSession(id);
+    if (this.#busy.has(id) || (claude && this.#isConversationBusy(sessions, claude))) {
+      throw new Error("Wait for the previous session's turn to finish, or stop it, before starting the next session.");
+    }
+    const target: NextPhase = {
+      file: running.run.file,
+      cwd: running.run.cwd,
+      phase: paused.nextPhase,
+      name: paused.nextName,
+      message: "",
+    };
+    const alreadyTaken = this.#hasNext(id, target);
+    if (alreadyTaken !== null) {
+      throw new Error(`Phase ${paused.nextPhase} already runs in the session "${alreadyTaken}".`);
+    }
+    this.#continuing.add(id);
+    let wroteHandoff = false;
+    try {
+      const written = await this.writeHandoff(id);
+      wroteHandoff = true;
+      if (this.#running.get(id) !== running) {
+        throw new Error("This session moved on to another phase while the handoff was written. The handoff is kept.");
+      }
+      const source = this.#files.get(written.file);
+      const next = source ? await this.#nextAfter(written.file, source.from) : null;
+      if (!next) {
+        throw new Error("No remaining phase is left to start. The handoff is kept.");
+      }
+      const taken = this.#hasNext(id, next);
+      if (taken !== null) {
+        throw new Error(`Phase ${next.phase} already runs in the session "${taken}". The handoff is kept.`);
+      }
+      return await this.startHandoff(written.file, null, null);
+    } finally {
+      this.#continuing.delete(id);
+      if (wroteHandoff && running.paused) {
+        delete running.paused;
+        this.#push(running.run.file);
+      }
+    }
+  }
+
+  /** Dismisses the paused-on-relaunch prompt for session `id` for this launch (`plan:leave-paused`, PL4). */
+  leavePaused(id: unknown): void {
+    if (typeof id !== "string") throw new Error("A session id must be a string");
+    const running = this.#running.get(id);
+    if (!running?.paused) return;
+    delete running.paused;
+    this.#push(running.run.file);
   }
 
   /** Whether a run of the plan `file` is kept, also once the file is gone. */
@@ -928,6 +1031,7 @@ export class Plans {
         .map((p) => ({ number: p.phase, file: p.handoff ?? "", tokens: p.tokens ?? null })),
       error: followed.error,
       ...(holding ? { holdingHandoff: holding } : {}),
+      ...(running.paused ? { paused: running.paused } : {}),
     };
   }
 
@@ -1014,6 +1118,7 @@ export class Plans {
     if (!ran) return;
     ran.handoff = file;
     ran.tokens = tokens;
+    if (!this.#continuing.has(id)) delete running.paused;
     await this.#save();
     this.#push(running.run.file);
   }
@@ -1179,11 +1284,22 @@ export class Plans {
       running.phase = hit.number;
       running.name = nonEmpty(hit.name);
     }
+    // Starting a later phase supersedes any earlier phase that was waiting paused on relaunch.
+    let clearedPaused = false;
+    for (const [otherId, other] of this.#running) {
+      if (otherId !== id && other.run === run && other.paused && running.phase >= other.phase) {
+        delete other.paused;
+        clearedPaused = true;
+      }
+    }
     const before = this.phasesBefore(id);
     if (before.length > 0) this.#deps.onPhaseLinked(id, before);
-    // The page may have asked for this session's plan as the session appeared, before it was linked.
-    const view = this.#view(id);
-    if (view) this.#notifyPlanChanged(id, view);
+    if (clearedPaused) this.#push(file);
+    else {
+      // The page may have asked for this session's plan as the session appeared, before it was linked.
+      const view = this.#view(id);
+      if (view) this.#notifyPlanChanged(id, view);
+    }
     return run;
   }
 
@@ -1255,6 +1371,18 @@ export class Plans {
       );
   }
 
+  /** Computes paused-on-relaunch metadata when `running`'s phase finished without a handoff and another phase remains. */
+  #pausedFor(running: Running, ran: RanPhase, plan: Plan): PausedPlan | undefined {
+    if (ran.handoff !== undefined) return undefined;
+    const own = locatePhase(running, null, plan.phases);
+    if (!own || (!own.done && !ran.ended)) return undefined;
+    const next = plan.phases.find((p) => p.number > own.number && !p.done);
+    if (!next) return undefined;
+    // If a later phase already ran in this run, the plan moved on already.
+    if (running.run.phases.some((p) => p.phase > own.number)) return undefined;
+    return { phase: own.number, name: own.name, nextPhase: next.number, nextName: next.name };
+  }
+
   /** The run and phase of a session that came back after a launch, found by its Claude Code session; true when saved records updated. */
   async #find(id: string, claude: string): Promise<boolean> {
     const last = this.#lastRan(claude);
@@ -1270,6 +1398,14 @@ export class Plans {
       changed = remapSaved(run.phases, null, plan.phases);
       running.phase = ran.phase;
       running.name = nonEmpty(ran.name);
+      const paused = this.#pausedFor(running, ran, plan);
+      if (paused) {
+        running.paused = paused;
+        // Mark ended/ticked in memory so later unrelated edits to the plan file don't re-trigger auto progression.
+        const state = this.#phaseState(run.file, running.phase, running.name);
+        state.ended = true;
+        if (plan.phases.find((p) => p.number === paused.phase)?.done) state.ticked = true;
+      }
     }
     this.#push(run.file);
     return changed;
@@ -1438,6 +1574,26 @@ export class Plans {
     return wasDone;
   }
 
+  #reconcilePaused(file: string, plan: Plan | null): void {
+    if (!plan) return;
+    for (const [, running] of this.#running) {
+      if (running.run.file !== file || !running.paused) continue;
+      const ran = this.#ranOf(running);
+      const paused = ran ? this.#pausedFor(running, ran, plan) : undefined;
+      if (paused) {
+        running.paused = paused;
+      } else {
+        delete running.paused;
+        const own = locatePhase(running, null, plan.phases);
+        if (own && !own.done) {
+          const state = this.#phaseState(file, running.phase, running.name);
+          state.ended = false;
+          state.ticked = false;
+        }
+      }
+    }
+  }
+
   /**
    * After an edit: every session on the file sees it, and one whose phase the edit ticked ends that phase; a phase
    * done before, as when a session comes back after a launch, ended then.
@@ -1447,6 +1603,7 @@ export class Plans {
     const plan = followed?.error === null ? followed.plan : null;
     const wasDone = this.#snapshotDone(file, before);
     const located = plan ? this.#remap(file, before, plan) : null;
+    this.#reconcilePaused(file, plan);
     this.#push(file);
     const shrank = (plan?.phases.length ?? 0) < (before?.phases.length ?? 0);
     for (const [id, running] of this.#running) {

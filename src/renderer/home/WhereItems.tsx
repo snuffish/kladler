@@ -18,6 +18,7 @@ export function PlanWords({ plan, at }: { plan: OpenPlan; at: number }) {
       <span className="kd-home-folder-name">{plan.name}</span>
       <span className="kd-home-folder-path">
         phase {plan.next.number} of {plan.phases} · {plan.next.name}
+        {plan.missingHandoff ? ` · no handoff from phase ${plan.missingHandoff.phase}` : ""}
       </span>
       <span className="kd-home-gap" />
       {at < KEYED_PLANS ? <Kbd keys={String(at + 1)} /> : <span className="kd-home-unkeyed" />}
