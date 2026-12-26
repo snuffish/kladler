@@ -5,6 +5,7 @@ import type { FeedbackReport, FeedbackSent } from "../../main/feedback/feedback.
 import type { Mark } from "../../shared/marks.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { isMenuKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { modKey, typing } from "../keys.js";
 import { anchorOf } from "./draw.js";
@@ -33,10 +34,11 @@ function readPng(file: File): Promise<string> {
 }
 
 /**
- * What a key does here: ⌘↵ sends, even from a text field; ⌘Z undoes the last mark and a tool's letter picks it, but
+ * What a key does here: the one that opened it closes it, ⌘↵ sends, even from a text field; ⌘Z undoes the last mark and a tool's letter picks it, but
  * not while typing, where they are the field's own.
  */
-function keyOf(e: KeyboardEvent, mac: boolean): "send" | "undo" | Tool | null {
+function keyOf(e: KeyboardEvent, mac: boolean): "send" | "undo" | "close" | Tool | null {
+  if (isMenuKey(e, "window.feedback", mac)) return "close";
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (mod && !e.shiftKey && !e.altKey && e.key === "Enter") return "send";
   if (typing(e.target) || e.altKey) return null;
@@ -117,14 +119,18 @@ export function FeedbackView(props: FeedbackViewProps) {
   const undoNow = useRef(undo);
   undoNow.current = undo;
 
+  const closeNow = useRef(props.onClose);
+  closeNow.current = props.onClose;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const act = keyOf(e, mac);
       if (act === null) return;
-      if (act === "send" || act === "undo") e.preventDefault();
+      if (act !== "send" && act !== "undo" && act !== "close") return setTool(act);
+      e.preventDefault();
       if (act === "send") void sendNow.current();
       else if (act === "undo") undoNow.current();
-      else setTool(act);
+      else closeNow.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -208,7 +214,7 @@ export function FeedbackView(props: FeedbackViewProps) {
           <Button variant="quiet" kbd={modKey(mac, "Z")} disabled={marks.length === 0} onClick={undo}>
             Undo
           </Button>
-          <Button variant="secondary" kbd={modKey(mac, "F", true)} onClick={props.onClose}>
+          <Button variant="secondary" kbd={useKeys(mac)("window.feedback")} onClick={props.onClose}>
             Cancel
           </Button>
         </header>

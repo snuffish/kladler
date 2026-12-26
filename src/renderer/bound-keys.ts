@@ -3,14 +3,12 @@
 
 import { useSyncExternalStore } from "react";
 import type { ShortcutId } from "../shared/default-keys.js";
-import { isBare, type KeyMap, keyOf, keyText } from "../shared/key-map.js";
+import { fitsMenu, isBare, type KeyMap, keyOf, keyText } from "../shared/key-map.js";
 import { isMac, typing } from "./keys.js";
 
 declare global {
-  interface Window {
-    /** The keys as they were bound when the window was made, from its preload. */
-    moonvaneKeys: KeyMap;
-  }
+  /** The keys as they were bound when the window was made, from its preload. */
+  var moonvaneKeys: KeyMap;
 }
 
 /** What a shortcut's chip shows. */
@@ -24,7 +22,7 @@ const boundTo = (keys: KeyMap) => ({ keys, mac: chipsOf(keys, true), other: chip
 
 let bound: ReturnType<typeof boundTo> | undefined;
 const now = () => {
-  bound ??= boundTo(window.moonvaneKeys);
+  bound ??= boundTo(globalThis.moonvaneKeys);
   return bound;
 };
 const listeners = new Set<() => void>();
@@ -48,5 +46,15 @@ export function isKey(e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean 
   return keyOf(e, mac) === key && !(isBare(key) && typing(e.target));
 }
 
+/** `isKey` for a shortcut of the application menu, which the page answers to only when the menu can't have its key. */
+export const isMenuKey = (e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean =>
+  !fitsMenu(now().keys[id]) && isKey(e, id, mac);
+
+/** The text of each shortcut's chip as bound now, for words that are said once, such as a notice. */
+export const chipsNow = (mac = isMac()): Chips => (mac ? now().mac : now().other);
+
 /** The text of each shortcut's chip, drawn again when a key changes. */
-export const useKeys = (mac = isMac()): Chips => useSyncExternalStore(subscribe, () => (mac ? now().mac : now().other));
+export function useKeys(mac = isMac()): Chips {
+  const chips = () => chipsNow(mac);
+  return useSyncExternalStore(subscribe, chips, chips);
+}

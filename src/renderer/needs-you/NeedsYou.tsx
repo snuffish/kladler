@@ -26,6 +26,7 @@ import { ContextMenu } from "../../ui/components/Menu.js";
 import { recommended } from "../../ui/components/QuestionCard.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { layerOpen } from "../../ui/sheet-open.js";
+import { useKeys } from "../bound-keys.js";
 import { CardView } from "../chat/Cards.js";
 import { ageOf } from "../clock.js";
 import { useActiveInView } from "../in-view.js";
@@ -370,6 +371,7 @@ export function NeedsYou(props: NeedsYouProps) {
     earlier,
     onReopen,
   } = props;
+  const chips = useKeys(mac);
   const waited = ({ since }: Counted) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
   const about = (item: Counted) => aboutOf(item, sessionName);
   const onOpen = useCallback((id: string) => onAt((was) => ({ ...was, open: id })), [onAt]);
@@ -605,7 +607,7 @@ export function NeedsYou(props: NeedsYouProps) {
             scene="calm"
             line="Nothing needs you. Questions, approvals and surfaces from your sessions land here."
           >
-            <Button variant="secondary" kbd={modKey(mac, "N")} onClick={onNewSession}>
+            <Button variant="secondary" kbd={chips("window.newSession")} onClick={onNewSession}>
               New session
             </Button>
           </EmptyState>

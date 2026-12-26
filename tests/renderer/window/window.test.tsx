@@ -36,9 +36,7 @@ import {
 } from "../../../src/renderer/window/sessions.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import { Window as Bare, type SessionEntry, type WorkspaceEntry } from "../../../src/renderer/window/Window.js";
-import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
-import type { VimKeys } from "../../../src/shared/key-map.js";
-import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
+import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../../src/shared/settings.js";
 import {
   activate,
   counter,
@@ -53,6 +51,7 @@ import {
 import { onSession, routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -62,7 +61,7 @@ const PULLS = routeTo({ view: "pulls" });
 const HOME = routeTo({ view: "home" });
 
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
-const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEYS };
+const VIM: VimSettings = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0 };
 
 /** The stage as main.tsx draws it: the frames, and over them the drop layers while a session is dragged. */
 function Stage(p: {
@@ -2139,7 +2138,8 @@ describe("Settings › Vim in the window", () => {
   });
 
   it("opens the leader, hints and the command line on the keys the key map binds, and not on the old ones", () => {
-    withVim({ keys: { ...DEFAULT_KEYS, leader: ",", hints: "T", command: ";" } });
+    bindKeys({ leader: ",", hints: "T", command: ";" });
+    withVim({});
     const main = screen.getByRole("main");
     for (const key of [" ", "f", ":"]) press(key, main);
     expect([screen.queryByRole("dialog"), labels(), screen.queryByRole("combobox")]).toEqual([null, [], null]);

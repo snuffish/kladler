@@ -3,8 +3,9 @@
 Every key MoonVane's window answers to, from `TABS` in `src/shared/shortcut-list.ts`, the same list the window's `?`
 sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
 
-Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work however your
-layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
+This page shows each shortcut's own key; one you [changed](#rebinding) shows its new key in the app, on its buttons and
+in the `?` sheet. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work
+however your layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
 
 `tests/docs/keys-reference.test.ts` fails when this page and that list disagree.
 
@@ -45,6 +46,9 @@ for you.
 
 - **What is refused.** A key that another shortcut has where this one works, a key of the application menu, such as ⌘C,
   and Enter, Tab, Esc, the arrows, Home, End, Page Up and Page Down. The message names what has the key.
+
+- **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or a letter or a digit with ⌘, Ctrl or ⌥. When another
+  app already has the key, a message says so and the last keys that worked stay.
 
 - **When something in the file is wrong.** At launch, only the wrong entry is left out. When you save the file while
   MoonVane runs, the last keys that worked stay until it is right. Either way a message says what to fix.

@@ -8,9 +8,9 @@ import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
 import { type ModelInfo, modelKey, resolveModel } from "@moonvane/core/default-model";
 import { recentFolders } from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
-import { DEFAULT_KEYS } from "../../shared/default-keys.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
-import { isKeyRow, KEY_ROWS, type KeyMap, type VimKeys } from "../../shared/key-map.js";
+import { isKeyRow, KEY_ROWS, type KeyMap, keyText, type VimKeys } from "../../shared/key-map.js";
 import {
   archiveChange,
   type CodeLook,
@@ -78,8 +78,11 @@ export interface MainSettingsDeps {
   onError: (title: string, detail: string) => void;
   setThemeSource: (source: "system" | "dark" | "light") => void;
   isDark: () => boolean;
-  holdJump: () => boolean;
-  unregisterJump: () => void;
+  /** Holds a key for the whole system, for the next waiting card; false when another app has it. */
+  holdJump: (key: string) => boolean;
+  releaseJump: (key: string) => void;
+  /** The keys are others than before, for what doesn't ask for them each time. */
+  onKeysChanged: () => void;
   applyStatusRing: () => void;
   windows: () => readonly LookTarget[];
   sendSettingsChanged: (snapshot: SettingsSnapshot) => void;
@@ -121,6 +124,14 @@ export interface MainSettingsDeps {
 
 /** What a project is kept by in `itemFolders`. */
 const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${item.organization}/${item.project}`;
+
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** What an entry that can't be used at launch comes to. */
+const KEYS_LEFT_OUT = "What is wrong there has its own key.";
+
+/** The one shortcut that works in every app. */
+const ANYWHERE = "window.nextCardAnywhere" satisfies ShortcutId;
 
 /**
  * Owns MoonVane's settings.json, keys.json, Claude Code defaults/project overrides, serialized writes, and
@@ -209,22 +220,41 @@ export class MainSettings {
     this.deps.setThemeSource(themeSource(this.settings.theme));
   }
 
+  /** The keys that keys.json comes to, null when it can't be read, and what is wrong with it. */
+  private async readKeyMap(): Promise<{ keys: KeyMap | null; wrong: string[] }> {
+    try {
+      const { keys, wrong } = keysIn(await readKeysFile(this.keysFile()), this.isMac());
+      return { keys, wrong: [...wrong.values()] };
+    } catch (err) {
+      return { keys: null, wrong: [reasonOf(err)] };
+    }
+  }
+
   /**
    * Reads the key map. At launch a shortcut whose entry can't be used keeps its own key; a file saved since that has one
    * changes nothing until it is fixed. Either way you are told what is wrong, once.
    */
   async loadKeyMap(at: "launch" | "save"): Promise<void> {
-    const read = await readKeysFile(this.keysFile()).then(
-      (file) => keysIn(file, this.isMac()),
-      (err: unknown) => ({ keys: null, wrong: new Map([["", err instanceof Error ? err.message : String(err)]]) }),
-    );
-    if (read.keys && (at === "launch" || read.wrong.size === 0)) this.keyMap = read.keys;
-    const wrong = [...read.wrong.values()].join(". ");
-    // MoonVane's own change to a file with a wrong entry is read back too.
+    const { keys, wrong } = await this.readKeyMap();
+    if (keys && at === "launch") {
+      // Nothing holds the key for every app yet: `applyJump` does, once the window is there.
+      this.keyMap = keys;
+      this.deps.onKeysChanged();
+    } else if (keys && wrong.length === 0) {
+      try {
+        this.bindKeys(keys);
+      } catch (err) {
+        wrong.push(`"${ANYWHERE}" can't change: ${reasonOf(err)}`);
+      }
+    }
+    this.tellKeysWrong(wrong.join(". "), at === "save" ? "Your keys stay as they were." : KEYS_LEFT_OUT);
+  }
+
+  /** Says what is wrong with keys.json, unless you were told so: MoonVane's own change to such a file is read back too. */
+  private tellKeysWrong(wrong: string, so: string): void {
     if (wrong && wrong !== this.keysWrong) {
       const id = this.deps.log.error("reading the key map", new Error(wrong));
-      const kept = at === "save" ? "Your keys stay as they were." : "What is wrong there has its own key.";
-      this.deps.onError("MoonVane could not use your key map", withErrorId(`${kept} In keys.json, ${wrong}.`, id));
+      this.deps.onError("MoonVane could not use your key map", withErrorId(`${so} In keys.json, ${wrong}.`, id));
     }
     this.keysWrong = wrong;
   }
@@ -344,13 +374,13 @@ export class MainSettings {
   private async saveSettings(change: Partial<Settings>): Promise<void> {
     const next = { ...this.settings, ...change };
     // Turning ⌥⌘J on fails, unsaved, while another app holds it, so the switch doesn't say On for a dead key.
-    if (change.systemJump === true && !this.deps.holdJump()) {
+    if (change.systemJump === true && !this.deps.holdJump(this.keyMap[ANYWHERE])) {
       throw new Error("Another app holds this key, so MoonVane can't take it. Free it there, then turn this on again.");
     }
     await writeSettings(this.settingsFile(), next);
     this.settings = next;
     this.deps.setThemeSource(themeSource(this.settings.theme));
-    if (change.systemJump === false) this.deps.unregisterJump();
+    if (change.systemJump === false) this.deps.releaseJump(this.keyMap[ANYWHERE]);
     if (change.statusRing !== undefined) this.deps.applyStatusRing();
     this.deps.onSettingsChanged();
     this.applyToWindows(change);
@@ -388,9 +418,28 @@ export class MainSettings {
 
   /** Saves keys.json as Settings changed it, and tells the window at once rather than waiting for the watcher. */
   private async saveKeys(file: KeysFile): Promise<void> {
-    await writeKeysFile(this.keysFile(), file);
-    this.keyMap = keysIn(file, this.isMac()).keys;
+    const before = this.keyMap;
+    this.bindKeys(keysIn(file, this.isMac()).keys);
+    try {
+      await writeKeysFile(this.keysFile(), file);
+    } catch (err) {
+      this.bindKeys(before);
+      throw err;
+    }
     this.deps.notifyMain.vimKeys(this.vimKeys());
+  }
+
+  /** Puts `keys` to use. Throws, with the keys as they were, when another app has the one for every app. */
+  private bindKeys(keys: KeyMap): void {
+    const [was, next] = [this.keyMap[ANYWHERE], keys[ANYWHERE]];
+    if (next !== was && this.settings.systemJump) {
+      if (!this.deps.holdJump(next)) {
+        throw new Error(`Another app has ${keyText(next, this.isMac())}. Free it there, or pick another key`);
+      }
+      this.deps.releaseJump(was);
+    }
+    this.keyMap = keys;
+    this.deps.onKeysChanged();
   }
 
   /** keys.json as a Settings change asks for it: a key rebound, or the defaults back; null for any other setting. */
@@ -404,8 +453,7 @@ export class MainSettings {
     try {
       return await readKeysFile(this.keysFile());
     } catch (err) {
-      const why = err instanceof Error ? err.message : String(err);
-      throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${why}`);
+      throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${reasonOf(err)}`);
     }
   }
 

@@ -2589,7 +2589,6 @@ function App({ views }: { views: SessionViews }) {
           settings: openSettings,
           tour: openTour,
           vimKeys: vim.vimKeys,
-          keyMap: vim.keys,
         }}
       />
       {/* The shown session's view; its Review tab and Needs you hide it. */}

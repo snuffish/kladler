@@ -8,8 +8,10 @@ import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.j
 import type { OpenPlan } from "../../main/plans/plans.js";
 import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { isAside } from "../../ui/sheet-open.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
@@ -20,7 +22,6 @@ import { ageOf } from "../clock.js";
 import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
-import { modKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { bashCommand } from "../session/session-client.js";
 import { folderName, shortPath } from "../window/sessions.js";
@@ -35,12 +36,6 @@ const KEYED = 4;
 /** What a session starts with. */
 export type FirstMessage = { text: string; images: ImageInput[] };
 export type StartIn = { cwd: string; mode: PermissionMode | null; model: string | null };
-
-/** A key with ⌘ (Ctrl off a Mac) and ⇧ as the chips write them, in lower case; empty with ⌥. */
-const pressed = (
-  e: Pick<globalThis.KeyboardEvent, "altKey" | "shiftKey" | "metaKey" | "ctrlKey" | "key">,
-  mac: boolean,
-) => (e.altKey ? "" : `${e.shiftKey ? "⇧" : ""}${(mac ? e.metaKey : e.ctrlKey) ? "⌘" : ""}${e.key.toLowerCase()}`);
 
 // Only a session from a work item needs it.
 const ItemContext = lazyView(async () => (await import("../devops/start/ItemContext.js")).ItemContext);
@@ -188,6 +183,7 @@ function FolderMenu(props: {
   onResume: () => void;
 }) {
   const { mac, folder, recent, now, onBrowse, onResume } = props;
+  const chips = useKeys(mac);
   // A pick goes on to the message, so the closing menu leaves the focus alone; Esc goes back to where it was.
   const [went, setWent] = useState(false);
   const [open, setOpen] = useState(false);
@@ -201,8 +197,9 @@ function FolderMenu(props: {
   // The menu is over the window, whose own keys these would be too.
   const onKeyDown = (e: KeyboardEvent) => {
     e.stopPropagation();
-    const at = recent.slice(0, KEYED)[Number(pressed(e, mac)) - 1];
-    const act = at ? () => onPick(at.path) : { "⌘o": onBrowse, "⇧⌘o": onResume }[pressed(e, mac)];
+    const is = (id: ShortcutId) => isKey(e.nativeEvent, id, mac);
+    const at = e.metaKey || e.ctrlKey || e.altKey ? undefined : recent.slice(0, KEYED)[Number(e.key) - 1];
+    const act = is("home.folder") ? onBrowse : is("home.resume") ? onResume : at && (() => onPick(at.path));
     if (!act) return;
     e.preventDefault();
     setOpen(false);
@@ -218,7 +215,7 @@ function FolderMenu(props: {
       >
         <FolderIcon />
         <span>{folder ? folderName(folder) : "Choose folder…"}</span>
-        <Kbd keys={modKey(mac, "O")} />
+        <Kbd keys={chips("home.folder")} />
       </MenuTrigger>
       <MenuContent
         className="kd-ctx kd-home-folders"
@@ -248,11 +245,11 @@ function FolderMenu(props: {
         {recent.length > 0 && <MenuSeparator className="kd-ctx-rule" />}
         <MenuItem className="kd-ctx-item" value="browse" onSelect={onBrowse}>
           <span>Choose another folder…</span>
-          <Kbd keys={modKey(mac, "O")} />
+          <Kbd keys={chips("home.folder")} />
         </MenuItem>
         <MenuItem className="kd-ctx-item" value="resume" onSelect={onResume}>
           <span>Resume a CLI session…</span>
-          <Kbd keys={modKey(mac, "O", true)} />
+          <Kbd keys={chips("home.resume")} />
         </MenuItem>
       </MenuContent>
     </Menu>
@@ -462,18 +459,22 @@ export function Home(props: HomeProps) {
       draft.message.trim(),
     );
 
+  const keys: readonly (readonly [ShortcutId, () => void])[] = [
+    ["home.folder", () => (recent.length > 0 ? folderButton.current?.click() : browse())],
+    ["home.resume", props.onResume],
+    ["session.message", draft.focus],
+    [
+      "home.worktree",
+      () => {
+        if (draft.starting || folder === null) return;
+        if (place.noWorktree === undefined) return pickWhere(place.where === "worktree" ? "folder" : "worktree");
+        setError(`No new worktree here: ${place.noWorktree}`);
+      },
+    ],
+  ];
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      const act = {
-        "⌘o": () => (recent.length > 0 ? folderButton.current?.click() : browse()),
-        "⇧⌘o": props.onResume,
-        "⌘l": draft.focus,
-        "⌘t": () => {
-          if (draft.starting || folder === null) return;
-          if (place.noWorktree === undefined) return pickWhere(place.where === "worktree" ? "folder" : "worktree");
-          setError(`No new worktree here: ${place.noWorktree}`);
-        },
-      }[pressed(e, mac)];
+      const act = keys.find(([id]) => isKey(e, id, mac))?.[1];
       const openLayer = [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')].some(
         (el) => !isAside(el) && !el.hasAttribute("data-closed"),
       );

@@ -34,6 +34,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { modKey, typing } from "../keys.js";
@@ -181,9 +182,10 @@ type Actions = { onReadNow: () => void; onSignIn: () => void };
 
 /** What fixes a failed read: a new sign-in when Azure DevOps refused this one, else trying again. */
 function Fix({ refused, onReadNow, onSignIn }: Actions & { refused: boolean }) {
+  const chips = useKeys(mac);
   if (refused)
     return (
-      <Button variant="secondary" kbd={modKey(mac, ",")} onClick={() => onSignIn()}>
+      <Button variant="secondary" kbd={chips("window.settings")} onClick={() => onSignIn()}>
         Sign in again
       </Button>
     );
@@ -479,10 +481,11 @@ export function MyWork(
 /** What a tab shows for its read as it is now: its page once there is something on it. */
 function Body(props: Actions & { read: Read; what: string; empty: ReactNode; children: ReactNode }) {
   const { read, what, empty, children, ...actions } = props;
+  const chips = useKeys(mac);
   if (read.state === "signed-out")
     return (
       <EmptyState scene="signed-out" line={`Sign in to Azure DevOps to see ${what} here.`}>
-        <Button variant="secondary" kbd={modKey(mac, ",")} onClick={() => actions.onSignIn()}>
+        <Button variant="secondary" kbd={chips("window.settings")} onClick={() => actions.onSignIn()}>
           Open Settings
         </Button>
       </EmptyState>

@@ -3,10 +3,9 @@
 // setting or a view that no feature here claims.
 
 import type { SettingKey } from "../../../shared/ipc.js";
-import { type KeyMap, systemText } from "../../../shared/key-map.js";
+import { type KeyMap, keyText, systemText } from "../../../shared/key-map.js";
 import type { DevOpsTab } from "../../devops/place.js";
 import type { Start } from "../../example/start.js";
-import { keyLabel } from "../../keys.js";
 import type { SECTION_NAMES } from "../../settings/section-names.js";
 import type { ShortcutGroup } from "../../shortcuts/shortcut-groups.js";
 import type { View } from "../../window/route.js";
@@ -79,4 +78,6 @@ export interface FeatureGroup {
 
 /** A feature's text with this computer's keys, and the leader, hint and command line keys as they are bound. */
 export const written = (text: string, mac: boolean, keys: KeyMap): string =>
-  systemText(text, mac).replace(/\{(leader|hints|command)\}/g, (_, key: keyof KeyMap) => keyLabel(keys[key]));
+  systemText(text, mac).replace(/\{(leader|hints|command)\}/g, (_, key: "leader" | "hints" | "command") =>
+    keyText(keys[key], mac),
+  );

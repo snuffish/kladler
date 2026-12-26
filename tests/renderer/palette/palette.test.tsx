@@ -21,6 +21,7 @@ import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { HistoryBridge, PastDecision, PastSession } from "../../../src/shared/ipc.js";
 import "../../helpers/setup-ui-sdk.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -60,7 +61,6 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     settings: vi.fn(),
     tour: vi.fn(),
     vimKeys: true,
-    keyMap: DEFAULT_KEYS,
     ...over,
   };
 }
@@ -530,7 +530,8 @@ describe("the palette", () => {
   });
 
   it("indexes Settings sections and Pair a phone, uses the live leader key for messages, and keeps maximize on non-reviewable sessions", () => {
-    const c = context({ reviewable: false, vimKeys: true, keyMap: { ...DEFAULT_KEYS, leader: "g" } });
+    bindKeys({ leader: "G" });
+    const c = context({ reviewable: false, vimKeys: true });
     const items = paletteItems(c);
     const settings = items.filter((i) => i.group === "Settings");
     for (const [label, detail, arg] of [

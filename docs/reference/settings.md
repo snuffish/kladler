@@ -85,7 +85,7 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
-| `systemJump` | `true`, `false` | `true` | ⌥⌘J (Ctrl+Alt+J) brings MoonVane forward on the next waiting card from any app. Main registers or lets go of the global shortcut as this changes. |
+| `systemJump` | `true`, `false` | `true` | ⌥⌘J (Ctrl+Alt+J), or the key that [`window.nextCardAnywhere`](keys.md#rebinding) has, brings MoonVane forward on the next waiting card from any app. Main registers or lets go of the global shortcut as this changes. |
 
 The window's own keys are on the [keyboard shortcuts](keys.md) page.
 

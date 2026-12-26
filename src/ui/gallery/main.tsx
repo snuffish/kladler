@@ -733,7 +733,7 @@ function WindowSample() {
         onSettings={() => undefined}
         onTour={() => undefined}
         tourCrumb=""
-        vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEYS }}
+        vim={vimOf(DEFAULT_SETTINGS)}
         onFeedback={() => undefined}
         onDropFolder={() => undefined}
         drag={drag}

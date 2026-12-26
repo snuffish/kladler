@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { chipsNow } from "../../src/renderer/bound-keys.js";
 import { leaderGroups } from "../../src/renderer/keys.js";
 import { DEFAULT_KEYS, type ShortcutId } from "../../src/shared/default-keys.js";
 import type { KeyMap } from "../../src/shared/key-map.js";
@@ -51,7 +52,8 @@ describe("the list of shortcuts", () => {
   });
 
   it("names Space's keys as its panel does", () => {
-    const panel = leaderGroups(true, true, true, true).flatMap((g) => g.rows);
+    const has = { session: true, panes: true, review: true, message: true };
+    const panel = leaderGroups(true, chipsNow(true), has).flatMap((g) => g.rows);
     const space = TABS.find((t) => t.title === "Space")?.rows ?? [];
     expect(space.slice(0, panel.length).map((r) => [r.id ? DEFAULT_KEYS[r.id] : r.keys, r.name])).toEqual(
       panel.map((r) => [r.key.toUpperCase(), r.name]),

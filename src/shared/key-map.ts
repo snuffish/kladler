@@ -59,6 +59,12 @@ export function keyOf(e: Press, mac: boolean): string | null {
 /** Whether a key types a letter or a sign, so that it can't act in a text field: no ⌘, Ctrl or ⌥, and no F key. */
 export const isBare = (key: string): boolean => !/^(Mod|Ctrl|Alt)\+|^(Shift\+)?F\d+$/.test(key);
 
+/**
+ * Whether the system can hold a key for MoonVane, in the application menu or for every app: with ⌘, Ctrl or ⌥, or an F
+ * key, or it would never reach a text field again. Of the letters and signs only those that every layout has as they are.
+ */
+export const fitsMenu = (key: string): boolean => !isBare(key) && /(^|\+)([A-Z\d,.]|[A-Z][a-z]+|F\d+)$/.test(key);
+
 /** What a key's chip has for a key that is not its own letter or sign. */
 const NAMES: Record<string, string> = {
   Backspace: "⌫",

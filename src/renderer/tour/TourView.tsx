@@ -6,7 +6,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { modKey, typing } from "../keys.js";
+import { isKey, useKeys } from "../bound-keys.js";
+import { typing } from "../keys.js";
 import { Example } from "./Example.js";
 import type { Demonstration } from "./features/demonstration.js";
 import { type Feature, type FeatureGroup, written } from "./features/feature.js";
@@ -61,6 +62,7 @@ const isPlain = (e: KeyboardEvent) =>
 export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) {
   const { feature, group } = pickedIn(at.feature);
   const say = (text: string) => written(text, mac, keys);
+  const chips = useKeys(mac);
   const name = say(feature.name);
   const search = useRef<HTMLInputElement>(null);
   const finding = at.query.trim() !== "";
@@ -89,7 +91,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   useEffect(() => onShown(name), [onShown, name]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "f" || !(mac ? e.metaKey : e.ctrlKey)) return;
+      if (!isKey(e, "window.find", mac)) return;
       e.preventDefault();
       search.current?.focus();
     };
@@ -99,7 +101,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isPlain(e)) return;
-      const act = e.key === "Escape" ? onBack : e.key === "g" ? place?.open : undefined;
+      const act = e.key === "Escape" ? onBack : isKey(e, "tour.open", mac) ? place?.open : undefined;
       if (!act) return;
       e.preventDefault();
       act();
@@ -129,7 +131,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
               find("");
             }}
           />
-          <Kbd keys={modKey(mac, "F")} />
+          <Kbd keys={chips("window.find")} />
         </div>
         {marks && (
           <RadioGroup
@@ -203,6 +205,7 @@ function Head({
   untried,
   children,
 }: Omit<PageProps, "keys"> & { children?: ReactNode }) {
+  const chips = useKeys();
   return (
     <>
       <header className="kd-tour-head">
@@ -217,7 +220,7 @@ function Head({
         <div className="kd-tour-acts">
           {children}
           {place && (
-            <Button variant="secondary" kbd="G" onClick={place.open}>
+            <Button variant="secondary" kbd={chips("tour.open")} onClick={place.open}>
               Open {place.name}
             </Button>
           )}

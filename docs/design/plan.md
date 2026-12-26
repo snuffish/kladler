@@ -2083,13 +2083,13 @@ Snuffish asked for it on 2026-12-26 and picked *The key is the button* from
 [three directions](https://claude.ai/artifact/SdocaUmMDK9NxoFrdfnxRq). The tracking issue, with what was found first,
 is [#1986](https://github.com/snuffish-labs/moonvane/issues/1986). In order, landed in three groups: KB1–KB3, KB4–KB7 and KB8–KB10.
 
-- **KB1.** One list of shortcuts, with an id, a place and a reason for each
+- ✓ **KB1.** One list of shortcuts, with an id, a place and a reason for each
   ([#1987](https://github.com/snuffish-labs/moonvane/issues/1987)).
 
-- **KB2.** `keys.json` binds any shortcut, and one lookup reads it
+- ✓ **KB2.** `keys.json` binds any shortcut, and one lookup reads it
   ([#1988](https://github.com/snuffish-labs/moonvane/issues/1988)).
 
-- **KB3.** Everywhere and Space read the map, with the menu and the system-wide key
+- ✓ **KB3.** Everywhere and Space read the map, with the menu and the system-wide key
   ([#1989](https://github.com/snuffish-labs/moonvane/issues/1989)).
 
 - **KB4.** Needs you and PRs read the map

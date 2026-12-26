@@ -5,7 +5,7 @@ import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
-import { isBare, type KeyMap, keyText } from "../../shared/key-map.js";
+import { fitsMenu, type KeyMap, keyText } from "../../shared/key-map.js";
 import { holderOf, isLater } from "../../shared/shortcut-list.js";
 
 /** What `keys.json` says, each value as it stands there. */
@@ -75,7 +75,8 @@ function unfit(id: ShortcutId, key: string, mac: boolean): string | null {
   if (key === "Space" && !VIM.includes(id)) return "it presses what has the focus";
   const item = MENU[key] ?? (mac ? MAC_MENU : OTHER_MENU)[key];
   if (item) return `it is ${item} in the menu`;
-  if (id === "window.nextCardAnywhere" && isBare(key)) return "it works in every app, so it needs ⌘, Ctrl or ⌥";
+  if (id === "window.nextCardAnywhere" && !fitsMenu(key))
+    return "it works in every app, so it must be an F key, or a letter or a digit with ⌘, Ctrl or ⌥";
   return null;
 }
 

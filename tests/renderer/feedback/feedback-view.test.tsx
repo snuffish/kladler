@@ -5,6 +5,7 @@ import type { FeedbackReport, FeedbackSent } from "../../../src/main/feedback/fe
 import { FeedbackView } from "../../../src/renderer/feedback/FeedbackView.js";
 import { boxOf, extend } from "../../../src/renderer/feedback/marking.js";
 import "../../helpers/setup-ui-sdk.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -50,6 +51,15 @@ describe("the feedback view", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Cancel/ }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes on its shortcut's changed key, when the menu can't have that key", () => {
+    bindKeys({ "window.feedback": "%" });
+    const { onClose } = open();
+    fireEvent.keyDown(document.body, { key: "f", metaKey: true, shiftKey: true });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "%", shiftKey: true });
     expect(onClose).toHaveBeenCalledOnce();
   });
 

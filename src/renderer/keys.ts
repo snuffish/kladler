@@ -1,6 +1,9 @@
 // MoonVane's window keys in one place (plan M2 S4): what the window answers to. What the `?` sheet lists is
 // in `shortcuts/shortcut-groups.ts`, which loads with it.
 
+import type { ShortcutId } from "../shared/default-keys.js";
+import type { Chips } from "./bound-keys.js";
+
 /** A view's scope, which the `?` sheet opens on; Space is a tab of its own that no view opens on. */
 export type ShortcutScope =
   "Everywhere" | "Needs you" | "PRs" | "Session" | "Coordinator" | "Surface" | "Review" | "DevOps";
@@ -11,13 +14,10 @@ export function windowKey(e: KeyboardEvent, mac: boolean): string | null {
   return mod && !e.altKey ? `${e.shiftKey ? "⇧" : ""}${e.key.toLowerCase()}` : null;
 }
 
-/** Whether a key press is `key` from the key map: Space, or that character, a letter in either case. */
+/** Whether a key press types `key`, a letter in either case. */
 export function pressed(e: KeyboardEvent, key: string): boolean {
-  return key === "Space" ? e.key === " " : e.key.toLowerCase() === key.toLowerCase();
+  return e.key.toLowerCase() === key.toLowerCase();
 }
-
-/** A key map key as the window's key chips write it: Space, or a letter in capitals as on the keycap. */
-export const keyLabel = (key: string) => (key === "Space" ? "Space" : key.toUpperCase());
 
 /** Inputs that take no text: a key pressed on one is still a shortcut. */
 const PICKS = /^(radio|checkbox|button|submit|reset)$/;
@@ -32,15 +32,6 @@ export function typing(target: EventTarget | null): boolean {
   );
 }
 
-/**
- * `?` with no ⌘ or Ctrl, and not typed into a text field: single keys never act while typing. Option may be down, as
- * some Mac layouts (Swerty) type punctuation with it.
- */
-export function opensShortcuts(e: KeyboardEvent): boolean {
-  if (e.key !== "?" || e.metaKey || e.ctrlKey) return false;
-  return !typing(e.target);
-}
-
 /** Whether this window runs on macOS, where shortcuts use ⌘ instead of Ctrl. */
 export const isMac = () => typeof navigator !== "undefined" && (navigator.userAgent?.includes("Macintosh") ?? false);
 
@@ -53,17 +44,7 @@ export function modKey(mac: boolean, key: string, shift = false): string {
 /** The chip for an ⌥ (Alt) key: ⌥↵ on a Mac, Alt↵ elsewhere. */
 export const altKey = (mac: boolean, key: string) => `${mac ? "⌥" : "Alt"}${key}`;
 
-/** The chip for ⌥⌘N, which starts a session in the shown session's folder: CtrlAltN off a Mac, as ⌥⌘J's is. */
-export const startsHereKey = (mac: boolean) => (mac ? "⌥⌘N" : "CtrlAltN");
-
-/** Whether a key press is ⌥⌘N (Ctrl+Alt+N off a Mac); `code`, since Option+N types a dead key on a Mac. */
-export function startsHere(e: KeyboardEvent, mac: boolean): boolean {
-  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  // Windows sends AltGr as Ctrl+Alt, so without this AltGr+N (ń on a Polish layout) would start a session.
-  return mod && e.altKey && !e.shiftKey && !e.getModifierState("AltGraph") && e.code === "KeyN";
-}
-
-/** One key the panel lists: the key after Space, what it does, and the ⌘ key that does the same, if any. */
+/** One key the panel lists: the key after Space, what it does, and the chip of the key that does the same, if any. */
 export interface LeaderRow {
   key: string;
   name: string;
@@ -78,58 +59,61 @@ export interface LeaderGroup {
 }
 
 /**
- * The Space leader's keys (plan M2 K3, decision 0016): the which-key panel's columns, in the board's order. `review`:
- * a teammate's pull request is open, for zen mode.
+ * The Space leader's keys as they are bound (plan M2 K3, decision 0016): the which-key panel's columns, in the board's
+ * order. `review`: a teammate's pull request is open, for zen mode.
  */
 export function leaderGroups(
   mac: boolean,
-  session: boolean,
-  panes: boolean,
-  review: boolean,
-  message = session,
+  chip: Chips,
+  { session, panes, review, message }: { session: boolean; panes: boolean; review: boolean; message: boolean },
 ): LeaderGroup[] {
-  const row = (key: string, name: string, also = "", off = false): LeaderRow => ({ key, name, also, off });
+  const fixed = (key: string, name: string, also = "", off = false): LeaderRow => ({ key, name, also, off });
+  // The panel writes a letter small, as you press it.
+  const row = (id: ShortcutId, name: string, also?: ShortcutId, off = false): LeaderRow => {
+    const key = chip(id);
+    return fixed(key.length === 1 ? key.toLowerCase() : key, name, also && chip(also), off);
+  };
   return [
     {
       title: "Go to",
       rows: [
-        row("n", "Needs you", modKey(mac, "0")),
-        row("j", "Next card that waits", modKey(mac, "J")),
-        row("p", "Pull requests", modKey(mac, "P", true)),
-        row("d", "DevOps", modKey(mac, "D", true)),
-        row("y", "History", modKey(mac, "Y")),
-        row("o", "Home", modKey(mac, "N", true)),
-        row("1–9", "Workspace 1 to 9", modKey(mac, "1–9")),
+        row("space.needsYou", "Needs you", "window.needsYou"),
+        row("space.nextCard", "Next card that waits", "window.nextCard"),
+        row("space.pulls", "Pull requests", "window.pulls"),
+        row("space.devops", "DevOps", "window.devops"),
+        row("space.history", "History", "window.history"),
+        row("space.home", "Home", "window.home"),
+        fixed("1–9", "Workspace 1 to 9", modKey(mac, "1–9")),
       ],
     },
     {
       title: "Session",
       rows: [
-        row("s", "Start a session", modKey(mac, "N")),
-        row("r", "Review or the session", modKey(mac, "R", true), !session),
-        row("a", "Subagents", modKey(mac, "A", true), !session),
-        row("m", "Message box", modKey(mac, "L"), !message),
+        row("space.newSession", "Start a session", "window.newSession"),
+        row("space.review", "Review or the session", "session.review", !session),
+        row("space.subagents", "Subagents", "session.subagents", !session),
+        row("space.message", "Message box", "session.message", !message),
       ],
     },
     {
       title: "Window",
       rows: [
-        row("h", "Focus the pane on the left"),
-        row("l", "Focus the pane on the right"),
-        row("w", "Pane keys", "", !panes),
-        row("z", "Zen mode", "⇧Z", !review),
-        row("b", "Fold or unfold the sidebar", modKey(mac, "B", true)),
-        row("t", "Light or dark"),
-        row(",", "Settings", modKey(mac, ",")),
+        row("space.paneLeft", "Focus the pane on the left"),
+        row("space.paneRight", "Focus the pane on the right"),
+        fixed("w", "Pane keys", "", !panes),
+        row("space.zen", "Zen mode", "pull.zen", !review),
+        row("space.sidebar", "Fold or unfold the sidebar", "window.sidebar"),
+        row("space.theme", "Light or dark"),
+        row("space.settings", "Settings", "window.settings"),
       ],
     },
     {
       title: "More",
       rows: [
-        row(":", "Command line"),
-        row("e", "Earlier messages"),
-        row("f", "Send feedback", modKey(mac, "F", true)),
-        row("?", "Every key"),
+        row("space.command", "Command line"),
+        row("space.earlier", "Earlier messages"),
+        row("space.feedback", "Send feedback", "window.feedback"),
+        row("space.shortcuts", "Every key"),
       ],
     },
   ];

@@ -1096,7 +1096,8 @@ from main:
   Audio, with no sound file. Inside quiet hours (`QUIET_HOURS` in `src/shared/settings.ts`) only the badge changes.
 
 - **⌥⌘J.** Held system-wide with `globalShortcut` while it is on in Settings › Keyboard; it brings the window forward
-  on the next card.
+  on the next card. When `window.nextCardAnywhere` has another key, main holds the new one before it lets go of the old,
+  so a key that another app has costs nothing.
 
 ## Review
 
@@ -1246,7 +1247,9 @@ A host whose own trust card is up checks again, by the same rules, and closes th
 The key map lives in `keys.json`, by each shortcut's id
 ([decision 1997](decisions/1997-any-shortcut-can-change.md)), checked against the list of every shortcut; what is wrong
 with it is shown in an inline error banner. Main gives a new window its keys as an argument, which the preload exposes as
-`window.moonvaneKeys`, and pushes them again when one changes. Spend is kept per local day in
+`window.moonvaneKeys`, and pushes them again when one changes. Settings, Tour and Send feedback are in the application
+menu, so main builds the menu again with the new key. A key that a menu can't have, such as a letter alone, stays out of
+it, and the window answers to that one itself. Spend is kept per local day in
 `spend.json` for a week, from the cost each host reports after each turn.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in

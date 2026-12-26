@@ -1,3 +1,4 @@
+import { useKeys } from "../../renderer/bound-keys.js";
 import { Kbd } from "./Kbd.js";
 
 /** One shortcut hint in a `<KeysFooter>`: one or more key chips followed by what they do. */
@@ -21,7 +22,7 @@ export function KeysFooter({ hints, className }: { hints: readonly KeyHint[]; cl
         ))}
       </div>
       <span className="kd-keys-bar-all">
-        <Kbd keys="?" />
+        <Kbd keys={useKeys()("window.shortcuts")} />
         all keys
       </span>
     </footer>

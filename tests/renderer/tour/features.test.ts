@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { chipsNow } from "../../../src/renderer/bound-keys.js";
 import { type PaletteContext, paletteItems } from "../../../src/renderer/palette/items.js";
 import { SECTIONS } from "../../../src/renderer/settings/sections.js";
 import { shortcutGroups } from "../../../src/renderer/shortcuts/shortcut-groups.js";
@@ -31,7 +32,6 @@ function paletteCommands(): string[] {
       settings: act,
       tour: act,
       vimKeys: true,
-      keyMap: DEFAULT_KEYS,
     },
   };
   return paletteItems(context)
@@ -42,7 +42,7 @@ function paletteCommands(): string[] {
 /** Every command the command line can have: with an ordinary session shown. */
 function commandLine(): string[] {
   const props = { session: "s1", rows: [], over: null, pull: false, coordinator: false };
-  return lineCommands(props as unknown as Parameters<typeof lineCommands>[0], true).map((c) => c.name);
+  return lineCommands(props as unknown as Parameters<typeof lineCommands>[0], chipsNow(true)).map((c) => c.name);
 }
 
 /** What the app has, by the claim that names it. */

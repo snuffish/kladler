@@ -8,6 +8,7 @@ import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { layerOpen } from "../../../ui/sheet-open.js";
+import { useKeys } from "../../bound-keys.js";
 import { useFindField } from "../../find/find-key.js";
 import { markedRuns } from "../../find/marked-runs.js";
 import { modKey, typing } from "../../keys.js";
@@ -244,6 +245,7 @@ export function AllItems(props: {
   onOpen: (...items: OpenItem[]) => void;
 }) {
   const { search, at, now, onAt, onMore, onReadNow, onSettings, onOpen } = props;
+  const chips = useKeys(mac);
   const { words } = at;
   // Another search starts from its first row.
   const look = (change: Partial<WorkSearch>) => onAt({ ...change, picked: null });
@@ -286,7 +288,7 @@ export function AllItems(props: {
   if (search.state === "found" && !search.work)
     return (
       <EmptyState scene="sessions" line="Pick the team you follow, and its project's items show here.">
-        <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
+        <Button variant="secondary" kbd={chips("window.settings")} onClick={onSettings}>
           Open Settings
         </Button>
       </EmptyState>
@@ -313,7 +315,7 @@ export function AllItems(props: {
       {search.state === "failed" && (
         <EmptyState scene="signed-out" line={`Couldn't read the items. ${saidBy(search.error.text)}`}>
           {search.error.refused ? (
-            <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
+            <Button variant="secondary" kbd={chips("window.settings")} onClick={onSettings}>
               Sign in again
             </Button>
           ) : (

@@ -6,10 +6,11 @@ import type { WorktreeEnd } from "../../main/coordinator/worktrees.js";
 import type { PhaseNext } from "../../main/plans/handoffs.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { copyText } from "../../ui/components/ReportButton.js";
+import { chipsNow } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { cliCommand } from "../cli-command.js";
 import { errorText } from "../error-text.js";
-import { isMac, modKey, type ShortcutScope } from "../keys.js";
+import type { ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import type { Route, View } from "./route.js";
@@ -61,7 +62,7 @@ export function archive(session: SessionInfo, notice: (text: string) => void): v
     .then(
       (worktree) => {
         notice(
-          `Archived ${nameOf(session)}.${worktreeWords(worktree)} History (${modKey(isMac(), "Y")}) can reopen it.`,
+          `Archived ${nameOf(session)}.${worktreeWords(worktree)} History (${chipsNow()("window.history")}) can reopen it.`,
         );
       },
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
@@ -94,7 +95,7 @@ export async function backToCli(
   }
   try {
     await bridge().archive(session.id, true);
-    notice(`${copied.text} ${name} is archived here; History (${modKey(isMac(), "Y")}) can reopen it.`);
+    notice(`${copied.text} ${name} is archived here; History (${chipsNow()("window.history")}) can reopen it.`);
   } catch (err) {
     notice(`Copied, but couldn't archive ${name}: ${errorText(err)}. Archive it before you go on in the terminal.`);
   }
@@ -107,7 +108,7 @@ export function archiveEnded(session: SessionInfo, end: PullEnd, notice: (text: 
     .then(
       () =>
         notice(
-          `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${modKey(isMac(), "Y")}) keeps it.`,
+          `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${chipsNow()("window.history")}) keeps it.`,
         ),
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );

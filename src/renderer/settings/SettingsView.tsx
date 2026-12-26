@@ -21,10 +21,11 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark, type Spinner } from "../../ui/components/Spark.js";
 import { layerOpen } from "../../ui/sheet-open.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
-import { modKey, typing } from "../keys.js";
+import { typing } from "../keys.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/shortcut-groups.js";
 import { shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
@@ -311,6 +312,7 @@ export function SettingsView({
   onAt,
   onBack,
 }: Props) {
+  const chips = useKeys(mac);
   const [error, setError] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -401,7 +403,7 @@ export function SettingsView({
               else e.currentTarget.blur();
             }}
           />
-          <Kbd keys={`${mac ? "⌘" : "Ctrl"}F`} />
+          <Kbd keys={chips("window.find")} />
         </div>
         {SECTIONS.map((s) => (
           <button
@@ -808,6 +810,7 @@ function ProjectRows({
   overrides: Project["overrides"];
   onSet: SetProject<void>;
 }) {
+  const chips = useKeys(mac);
   const worktreeId = `kd-project-${project.path}-newWorktree`;
   const hasOverrides = !("error" in overrides);
   const local = (key: ProjectKey) => {
@@ -834,8 +837,8 @@ function ProjectRows({
               Always start in a new worktree
             </span>
             <span className="kd-settings-note">
-              A new session in {project.name} gets a folder and a branch of its own. New worktree ({modKey(mac, "T")})
-              on New session turns it off for one.
+              A new session in {project.name} gets a folder and a branch of its own. New worktree (
+              {chips("home.worktree")}) on New session turns it off for one.
             </span>
           </div>
           <button

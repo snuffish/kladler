@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { CommentMarkdown, ReplyMarkdown } from "../../../src/renderer/chat/Markdown.js";
 import { commentPreview } from "../../../src/renderer/chat/markdown-profiles.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(() => {
   cleanup();
@@ -50,6 +51,17 @@ describe("ReplyMarkdown", () => {
     expect(body.hasAttribute("data-wrap")).toBe(false);
     fireEvent.keyDown(body, { key: "Enter" });
     await screen.findByRole("dialog", { name: "File preview" });
+  });
+
+  it("wraps with a changed key alone, and shows it", () => {
+    bindKeys({ "code.wrap": "%" });
+    render(<ReplyMarkdown source={"```\na very long line\n```"} />);
+    const body = screen.getByRole("region", { name: "Code, 1 line" }).querySelector("pre") as HTMLElement;
+    fireEvent.keyDown(body, { key: "w" });
+    expect(body.hasAttribute("data-wrap")).toBe(false);
+    fireEvent.keyDown(body, { key: "%" });
+    expect(body.hasAttribute("data-wrap")).toBe(true);
+    expect(screen.getByRole("button", { name: /^Wrap/ }).textContent).toBe("Wrap%");
   });
 
   it("shows the code blocks in a previewed Markdown file in the code view too", async () => {

@@ -13,6 +13,7 @@ import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import type { TourMarks } from "../../../src/shared/tour-marks.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 /** What main says of the Tour's marks; off unless a test sets it. */
 let marks: TourMarks | null = null;
@@ -225,6 +226,16 @@ describe("Open, on a feature's page", () => {
     press("g");
     expect(went).toEqual([{ view: "needs-you" }]);
     expect(acts.setOverlay).not.toHaveBeenCalled();
+  });
+
+  it("goes there on a changed key alone, and shows it", () => {
+    bindKeys({ "tour.open": "%" });
+    const { went } = show("undo-an-answer");
+    expect(screen.getByRole("button", { name: /^Open Needs you/ }).textContent).toBe("Open Needs you%");
+    press("g");
+    expect(went).toEqual([]);
+    press("%");
+    expect(went).toEqual([{ view: "needs-you" }]);
   });
 
   it("shows New session as ⌘N does, with nothing picked in it, for what starts there", () => {
