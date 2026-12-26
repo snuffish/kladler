@@ -708,7 +708,9 @@ export class AzureDevOps {
     const [{ items: changed, failures }, sessions] = await person.read(
       () =>
         Promise.all([
-          readChanged(since, organizations, auth, this.deps.fetch, person.known.states),
+          readChanged(since, organizations, auth, this.deps.fetch, person.known.states, (org) =>
+            yourId(org, auth, this.deps.fetch, person.known.you),
+          ),
           sessionsSince(since),
         ]),
       "The Azure DevOps sign-in changed while the stand-up was written.",
