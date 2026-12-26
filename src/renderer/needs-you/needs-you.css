@@ -90,6 +90,44 @@
   border-radius: var(--radius-2);
   background: var(--surface-raised);
 }
+/* Board PL8-needs-you-plans: plan stops, Ask handoffs, and failed final tests carry a left bar and status pill. */
+.kd-needs-open[data-plan-state="handoff"] {
+  border-left: var(--focus-width) solid var(--waiting);
+}
+.kd-needs-open[data-plan-state="stopped"],
+.kd-needs-open[data-plan-state="tests-failed"] {
+  border-left: var(--focus-width) solid var(--error);
+}
+.kd-needs-plan-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-needs-plan-badge {
+  flex: none;
+  padding: var(--space-half) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface-high);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-needs-plan-badge[data-tone="error"] {
+  background: var(--error-surface);
+  color: var(--error);
+}
+.kd-needs-plan-body {
+  margin: 0;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-needs-kind[data-tone="error"] {
+  color: var(--error);
+}
 .kd-needs-session,
 .kd-needs-row-session {
   color: var(--fg-2);
@@ -98,6 +136,7 @@
 .kd-needs-actions {
   display: flex;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 /* Board needs-you: the way to the item at the start, what moves on at the end. */
 .kd-needs-actions[data-spread] {
@@ -225,9 +264,11 @@ button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
 }
 /* How long the open card has waited, at the end of its head as on board C-queue. */
 .kd-needs-age {
+  flex: none;
   margin-left: auto;
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: nowrap;
 }
 
 /* Pushes to your reviews, and your own pull requests' new comments (plan M6, YP8), below the cards. */

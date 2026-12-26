@@ -64,7 +64,8 @@ function answeredWord({ msg }: Answered): string {
   return msg.answer.decision === "deny" ? "Denied" : "Allowed";
 }
 
-export const sessionOf = (e: Counted) => ("sessionId" in e ? e.sessionId : "push" in e ? e.push.sessionId : null);
+export const sessionOf = (e: Counted) =>
+  "sessionId" in e ? e.sessionId : "push" in e ? e.push.sessionId : "plan" in e ? e.plan.sessionId : null;
 
 /** What needs you, as Needs you lists it, with each card just answered where it was. */
 const waitingOf = ({ cards, entries }: Sources): Counted[] => [

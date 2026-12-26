@@ -113,9 +113,24 @@ export function archiveEnded(session: SessionInfo, end: PullEnd, notice: (text: 
     );
 }
 
+function afterFailed(
+  next: Extract<PhaseNext, { step: "failed" }>,
+  watching: boolean,
+  handOff: HandOff,
+  notice: (text: string) => void,
+): void {
+  // A handoff already written opens to start from when looking at the phase, rather than popping over another view.
+  const file = watching && !handOff.open ? next.file : null;
+  if (file) handOff.edit(file);
+  notice(
+    `Couldn't start the next phase on its own: ${next.error}.${file ? " Start it from the handoff sheet." : " The Phase done card can still write the handoff."}`,
+  );
+}
+
 /**
- * What follows a phase's end (HO4b): Ask opens the handoff sheet for the session that ended it; on its own, the next
- * phase's session shows with its first message sent and Stop and Edit on its banner; a failure goes to the status bar.
+ * What follows a phase's end (HO4b): Ask opens the handoff sheet for the session that ended it when looking at it;
+ * on its own, the next phase's session shows with its first message sent and Stop and Edit on its banner; a failure
+ * goes to the status bar.
  */
 export function afterPhase(
   next: PhaseNext,
@@ -124,27 +139,30 @@ export function afterPhase(
     handOff: HandOff;
     started: (id: string, message: string) => void;
     notice: (text: string) => void;
+    /** Whether the user is currently looking at `sessionId` (defaults to true). */
+    viewing?: (sessionId: string) => boolean;
   },
 ): void {
+  const watching = to.viewing ? to.viewing(next.from) : true;
   if (next.step === "ask") {
+    if (!watching) return;
     if (to.handOff.open)
       to.notice("A phase is done. Close the open handoff sheet, then write its handoff from its card.");
     else to.handOff.start(next.from);
-  } else if (next.step === "taken") {
+    return;
+  }
+  if (next.step === "taken") {
     to.notice(
       `Phase ${next.phase} already runs in the session "${next.session}", so no new one started. The handoff is kept.`,
     );
-  } else if (next.step === "failed") {
-    // A handoff already written opens to start from, rather than the card writing a second one.
-    const file = to.handOff.open ? null : next.file;
-    if (file) to.handOff.edit(file);
-    to.notice(
-      `Couldn't start the next phase on its own: ${next.error}.${file ? " Start it from the handoff sheet." : " The Phase done card can still write the handoff."}`,
-    );
-  } else {
-    to.views.startedOnItsOwn(next.id);
-    to.started(next.id, next.message);
+    return;
   }
+  if (next.step === "failed") {
+    afterFailed(next, watching, to.handOff, to.notice);
+    return;
+  }
+  to.views.startedOnItsOwn(next.id);
+  to.started(next.id, next.message);
 }
 
 /**

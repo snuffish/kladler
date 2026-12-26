@@ -191,6 +191,7 @@ function OpenAskBody({
 
 /** What an entry's way out of Needs you is called, and its key. */
 function wayOf(item: Counted): { label: string; keys: string } {
+  if ("plan" in item) return { label: item.plan.state === "handoff" ? "Open handoff" : "Open session", keys: "↵" };
   if ("build" in item) return { label: buildWay(item.build), keys: "O" };
   if ("cloud" in item) return { label: "Open on claude.ai", keys: "↵" };
   if ("mention" in item) return { label: "Open the item", keys: "↵" };
@@ -213,6 +214,23 @@ function OpenBody(props: {
   onHandOff: (sessionId: string) => void;
 }) {
   const { item, inPlan, skip, goTo, onNotNow, onFix, ...rest } = props;
+  if ("plan" in item) {
+    return (
+      <>
+        <p className="kd-needs-plan-body">{item.plan.message}</p>
+        <div className="kd-needs-actions">
+          {skip && (
+            <Button variant="secondary" kbd="S" onClick={skip}>
+              Skip
+            </Button>
+          )}
+          <Button variant={item.plan.state === "handoff" ? "primary" : "secondary"} kbd="↵" onClick={() => goTo(item)}>
+            {wayOf(item).label}
+          </Button>
+        </div>
+      </>
+    );
+  }
   if ("build" in item)
     return (
       <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
@@ -386,9 +404,12 @@ export function NeedsYou(props: NeedsYouProps) {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("comments" in item) onOpenComment(item.comments[0]);
       else if ("cloud" in item) onOpenCloud(item.cloud.id);
-      else go(answeredAt(item));
+      else if ("plan" in item && item.plan.state === "handoff") {
+        go(answeredAt(item));
+        onHandOff(item.plan.sessionId);
+      } else go(answeredAt(item));
     },
-    [onOpenComment, onOpenCloud, go],
+    [onOpenComment, onOpenCloud, onHandOff, go],
   );
   const entries = useMemo(() => listed(queue), [queue]);
   const decided = useMemo(() => queue.filter(isDecided), [queue]);
@@ -468,6 +489,32 @@ export function NeedsYou(props: NeedsYouProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, wrap]);
+  const openCardHead = (item: Counted) => {
+    const planError = "plan" in item && item.plan.state !== "handoff";
+    if ("plan" in item) {
+      return (
+        <p className="kd-needs-card-head">
+          <StatusRing state={planError ? "error" : "waiting"} size={12} />
+          <span className="kd-needs-plan-title">{item.plan.plan}</span>
+          <span className="kd-needs-plan-badge" data-tone={planError ? "error" : undefined}>
+            {wordsOf(item).kind}
+          </span>
+          <span className="kd-needs-age">
+            {item.plan.folder} · {waited(item)}
+          </span>
+        </p>
+      );
+    }
+    return (
+      <p className="kd-needs-card-head">
+        <StatusRing state="waiting" size={12} />
+        <span className="kd-needs-kind">
+          {wordsOf(item).kind} · {about(item)}
+        </span>
+        <span className="kd-needs-age">{waited(item)}</span>
+      </p>
+    );
+  };
   const openCard = (item: Counted) => (
     <ContextMenu
       key={item.card.id}
@@ -480,14 +527,14 @@ export function NeedsYou(props: NeedsYouProps) {
         ],
       ]}
     >
-      <div id={`kd-needs-${item.card.id}`} className="kd-needs-open" tabIndex={-1} data-view-focus>
-        <p className="kd-needs-card-head">
-          <StatusRing state="waiting" size={12} />
-          <span className="kd-needs-kind">
-            {wordsOf(item).kind} · {about(item)}
-          </span>
-          <span className="kd-needs-age">{waited(item)}</span>
-        </p>
+      <div
+        id={`kd-needs-${item.card.id}`}
+        className="kd-needs-open"
+        data-plan-state={"plan" in item ? item.plan.state : undefined}
+        tabIndex={-1}
+        data-view-focus
+      >
+        {openCardHead(item)}
         <OpenBody
           item={item}
           covered={covered}
@@ -503,28 +550,33 @@ export function NeedsYou(props: NeedsYouProps) {
       </div>
     </ContextMenu>
   );
-  const foldedRow = (item: Counted) => (
-    <ContextMenu
-      key={item.card.id}
-      className="kd-needs-menu"
-      top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
-      groups={[
-        [
-          { label: "Open", onSelect: () => onOpen(item.card.id) },
-          { label: wayOf(item).label, onSelect: () => goTo(item) },
-        ],
-      ]}
-    >
-      <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
-        <StatusRing state="waiting" size={12} />
-        <span className="kd-needs-kind">{wordsOf(item).kind}</span>
-        <span className="kd-needs-row-text">{wordsOf(item).row}</span>
-        <span className="kd-needs-row-session kd-needs-row-about" title={about(item)}>
-          <span>{about(item)}</span> · {waited(item)}
-        </span>
-      </button>
-    </ContextMenu>
-  );
+  const foldedRow = (item: Counted) => {
+    const planError = "plan" in item && item.plan.state !== "handoff";
+    return (
+      <ContextMenu
+        key={item.card.id}
+        className="kd-needs-menu"
+        top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
+        groups={[
+          [
+            { label: "Open", onSelect: () => onOpen(item.card.id) },
+            { label: wayOf(item).label, onSelect: () => goTo(item) },
+          ],
+        ]}
+      >
+        <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
+          <StatusRing state={planError ? "error" : "waiting"} size={12} />
+          <span className="kd-needs-kind" data-tone={planError ? "error" : undefined}>
+            {wordsOf(item).kind}
+          </span>
+          <span className="kd-needs-row-text">{wordsOf(item).row}</span>
+          <span className="kd-needs-row-session kd-needs-row-about" title={about(item)}>
+            <span>{about(item)}</span> · {waited(item)}
+          </span>
+        </button>
+      </ContextMenu>
+    );
+  };
   /** The entries of `these` kinds: the open one as its card, the rest folded to a row. */
   const rows = (these: (item: Counted) => boolean) =>
     shown.map((item) => {

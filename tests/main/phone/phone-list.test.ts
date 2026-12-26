@@ -139,14 +139,31 @@ it("leaves to the computer what isn't one answer, or comes from no session", () 
       since: 1,
       mention: { id: 7, comment: { author: { name: "Kim" }, text: "Hi" } },
     },
+    {
+      card: { id: "plan:1", kind: "plan" },
+      since: 1,
+      plan: {
+        sessionId: "1",
+        plan: "Checkout rewrite",
+        folder: "shop-web",
+        state: "handoff",
+        phase: 2,
+        phases: 3,
+        phaseName: "Checkout screens",
+        nextPhase: 3,
+        message: "Phase 2 is done on Ask.",
+        at: 1,
+      },
+    },
   ] as unknown as Entry[];
   const all = sources([session("1"), session("2")], entries);
   const asks = [
     { session: "link-1", card: "t" },
     { session: "link-2", card: "s" },
     { session: null, card: "m" },
+    { session: "link-1", card: "plan:1" },
   ].map((at) => phoneShownOf(at, all).card?.ask.kind);
-  expect(asks).toEqual(["elsewhere", "elsewhere", "elsewhere"]);
+  expect(asks).toEqual(["elsewhere", "elsewhere", "elsewhere", "elsewhere"]);
 });
 
 it("says of an open session whether it can take a message", () => {

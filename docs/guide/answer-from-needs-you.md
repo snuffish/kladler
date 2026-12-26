@@ -59,7 +59,7 @@ to every card.
 | S | Skip to the next card |
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
-| / | Go to the filter chips: All, Questions, Approvals, Surfaces, DevOps, Cloud |
+| / | Go to the filter chips: All, Questions, Approvals, Surfaces, Plans, DevOps, Cloud |
 | ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps |
 

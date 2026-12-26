@@ -26,6 +26,7 @@ import {
   decidedEntry,
   Entries,
   mentionEntry,
+  planEntry,
   pushEntry,
 } from "../../../src/shared/entries.js";
 import { allCount } from "../../helpers/all-count.js";
@@ -803,6 +804,33 @@ describe("a cloud session that asks you on its pull request", () => {
     entries.onCloud([]);
     expect(changed).toHaveBeenCalledTimes(2);
   });
+  it("counts plan Needs you items, notifies once when newly added, and stays quiet on relaunch recovery (PL8)", () => {
+    const changed = vi.fn();
+    const entries = new Entries(changed, (id) => id, allCount);
+    const need = {
+      sessionId: "1",
+      plan: "Checkout rewrite",
+      folder: "shop-web",
+      state: "handoff" as const,
+      phase: 2,
+      phases: 4,
+      phaseName: "Checkout screens",
+      nextPhase: 3,
+      message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
+      at: 1000,
+    };
+    entries.onPlans([need]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed.mock.calls[0]?.[0].news).toHaveLength(1);
+    // Repeated identical plan need emits no duplicate change.
+    entries.onPlans([need]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    // Quiet relaunch recovery adds the entry to the list without triggering news alerts.
+    entries.onPlans([{ ...need, sessionId: "2", state: "stopped", at: 2000 }], true);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(changed.mock.calls[1]?.[0].news).toEqual([]);
+    expect(entries.list).toHaveLength(1);
+  });
 });
 
 /** Every kind of entry: a new one doesn't compile until it stands here, as one that counts or one that is quiet. */
@@ -822,6 +850,21 @@ const KINDS: Record<Entry["card"]["kind"], { entry: Entry; counts: boolean }> = 
     entry: waiting("1", {
       ...{ kind: "surface", id: "sc", title: "Pick a layout", slot: "stage", asker: "Main" },
       ...{ confidence: null, recommended: null, choices: [], multi: false, openedAt: 0 },
+    }),
+    counts: true,
+  },
+  plan: {
+    entry: planEntry({
+      sessionId: "1",
+      plan: "Checkout rewrite",
+      folder: "shop-web",
+      state: "handoff",
+      phase: 2,
+      phases: 4,
+      phaseName: "Checkout screens",
+      nextPhase: 3,
+      message: "Phase 2 (Checkout screens) is done on Ask. Review the handoff to start Phase 3.",
+      at: 1,
     }),
     counts: true,
   },

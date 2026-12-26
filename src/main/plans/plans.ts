@@ -19,6 +19,7 @@ import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
 import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
+import type { PlanNeed } from "../../shared/cards.js";
 import type { PhaseEnd } from "../../shared/settings.js";
 import type { Log } from "../app/log.js";
 import { modelOf, modeOf } from "../app/shell.js";
@@ -436,6 +437,8 @@ export type PlansDeps = {
   onPhaseLinked(id: string, before: string[]): void;
   /** Called when session `id` links to a plan run that already has plan-scoped folder trust (PL7). */
   onPlanTrusted?(id: string): void;
+  /** Called whenever plans waiting for you in Needs you change (PL8). `quiet`: true for relaunch recovery. */
+  onNeedsChanged?(needs: readonly PlanNeed[], quiet?: boolean): void;
   /** Pushes a phase's checks to the page (`phase:done`); null once the session runs another phase. */
   onPhaseDone(id: string, done: PhaseDone | null): void;
   /** Pushes what follows a phase's end to the page (`phase:next`). */
@@ -482,6 +485,9 @@ export class Plans {
   readonly #planTrust = new Map<PlanRun, Map<string, string>>();
   /** Plan run currently spawning a session synchronously inside `#runInNew`, for spawn-time plan trust lookup (PL7). */
   #spawningRun: PlanRun | null = null;
+  /** Plan-level Needs you items (PL8): Ask handoff waiting, plan stopped mid-phase, or done with failed final tests. */
+  readonly #needs = new Map<string, PlanNeed>();
+  #lookingAt: string | null = null;
   /** Checks of the phase each session last ended, for `phase:get`. */
   readonly #done = new Map<string, PhaseDone>();
   /** Per-session check generation, so an earlier slow check never overwrites a newer one. */
@@ -608,7 +614,27 @@ export class Plans {
     const running = this.#running.get(id);
     if (!running?.paused) return;
     delete running.paused;
+    this.#clearNeed(id);
     this.#push(running.run.file);
+  }
+
+  /** The plan's name for session `id`, so Needs you names plan asks after the plan (PL8); null outside a plan. */
+  planTitleFor(id: string): string | null {
+    const running = this.#running.get(id);
+    if (!running) return null;
+    const plan = this.#followed.get(running.run.file)?.plan;
+    return plan?.title ?? relative(running.run.cwd, running.run.file);
+  }
+
+  /** Plans currently waiting for you in Needs you (PL8). */
+  needs(): PlanNeed[] {
+    return [...this.#needs.values()];
+  }
+
+  /** Tracks which session the user is viewing and clears done-with-failed-tests entries when opened (PL8). */
+  lookingAt(id: string | null): void {
+    this.#lookingAt = id;
+    if (id !== null && this.#needs.get(id)?.state === "tests-failed") this.#clearNeed(id);
   }
 
   /**
@@ -692,6 +718,7 @@ export class Plans {
     this.#cancelWait(id);
     this.#done.delete(id);
     this.#checkGen.delete(id);
+    this.#clearNeed(id);
     this.#prunePlanTrust();
     const { run, claude, replaced } = running;
     const own = run.phases.find((p) => samePhase(p, running) && p.session === claude);
@@ -732,6 +759,10 @@ export class Plans {
     for (const id of [...this.#busy]) if (!openIds.has(id)) this.#busy.delete(id);
     for (const id of [...this.#queued.keys()]) if (!openIds.has(id)) this.#queued.delete(id);
     for (const id of [...this.#interrupted]) if (!openIds.has(id)) this.#interrupted.delete(id);
+    let droppedNeed = false;
+    for (const id of [...this.#needs.keys()]) {
+      if (!openIds.has(id)) droppedNeed = this.#needs.delete(id) || droppedNeed;
+    }
     const closed = [...this.#running].filter(([id]) => !openIds.has(id));
     for (const [id] of closed) {
       this.#running.delete(id);
@@ -739,6 +770,7 @@ export class Plans {
       this.#done.delete(id);
       this.#checkGen.delete(id);
     }
+    if (droppedNeed) this.#deps.onNeedsChanged?.(this.needs());
     // Once all of them are gone, so none gets a phase back that closed too.
     return closed.flatMap(([, running]) => (this.#giveBack(running) ? [running.run.file] : []));
   }
@@ -749,6 +781,7 @@ export class Plans {
     this.#queued.delete(id);
     this.#interrupted.delete(id);
     this.#cancelWait(id);
+    if (!this.#running.get(id)?.paused && this.#needs.get(id)?.state === "stopped") this.#clearNeed(id);
     if (this.#view(id)) this.#deps.sessions()?.send(id, { type: "plan" });
   }
 
@@ -756,6 +789,7 @@ export class Plans {
   turnStarted(id: string): void {
     this.#interrupted.delete(id);
     this.#busy.add(id);
+    if (this.#needs.get(id)?.state !== "handoff") this.#clearNeed(id);
   }
 
   /** Updates how many user messages are queued behind the current turn for session `id`. */
@@ -801,13 +835,23 @@ export class Plans {
     this.#finishPhase(id, waiting.running, waiting.state);
   }
 
-  /** Session `id`'s turn ended in error: show checks and surface the failure instead of auto-starting on a broken turn. */
+  /** Session `id`'s turn ended in error: show checks and surface the failure in Needs you (PL8). */
   turnFailed(id: string, error: string): void {
     // Keep `#busy` until `idle` arrives: another queued or steered turn may still be running in the host.
     const waiting = this.#takeWait(id);
-    if (!waiting) return;
-    if (waiting.holding) this.#pushSession(id);
-    this.#failWaitingTurn(id, waiting, `The turn failed before the handoff could be written: ${error}`);
+    if (waiting) {
+      if (waiting.holding) this.#pushSession(id);
+      this.#failWaitingTurn(id, waiting, `The turn failed before the handoff could be written: ${error}`);
+      return;
+    }
+    const running = this.#running.get(id);
+    if (running && this.#isActivePhase(id, running)) {
+      this.#setNeed(
+        id,
+        "stopped",
+        `Claude stopped halfway: ${sentence(error)} Open the phase to continue or hand off.`,
+      );
+    }
   }
 
   /** The user stopped session `id`'s turn: wait for `idle`, then show the Phase done card without auto-advancing. */
@@ -815,14 +859,22 @@ export class Plans {
     if (this.#busy.has(id)) this.#interrupted.add(id);
   }
 
-  /** Session `id`'s host process exited: clear turn state, and fail any pending turn-end wait only if the exit was unexpected. */
+  /** Session `id`'s host process exited: clear turn state, and surface unexpected stops in Needs you (PL8). */
   sessionExited(id: string, unexpected = false): void {
     this.#busy.delete(id);
     this.#queued.delete(id);
     this.#interrupted.delete(id);
     const waiting = this.#takeWait(id);
     if (waiting?.holding) this.#pushSession(id);
-    if (waiting && unexpected) this.#failWaitingTurn(id, waiting, "The session stopped before the turn ended.");
+    if (!unexpected) return;
+    if (waiting) {
+      this.#failWaitingTurn(id, waiting, "The session stopped before the turn ended.");
+      return;
+    }
+    const running = this.#running.get(id);
+    if (running && this.#isActivePhase(id, running)) {
+      this.#setNeed(id, "stopped", "The session stopped unexpectedly. Open the phase to restart or hand off.");
+    }
   }
 
   /** A message went to Claude in session `id`: the phase's own, once it no longer waits in the queue. */
@@ -940,9 +992,16 @@ export class Plans {
   /** Writes a handoff from one of the window's sessions (`handoff:write`): Claude's outline, MoonVane's checks, saved in the repo. */
   async writeHandoff(id: unknown): Promise<WrittenHandoff> {
     if (typeof id !== "string") throw new Error("MoonVane got a handoff request it can't read.");
+    const running = this.#running.get(id);
+    const heldNeed = this.#needs.get(id)?.state === "handoff" ? this.#needs.get(id) : undefined;
+    if (heldNeed) this.#clearNeed(id);
     try {
       return await this.#writeHandoffFrom(id);
     } catch (err) {
+      if (heldNeed && this.#running.get(id) === running && !this.#needs.has(id)) {
+        this.#needs.set(id, heldNeed);
+        this.#deps.onNeedsChanged?.(this.needs(), true);
+      }
       this.#deps.log.error(`writing a handoff from session ${id}`, err);
       throw err;
     }
@@ -1174,6 +1233,7 @@ export class Plans {
     ran.handoff = file;
     ran.tokens = tokens;
     if (!this.#continuing.has(id)) delete running.paused;
+    this.#clearNeed(id);
     await this.#save();
     this.#push(running.run.file);
   }
@@ -1226,6 +1286,7 @@ export class Plans {
     this.#cancelWait(id);
     this.#checkGen.set(id, (this.#checkGen.get(id) ?? 0) + 1);
     if (this.#done.delete(id)) this.#deps.onPhaseDone(id, null);
+    this.#clearNeed(id);
     const run = await this.#link(id, file, cwd, phase, name, {
       joined: { sent: false, waits: message },
       ...(claude === null ? {} : { claude }),
@@ -1359,6 +1420,7 @@ export class Plans {
     }
     const before = this.phasesBefore(id);
     if (before.length > 0) this.#deps.onPhaseLinked(id, before);
+    this.#clearNeedsForRun(run, id);
     if (clearedPaused) this.#push(file);
     else {
       // The page may have asked for this session's plan as the session appeared, before it was linked.
@@ -1470,6 +1532,13 @@ export class Plans {
         const state = this.#phaseState(run.file, running.phase, running.name);
         state.ended = true;
         if (plan.phases.find((p) => p.number === paused.phase)?.done) state.ticked = true;
+        const label = paused.name ? `Phase ${paused.phase} (${paused.name})` : `Phase ${paused.phase}`;
+        this.#setNeed(
+          id,
+          "stopped",
+          `${label} finished before MoonVane closed. Open the phase to write its handoff and continue.`,
+          { quiet: true },
+        );
       }
     }
     this.#push(run.file);
@@ -1641,12 +1710,12 @@ export class Plans {
 
   #reconcilePaused(file: string, plan: Plan | null): void {
     if (!plan) return;
-    for (const running of this.#running.values()) {
-      if (running.run.file === file && running.paused) this.#reconcilePausedOne(file, running, plan);
+    for (const [id, running] of this.#running) {
+      if (running.run.file === file && running.paused) this.#reconcilePausedOne(id, file, running, plan);
     }
   }
 
-  #reconcilePausedOne(file: string, running: Running, plan: Plan): void {
+  #reconcilePausedOne(id: string, file: string, running: Running, plan: Plan): void {
     const ran = this.#ranOf(running);
     const own = locatePhase(running, null, plan.phases);
     if (ran?.ended && own && !own.done) {
@@ -1659,6 +1728,7 @@ export class Plans {
       return;
     }
     delete running.paused;
+    this.#clearNeed(id);
     if (!own || own.done) return;
     const state = this.#phaseState(file, running.phase, running.name);
     state.ended = false;
@@ -1678,16 +1748,32 @@ export class Plans {
     this.#push(file);
     const shrank = (plan?.phases.length ?? 0) < (before?.phases.length ?? 0);
     for (const [id, running] of this.#running) {
-      if (running.run.file !== file) continue;
-      if (plan) this.#replan(id, shrank);
-      const now = located?.get(id);
-      // Only a phase present now and not already done before can end: a half-written file can read without it.
-      if (!now?.done || wasDone.get(id) === true || this.#lost(id, running) || this.#isStopped(id)) continue;
-      const state = this.#phaseState(file, running.phase, running.name);
-      if (state.ticked) continue;
-      state.ticked = true;
-      this.#endPhase(id, running, state);
+      if (running.run.file === file) {
+        this.#editedSession(id, running, file, plan, shrank, wasDone.get(id) === true, located?.get(id));
+      }
     }
+  }
+
+  #editedSession(
+    id: string,
+    running: Running,
+    file: string,
+    plan: Plan | null,
+    shrank: boolean,
+    wasDone: boolean,
+    now: PlanPhase | null | undefined,
+  ): void {
+    if (plan) this.#replan(id, shrank);
+    if (now && this.#needs.get(id)?.state === "handoff") {
+      const view = this.#view(id);
+      if (!now.done || (view && finished(view, now.number) !== null)) this.#clearNeed(id);
+    }
+    // Only a phase present now and not already done before can end: a half-written file can read without it.
+    if (!now?.done || wasDone || this.#lost(id, running) || this.#isStopped(id)) return;
+    const state = this.#phaseState(file, running.phase, running.name);
+    if (state.ticked) return;
+    state.ticked = true;
+    this.#endPhase(id, running, state);
   }
 
   #isStopped(id: string): boolean {
@@ -1711,6 +1797,7 @@ export class Plans {
     if (done.plan !== null && (plan === null || (done.ticked && !own.done))) {
       const now = { ...done, ticked: own.done, plan: null };
       this.#done.set(id, now);
+      this.#syncDoneNeed(id, view, now);
       this.#deps.onPhaseDone(id, now);
     }
     // A half-written file can read without its later phases.
@@ -1806,6 +1893,7 @@ export class Plans {
     const own = view?.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
     const last = !view?.phases.some((p) => (own ? p.number > own.number : p.number >= running.phase) && !p.done);
     const done = view !== null && own !== null && finished(view, own.number) !== null;
+    if (!done) this.#setNeed(id, "stopped", `${error} Open the phase to continue or hand off.`);
     const phaseEnd = this.#deps.phaseEnd();
     if (phaseEnd === "off" || state.advanced || (phaseEnd === "ask" ? done : last)) return;
     state.advanced = true;
@@ -1866,6 +1954,7 @@ export class Plans {
     };
     this.#done.set(id, done);
     this.#deps.onPhaseDone(id, done);
+    this.#syncDoneNeed(id, view, done);
   }
 
   async #advanceAfterPhase(
@@ -1880,6 +1969,7 @@ export class Plans {
     state.advanced = true;
     if (phaseEnd === "ask") {
       if (done) return;
+      this.#askHandoffNeed(from, running);
       this.#deps.onPhaseNext({ from, step: "ask" });
       return;
     }
@@ -1894,19 +1984,104 @@ export class Plans {
       const next = source ? await this.#nextAfter(file, source.from) : null;
       const session = next && this.#hasNext(from, next);
       if (next && session !== null) {
+        this.#setNeed(from, "stopped", `Phase ${next.phase} already runs in "${session}". Open the phase to continue.`);
         this.#deps.onPhaseNext({ from, step: "taken", phase: next.phase, session });
         return;
       }
       const started = await this.startHandoff(file, null, null);
       this.#deps.onPhaseNext({ from, step: "started", ...started });
     } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      this.#setNeed(
+        from,
+        "stopped",
+        `Couldn't start the next phase: ${sentence(error)} Open the phase to continue or hand off.`,
+      );
       this.#deps.onPhaseNext({
         from,
         step: "failed",
-        error: err instanceof Error ? err.message : String(err),
+        error,
         file,
       });
     }
+  }
+
+  /** True while session `id` still owns an unfinished phase that hasn't been superseded by a later phase (PL8). */
+  #isActivePhase(id: string, running: Running): boolean {
+    if (this.#lost(id, running) || this.#hasEnded(running)) return false;
+    for (const [otherId, other] of this.#running) {
+      if (otherId !== id && other.run === running.run && other.phase > running.phase) return false;
+    }
+    return true;
+  }
+
+  /** Puts an Ask-mode finished phase in Needs you so the user sees it without popping the sheet over another view (PL8). */
+  #askHandoffNeed(id: string, running: Running): void {
+    const view = this.#view(id);
+    if (!view) return;
+    const own = view.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
+    const phase = own?.number ?? running.phase;
+    const next = view.phases.find((p) => p.number > phase && !p.done) ?? view.phases.find((p) => !p.done);
+    const name = own?.name ?? running.name;
+    const label = name ? `Phase ${phase} (${name})` : `Phase ${phase}`;
+    const target = next ? `to start Phase ${next.number}` : "to continue";
+    this.#setNeed(id, "handoff", `${label} is done on Ask. Review the handoff ${target}.`, {
+      ...(next ? { nextPhase: next.number } : {}),
+      quiet: this.#lookingAt === id,
+    });
+  }
+
+  /** Surfaces a finished plan whose final test run failed in Needs you, and clears it if tests pass (PL8). */
+  #syncDoneNeed(id: string, view: PlanView, done: PhaseDone): void {
+    if (done.plan !== null && done.tests?.result === "failed") {
+      const total = view.phases.length;
+      const count = done.tests.count;
+      const detail = count !== null && count > 0 ? ` (${count} ${count === 1 ? "failure" : "failures"})` : "";
+      this.#setNeed(
+        id,
+        "tests-failed",
+        `All ${total} ${total === 1 ? "phase" : "phases"} finished, but the final test run failed${detail}.`,
+      );
+      return;
+    }
+    if (this.#needs.get(id)?.state === "tests-failed") this.#clearNeed(id);
+  }
+
+  #setNeed(
+    id: string,
+    state: PlanNeed["state"],
+    message: string,
+    opts?: { nextPhase?: number; quiet?: boolean },
+  ): void {
+    const running = this.#running.get(id);
+    const view = this.#view(id);
+    if (!running || !view) return;
+    const own = view.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
+    this.#needs.set(id, {
+      sessionId: id,
+      plan: view.title ?? view.file,
+      folder: basename(running.run.cwd),
+      state,
+      phase: own?.number ?? running.phase,
+      phases: view.phases.length,
+      phaseName: own?.name ?? running.name,
+      ...(opts?.nextPhase === undefined ? {} : { nextPhase: opts.nextPhase }),
+      message,
+      at: Date.now(),
+    });
+    this.#deps.onNeedsChanged?.(this.needs(), opts?.quiet === true);
+  }
+
+  #clearNeed(id: string): void {
+    if (this.#needs.delete(id)) this.#deps.onNeedsChanged?.(this.needs());
+  }
+
+  #clearNeedsForRun(run: PlanRun, exceptId?: string): void {
+    let changed = false;
+    for (const [id, running] of this.#running) {
+      if (id !== exceptId && running.run === run && this.#needs.delete(id)) changed = true;
+    }
+    if (changed) this.#deps.onNeedsChanged?.(this.needs());
   }
 
   #notifyPlanChanged(id: string, view: PlanView): void {
@@ -1972,4 +2147,9 @@ export class Plans {
       .catch((err: unknown) => this.#deps.onRunError(err));
     return this.#saving;
   }
+}
+
+/** Ensures `text` ends with a period so following sentences never produce double punctuation. */
+function sentence(text: string): string {
+  return text.endsWith(".") ? text : `${text}.`;
 }

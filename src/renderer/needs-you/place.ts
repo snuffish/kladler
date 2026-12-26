@@ -16,6 +16,7 @@ export const FILTERS = [
   { value: "questions", label: "Questions" },
   { value: "approvals", label: "Approvals" },
   { value: "surfaces", label: "Surfaces" },
+  { value: "plans", label: "Plans" },
   { value: "devops", label: "DevOps" },
   { value: "cloud", label: "Cloud" },
 ] as const;
@@ -34,6 +35,7 @@ const CHIP: Record<Kind, Filter> = {
   proposal: "approvals",
   screen: "surfaces",
   surface: "surfaces",
+  plan: "plans",
   mention: "devops",
   build: "devops",
   push: "devops",
