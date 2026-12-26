@@ -36,7 +36,14 @@ export type { PullIteration } from "./iterations.js";
 export type { KnownItem } from "./known-items.js";
 export type { Newer } from "./landing.js";
 export type { Link, LinkAsk, Linkable } from "./links.js";
-export { type Mention, mentionsIn, type Person, type Reference, referencesIn } from "./mentions.js";
+export {
+  ambiguousMentionsIn,
+  type Mention,
+  mentionsIn,
+  type Person,
+  type Reference,
+  referencesIn,
+} from "./mentions.js";
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { AskedField, StateChoice } from "./moves.js";
 export type { InboxRepo, NamedRepo } from "./never-read.js";
@@ -438,7 +445,7 @@ export type StandUp = { since: string; text: StandUpText | null; gaps: string[] 
 export type TaskSuggestion = { tasks: { title: string; hours: number | null }[]; like: number[] };
 
 /** Someone in a team, by their id in the organization. */
-export type Teammate = { id: string; name: string; avatar?: string };
+export type Teammate = { id: string; name: string; avatar?: string; email?: string };
 
 /** An item of a project, yours or not, open or done (plan DO9). */
 export type FoundItem = NearItem & {
