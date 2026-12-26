@@ -248,7 +248,14 @@ const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organi
 const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
 
 export function MyWork(
-  props: Rows & { mine: readonly WorkItemRow[]; waiting: readonly Discussion[] | null; readAt: string; now: number },
+  props: Rows & {
+    mine: readonly WorkItemRow[];
+    waiting: readonly Discussion[] | null;
+    readAt: string;
+    now: number;
+    /** Reopened offline: discussions and failed builds aren't kept on disk, so Needs you isn't known. */
+    offlineNeeds?: boolean;
+  },
 ) {
   const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, linked } = props;
   const { onFix, onLate, onMove } = props;
@@ -343,6 +350,12 @@ export function MyWork(
       <div className="kd-work-sum">
         <h2>{lead}</h2>
         {rest && <p>{rest}</p>}
+        {props.offlineNeeds && (
+          <p className="kd-work-offline" role="status">
+            <span className="kd-work-offline-pill">offline</span> Discussions and builds aren't kept on disk, so what
+            needs you isn't known until you're back.
+          </p>
+        )}
       </div>
       <GroupedList columns={columns} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut}>
         {groups.map((g) => (
@@ -762,7 +775,16 @@ function ReadPage(
     >
       {/* Without what you kept, a row would stand in the wrong group first, and the wrong one be picked. */}
       {work.state === "synced" && kept && (
-        <MyWork mine={work.items} waiting={waitingIn(discussions)} readAt={work.at} kept={kept} {...rows} />
+        <MyWork
+          mine={work.items}
+          waiting={waitingIn(discussions)}
+          readAt={work.at}
+          kept={kept}
+          offlineNeeds={
+            (discussions.state === "failed" && discussions.offline) || (work.offline && discussions.state !== "synced")
+          }
+          {...rows}
+        />
       )}
     </Body>
   );
@@ -828,7 +850,7 @@ function forYou(
 }
 
 /** What was wrong with the last read of your work. */
-const troubleOf = (work: Work) => ({
+const troubleOf = (work: Work | Discussions) => ({
   offline: work.state !== "signed-out" && work.state !== "syncing" && work.offline,
   refused: work.state !== "signed-out" && work.state !== "syncing" && work.signInRefused,
 });
@@ -944,8 +966,9 @@ export function DevOpsView(
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
   const reads = useReads(props);
+  const signInRefused = troubleOf(work).refused || troubleOf(discussions).refused;
   const outbox = useOutbox({
-    ...{ bridge: props.outbox, items, at, onAt, onError },
+    ...{ bridge: props.outbox, items, at, signInRefused, onAt, onError },
     onOpen: (next) => onOpen([next]),
   });
   const { list } = outbox;
@@ -1126,7 +1149,7 @@ export function DevOpsView(
           onSignIn={onSignIn}
         />
       )}
-      <OutboxBand waiting={outbox.waiting} now={now} onList={list} />
+      <OutboxBand waiting={outbox.waiting} signInRefused={signInRefused} now={now} onList={list} />
       <Claude value={props.claude}>
         <BesideContext value={beside}>{shown === "all" ? main : <Findable>{main}</Findable>}</BesideContext>
       </Claude>
