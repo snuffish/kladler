@@ -755,6 +755,8 @@ export function installBridge(data: BridgeData): void {
         fn({});
         return () => undefined;
       },
+      sessionTarget: async () => null,
+      openSessionPull: refused,
     },
     feedback: {
       onOpen: (fn) => {

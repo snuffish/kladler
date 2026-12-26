@@ -1929,6 +1929,11 @@ app.whenReady().then(async () => {
       keepPageStorage: () => session.defaultSession.flushStorageData(),
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,
+      sessionFolder: (id) => {
+        const s = sessions?.list().find((entry) => entry.id === id);
+        if (!s || s.pull || s.own || s.coordinator || s.readOnly || s.state === "queued") return null;
+        return { cwd: s.cwd, ...(s.item?.title ? { title: s.item.title } : {}) };
+      },
       openExternal: (url) => shell.openExternal(url),
     });
     win = createWindow(PAGE_URL);
