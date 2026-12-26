@@ -34,6 +34,7 @@ files too.
 - What a session adds in a merge of `main` itself, such as a settled conflict, leaves the diff once that merge is on
   `main`.
 - Commits from other branches than main still show, and so does switching to another branch.
-- Sessions that share a folder still show each other's changes.
+- Sessions that share a folder still show each other's changes, since [decision
+  2015](2015-whose-work-is-read-from-the-transcripts.md) apart and with whose they are.
 - Once `HEAD` has moved, these scopes need git 2.38 or newer, as the merge forecast does
   ([decision 0068](0068-forecast-merges-between-sessions.md)).
