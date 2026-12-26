@@ -13,23 +13,35 @@ export interface AskedLines {
   question: string;
 }
 
-const HEAD = "^About `([^`\\n]+)`, (removed )?lines? (\\d+)(?:–(\\d+))?";
-const ABOUT = new RegExp(`${HEAD}(?:, which reads?:\\n\\n(\`{3,})\\n([\\s\\S]*?)\\n\\5|:)\\n\\n`);
+const HEAD =
+  "^About (?:`(?<path>[^`\\n]+)`|(?<ticks>``+) (?<ticked>[^\\n]+?) \\k<ticks>), (?<removed>removed )?lines? (?<line>\\d+)(?:–(?<end>\\d+))?";
+const ABOUT = new RegExp(`${HEAD}(?:, which reads?:\\n\\n(?<fence>\`{3,})\\n(?<code>[\\s\\S]*?)\\n\\k<fence>|:)\\n\\n`);
 /** The same on one line, as Claude Code names a session by its first message, and cut short where that is long. */
-const NAMED = new RegExp(`${HEAD}(?:, which reads?:\\s+(\`{3,})\\s[\\s\\S]*?\\s\\5\\s|:\\s)`);
+const NAMED = new RegExp(`${HEAD}(?:, which reads?:\\s+(?<fence>\`{3,})\\s[\\s\\S]*?\\s\\k<fence>\\s|:\\s)`);
+const CUT = new RegExp(`${HEAD}, which read`);
+
+/** A run of backticks longer than any in `text`, so none of them ends what it stands around. */
+export const ticksAround = (text: string, least: number): string =>
+  "`".repeat(Math.max(least - 1, ...(text.match(/`+/g) ?? []).map((ticks) => ticks.length)) + 1);
+
+/** A path as `askedLines` reads it back, whatever backticks its name has. */
+export function pathInTicks(path: string): string {
+  const ticks = ticksAround(path, 1);
+  return ticks === "`" ? `\`${path}\`` : `${ticks} ${path} ${ticks}`;
+}
 
 /** The lines `text` asks about and the question; null for any other message. */
 export function askedLines(text: string): AskedLines | null {
   const match = ABOUT.exec(text);
-  if (!match) return null;
-  const [said, path = "", removed, line, end, , code] = match;
+  if (!match?.groups) return null;
+  const { path, ticked, removed, line, end, code } = match.groups;
   return {
-    path,
+    path: path ?? ticked ?? "",
     line: Number(line),
     ...(end ? { end: Number(end) } : {}),
     removed: removed !== undefined,
     code: code ?? null,
-    question: text.slice(said.length),
+    question: text.slice(match[0].length),
   };
 }
 
@@ -37,6 +49,8 @@ export function askedLines(text: string): AskedLines | null {
 export function withoutLines(name: string): string {
   const question = name.replace(NAMED, "").trim();
   if (question !== name.trim()) return question;
-  const [cut, path = "", , line, end] = new RegExp(`${HEAD}(?=, which read)`).exec(name) ?? [];
-  return cut ? `A question about ${path.split("/").at(-1)} ${line}${end ? `–${end}` : ""}` : name;
+  const cut = CUT.exec(name)?.groups;
+  if (!cut) return name;
+  const file = (cut.path ?? cut.ticked ?? "").split("/").at(-1);
+  return `A question about ${file} ${cut.line}${cut.end ? `–${cut.end}` : ""}`;
 }

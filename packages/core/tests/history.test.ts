@@ -269,6 +269,8 @@ describe("history.ts", () => {
     );
     expect(await sessionTitle(ID, "/a", about(`${whole.slice(0, 60)}…`))).toBe("A question about vat.ts 25–27");
     expect(await sessionTitle(ID, "/a", about("About the VAT, line 3: why?"))).toBe("About the VAT, line 3: why?");
+    const named = { sessionId: ID, customTitle: "About `vat.ts`, line 3: rounding", summary: "x", lastModified: 1 };
+    expect(await sessionTitle(ID, "/a", async () => named)).toBe("About `vat.ts`, line 3: rounding");
   });
 
   it("findInTranscript matches conversation text in any case, never tool output, harness text or subagent turns", () => {

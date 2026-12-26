@@ -178,12 +178,13 @@ describe("a session view's message box", () => {
     expect(box().value).toBe("Use UTC");
   });
 
-  it("brings back what you asked about lines without their code on ↑", async () => {
+  it("leaves a question about lines out of ↑, whose words alone would lose them", async () => {
     const { hub } = await mount();
-    send(questionText("Why round down?", { path: "vat.ts", line: 25, removed: false }, ["const out = 1;"]));
+    send("Use UTC");
+    send(questionText("!rounded, why negate it?", { path: "vat.ts", line: 25, removed: false }, ["const out = 1;"]));
     act(() => hub.setBusy(false));
     press(box(), "ArrowUp");
-    expect(box().value).toBe("Why round down?");
+    expect(box().value).toBe("Use UTC");
   });
 
   it("asks main to start a proposal, never the session, and says when nothing started", async () => {

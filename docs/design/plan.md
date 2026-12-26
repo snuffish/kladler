@@ -1796,10 +1796,10 @@ lines, and the session answers* from three drawn directions on 2026-12-26; the b
 [#1999](https://github.com/snuffish-labs/moonvane/issues/1999). In order; AQ3 to AQ5 wait for
 [#1936](https://github.com/snuffish-labs/moonvane/issues/1936), which changes the same files.
 
-- **AQ0.** The boards, this section and the decision record
+- ✓ **AQ0.** The boards, this section and the decision record
   ([#2000](https://github.com/snuffish-labs/moonvane/issues/2000)).
 
-- **AQ1.** The ask box moves out of `pulls`, so both reviews can use it
+- ✓ **AQ1.** The ask box moves out of `pulls`, so both reviews can use it
   ([#2001](https://github.com/snuffish-labs/moonvane/issues/2001)).
 
 - **AQ2.** The session's chat shows a question about lines as the place and the words asked

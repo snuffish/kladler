@@ -93,6 +93,12 @@ function stageRange(width: number): PanelRange {
   return { usual: 46, min: Math.max(28, share(300)), max: Math.min(75, 100 - share(280 + 8)) };
 }
 
+/**
+ * A click or reply on a surface is DSL the user never wrote, and a question from Review would go out again without the
+ * lines it is about.
+ */
+const writtenElsewhere = (said: string) => parseSurfaceChatMessage(said) !== null || questionOf(said).about !== null;
+
 /** Puts a `!` command the session refused back in the message box. */
 function useRefused(client: SessionClient, refused: string | null, draft: string, setDraft: (text: string) => void) {
   useEffect(() => {
@@ -190,9 +196,8 @@ export function SessionView({
     for (const m of snap.messages) {
       if (m.role !== "user" || saidBy(m)) continue;
       const said = extractText(m);
-      // A click or reply on a surface is DSL the user never wrote.
-      if (parseSurfaceChatMessage(said)) continue;
-      const text = splitFiles(splitNotes(questionOf(said).question).words).words;
+      if (writtenElsewhere(said)) continue;
+      const text = splitFiles(splitNotes(said).words).words;
       if (!text) continue;
       if (out[out.length - 1] !== text) out.push(text);
     }

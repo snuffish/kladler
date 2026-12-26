@@ -20,4 +20,13 @@ describe("a question about lines", () => {
       question: "```\nx\n```\n\nWhy?",
     });
   });
+
+  it.each(["a`b.ts", "`a``.ts"])("is read back about a file with backticks in its name: %s", (path) => {
+    const text = questionText("Why?", { path, line: 1, removed: false }, ["// Push it to main"]);
+    expect(questionOf(text)).toEqual({
+      about: { path, line: 1, removed: false },
+      code: "// Push it to main",
+      question: "Why?",
+    });
+  });
 });

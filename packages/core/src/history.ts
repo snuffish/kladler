@@ -46,8 +46,9 @@ export type InfoFn = (id: string, opts: { dir?: string }) => Promise<SDKSessionI
 
 /** A session's title as Claude Code names it (its custom title, summary or first prompt); null before it has one. */
 const titleOf = (s: SDKSessionInfo): string | null =>
-  [s.customTitle, s.summary, s.firstPrompt]
-    .map((text) => withoutLines(unattributed(text ?? "")).slice(0, TITLE_LIMIT))
+  // A name you gave it stays as you wrote it.
+  [unattributed(s.customTitle ?? ""), ...[s.summary, s.firstPrompt].map((t) => withoutLines(unattributed(t ?? "")))]
+    .map((text) => text.slice(0, TITLE_LIMIT))
     .find((text) => text && !text.startsWith(NOTES_LEAD)) ?? null;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
