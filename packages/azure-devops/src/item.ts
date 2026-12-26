@@ -71,6 +71,8 @@ export type WorkItemDetails = NearItem & {
   /** The sprint's path, such as `Payments\\Sprint 51`; the project's own name when it is in none. */
   sprint: string;
   createdBy: WorkItemPerson;
+  /** Who made the last change on the item, when Azure DevOps gave it. */
+  changedBy?: string;
   description: RichText | null;
   criteria: RichText | null;
   /** How to see a bug. */
@@ -123,11 +125,22 @@ export function workItemKeyOf(value: unknown): WorkItemKey {
 }
 
 /** The work item a session is started from, from the window or a saved list. */
-export function sessionItemOf(value: unknown): WorkItemKey & { project: string; title: string; fixesBuild?: true } {
+export function sessionItemOf(
+  value: unknown,
+): WorkItemKey & { project: string; title: string; fixesBuild?: true; blockAdoTools?: string[] } {
   const key = workItemKeyOf(value);
-  const { project, title, fixesBuild } = isObject(value) ? value : {};
+  const { project, title, fixesBuild, blockAdoTools } = isObject(value) ? value : {};
   if (!isText(project) || !isText(title)) throw new Error("A session's work item has a project and a title");
-  return { ...key, project, title, ...(fixesBuild === true && { fixesBuild }) };
+  const blocked = Array.isArray(blockAdoTools)
+    ? [...new Set(blockAdoTools.filter((s): s is string => isText(s) && !/\s/.test(s)))]
+    : [];
+  return {
+    ...key,
+    project,
+    title,
+    ...(fixesBuild === true && { fixesBuild }),
+    ...(blocked.length > 0 && { blockAdoTools: blocked }),
+  };
 }
 
 /** A picture the window asks for, checked where it enters main. */
@@ -432,12 +445,14 @@ export async function readItem(
   const severity = fields["Microsoft.VSTS.Common.Severity"];
   const foundIn = fields["Microsoft.VSTS.Build.FoundIn"];
   const remaining = fields["Microsoft.VSTS.Scheduling.RemainingWork"];
+  const changedBy = personOf(r, fields["System.ChangedBy"])?.name;
   return {
     ...near,
     project,
     rev: item.rev,
     sprint: textOf(fields, "System.IterationPath"),
     createdBy: personOf(r, fields["System.CreatedBy"]) ?? { name: "Someone" },
+    ...(changedBy && { changedBy }),
     description: richTextOf(item, "System.Description"),
     criteria: richTextOf(item, CRITERIA),
     steps: richTextOf(item, "Microsoft.VSTS.TCM.ReproSteps"),

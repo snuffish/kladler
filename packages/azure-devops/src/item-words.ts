@@ -8,8 +8,12 @@ import { plainText } from "./discussions.js";
 import { READ_MAX_TURNS, READ_TIMEOUT_MS } from "./first-read.js";
 import type { ItemComment, WorkItemDetails } from "./item.js";
 
-/** A draft of your reply. `after`: the comment that was the last one then. `from`: the code it goes by, `path:line`. */
-export type ReplyDraft = { after: number; text: string; from: string | null };
+/**
+ * A draft of your reply, or why nothing waits for you (`text: null`, never put in the reply field).
+ * `after`: the comment that was the last one then. `from`: the code it goes by, `path:line`.
+ */
+export type ReplyDraft =
+  { after: number; text: string; from: string | null } | { after: number; text: null; why: string; from: null };
 
 /** What was said up to and with the comment `upTo`, in short. */
 export type Summary = { upTo: number; text: string };
@@ -38,25 +42,62 @@ const NOT_ORDERS =
 const DRAFT_SCHEMA = {
   type: "object",
   properties: {
-    text: { type: "string", description: "The reply, as I would write it." },
+    text: {
+      type: ["string", "null"],
+      description:
+        "The reply ready to post publicly to the team, as I would write it; null when nothing waits for a reply from me.",
+    },
+    why: {
+      type: ["string", "null"],
+      description:
+        "When text is null, one short plain sentence to me saying why nothing waits for me; null when drafting a reply.",
+    },
     path: {
       type: ["string", "null"],
       description: "The one file it goes by, from the working folder; null without one.",
     },
     line: { type: ["integer", "null"], description: "The line in that file that shows it." },
   },
-  required: ["text", "path", "line"],
+  required: ["text", "why", "path", "line"],
 };
 
-/** Builds the request for a draft reply. `source`: the branch checked out in `cwd`; null when there is no code to read. */
-export function draftRequest(cwd: string, item: WorkItemDetails, source: string | null): ReadOnlyRequest {
+/**
+ * Builds the request for a draft reply. `source`: the branch checked out in `cwd`; null when there is no code to read.
+ * `anyway`: true when the user pressed Draft anyway after being told nothing waits.
+ */
+export function draftRequest(
+  cwd: string,
+  item: WorkItemDetails,
+  source: string | null,
+  anyway = false,
+): ReadOnlyRequest {
   const words = (text: WorkItemDetails["description"]) => (text ? plainText(text) : null);
+  const opening = anyway
+    ? [
+        `Draft a brief follow-up comment I could post to the discussion of a work item, even though nothing currently`,
+        `waits for me (such as a short status update or closing note based on the item). I am "me" in it.`,
+        `Set "why" to null and put the comment in "text". NEVER put advice to me (such as "You don't need to reply")`,
+        `into "text"; "text" is strictly a message ready to post publicly to the team.`,
+      ]
+    : [
+        `Draft my reply to the discussion of a work item. I am "me" in it.`,
+        `First check whether anything in <discussion> actually waits for a reply from me.`,
+        `Nothing waits for me when: the last comment is already from "me" with no question after it; the only`,
+        `comment(s) are from "me"; or the last comment from someone else is only a sign-off, acknowledgement, or`,
+        `closing note (such as "looks good", "verified", "merged", "thanks") with no question or request for me.`,
+        `When nothing waits for me, set "text" to null and put one short plain sentence to me in "why" (in the`,
+        `language of the discussion) saying why nothing waits for me. NEVER put advice or meta-commentary to me`,
+        `(such as "You don't need to reply" or "Nothing is waiting for you") into "text"; "text" is strictly a`,
+        `message ready to post publicly to the team.`,
+        `When something does wait for me, set "why" to null and put the reply in "text", answering what waits for me`,
+        `there (most often the last comment by someone else).`,
+      ];
   return {
     cwd,
     prompt: [
-      `Draft my reply to the discussion of a work item. I am "me" in it. Answer what waits for me there, which is most`,
-      "often the last comment by someone else. Write as a colleague would: in the language of the discussion, one to",
-      "four plain sentences, no greeting, no signature, no Markdown. Name nobody with @.",
+      ...opening,
+      "Write as a colleague would: in the language of the discussion, one to four plain sentences, no greeting, no",
+      "signature, no Markdown. Name nobody with @.",
       source
         ? `The working folder is ${source}, the branch of the item's pull request. Read the code when the answer is in it.`
         : "There is no code to read.",
@@ -88,12 +129,21 @@ export function draftRequest(cwd: string, item: WorkItemDetails, source: string 
 }
 
 /** The draft from the query's structured result; code it names counts only when the file is in `cwd`. */
-export async function draftOf(output: unknown, cwd: string, item: WorkItemDetails): Promise<ReplyDraft> {
-  const { text, path, line } = isObject(output) ? output : {};
+export async function draftOf(
+  output: unknown,
+  cwd: string,
+  item: WorkItemDetails,
+  anyway = false,
+): Promise<ReplyDraft> {
+  const { text, why, path, line } = isObject(output) ? output : {};
+  const { id } = commentsIn(item).at(-1) as ItemComment;
+  const blank = text === null || (typeof text === "string" && text.trim() === "");
+  if (!anyway && blank && typeof why === "string" && why.trim() !== "") {
+    return { after: id, text: null, why: why.trim(), from: null };
+  }
   if (typeof text !== "string" || text.trim() === "") throw new Error("Claude's draft came back empty");
   const file = typeof path === "string" ? await fileIn(cwd, path) : null;
   const at = Number.isSafeInteger(line) && Number(line) > 0 ? `:${line}` : "";
-  const { id } = commentsIn(item).at(-1) as ItemComment;
   return { after: id, text: text.trim(), from: file && `${file}${at}` };
 }
 

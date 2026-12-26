@@ -56,12 +56,15 @@ function written(item: WorkItemDetails): string[] {
   ];
 }
 
-const itemText = (item: WorkItemDetails) =>
+const itemText = (item: WorkItemDetails, commentsWithheld = false) =>
   textOf(
     `#${item.id} ${item.title}\n${item.type}, ${item.state}`,
     section("Description", item.description),
     section("Steps to see it", item.steps),
     section("Acceptance criteria", item.criteria),
+    commentsWithheld
+      ? "Comments under this item were left out because Discussions is turned off in Settings; do not assume nothing was written under it."
+      : null,
   );
 
 function discussionOf({ comments }: WorkItemDetails): ContextPart[] {
@@ -90,7 +93,7 @@ export function contextOf(item: WorkItemDetails, parent: WorkItemDetails | null,
       kind: "item",
       name: item.type === "Bug" ? "The bug" : item.type === "Task" ? "The task" : "The item",
       detail: own.length > 0 ? `#${item.id} and its ${own.join(" and ")}` : `#${item.id}`,
-      text: itemText(item),
+      text: itemText(item, !discussions),
       type: item.type,
     },
     ...(parent && above

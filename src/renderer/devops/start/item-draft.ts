@@ -26,6 +26,10 @@ export type ItemDraft = {
   folder: string | null;
   /** What Azure DevOps wouldn't give, so it isn't among the parts. */
   missing: string[];
+  /** Azure DevOps MCP servers found in the user's own Claude Code setup, when any. */
+  adoTools?: string[];
+  /** User opted to turn off their own Azure DevOps MCP tools for this session (false by default). */
+  blockAdoTools?: boolean;
 };
 
 /** The item's parent with all that is written in it, or why there is none though it has one. */
@@ -47,7 +51,7 @@ export async function draftFrom(key: WorkItemKey, items: Pick<ItemsBridge, "read
   const details = await items.read(key);
   const { organization, id, project, title, comments, pulls } = details;
   const item = { organization, id, project, title };
-  const [{ parent, error }, { folder, discussions }] = await Promise.all([
+  const [{ parent, error }, { folder, discussions, adoTools }] = await Promise.all([
     parentOf(details, items.read),
     items.start(item),
   ]);
@@ -65,6 +69,7 @@ export async function draftFrom(key: WorkItemKey, items: Pick<ItemsBridge, "read
     folder,
     missing,
     parts: contextOf(details, parent, discussions),
+    ...(adoTools?.length && { adoTools }),
   };
 }
 
@@ -75,7 +80,7 @@ export async function draftOfFix(
   items: Pick<ItemsBridge, "start">,
   item: SessionItem | null,
 ): Promise<ItemDraft> {
-  const { folder } = await items.start({ organization, project, repositoryId, repository });
+  const { folder, adoTools } = await items.start({ organization, project, repositoryId, repository });
   const found = cause?.state === "read" ? cause.cause : null;
   return {
     item: item && { ...item, fixesBuild: true },
@@ -85,6 +90,7 @@ export async function draftOfFix(
     words: `The build on ${branch} failed. Fix the cause${found ? " Claude found" : ""}, and run what failed again.`,
     folder,
     missing: [],
+    ...(adoTools?.length && { adoTools }),
     parts: [
       ...(found
         ? [{ kind: "cause" as const, name: "The cause", detail: found.title, text: `${found.title}\n\n${found.why}` }]

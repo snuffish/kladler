@@ -18,9 +18,10 @@ function guarded() {
     for (const [host, drawing] of running) if (drawing.pid === pid) running.delete(host);
   });
   const onEnd = vi.fn();
-  const guard = new DrawingGuard({ running: reads, end, onEnd });
+  const askFrames = vi.fn();
+  const guard = new DrawingGuard({ running: reads, end, onEnd, askFrames });
   guard.watch();
-  return { running, reads, end, onEnd, guard };
+  return { running, reads, end, onEnd, askFrames, guard };
 }
 const seconds = (count: number) => vi.advanceTimersByTime(count * 1000);
 
@@ -39,16 +40,85 @@ describe("the guard on drawings with code", () => {
     expect(onEnd).toHaveBeenCalledOnce();
   });
 
-  it("starts counting again after a rest", () => {
+  it("isn't fooled by short rests", () => {
+    const { running, end, onEnd } = guarded();
+    const drawing = { pid: 11, load: 1, megabytes: 110 };
+    running.set("rhythm", drawing);
+    for (let i = 0; i < 5; i++) {
+      drawing.load = 1;
+      seconds(3);
+      drawing.load = 0.7;
+      seconds(1);
+    }
+    expect(end).toHaveBeenCalledOnce();
+    expect(onEnd.mock.calls).toEqual([["rhythm", "busy"]]);
+  });
+
+  it("ends one that rests a little of every second, and never a fair animation", () => {
+    const { running, onEnd } = guarded();
+    running.set("most", { pid: 11, load: 0.85, megabytes: 110 });
+    running.set("fair", { pid: 12, load: 0.55, megabytes: 110 });
+    // More than one core counts as one.
+    running.set("two cores", { pid: 13, load: 2, megabytes: 110 });
+    seconds(10);
+    expect(onEnd).not.toHaveBeenCalled();
+    seconds(50);
+    expect(onEnd.mock.calls).toEqual([
+      ["two cores", "busy"],
+      ["most", "busy"],
+    ]);
+  });
+
+  it("starts from nothing after a real rest", () => {
     const { running, end } = guarded();
     const drawing = { pid: 11, load: 1, megabytes: 110 };
     running.set("sum", drawing);
-    seconds(9);
-    drawing.load = 0;
-    seconds(1);
-    drawing.load = 1;
-    seconds(9);
+    for (let i = 0; i < 5; i++) {
+      drawing.load = 1;
+      seconds(9);
+      drawing.load = 0;
+      seconds(3);
+    }
     expect(end).not.toHaveBeenCalled();
+  });
+
+  it("ends the one that works most when the window's frames come slowly for 10 seconds, then the next", () => {
+    const { running, onEnd, guard, askFrames } = guarded();
+    running.set("still", { pid: 10, load: 0, megabytes: 110 });
+    seconds(3);
+    expect(askFrames).not.toHaveBeenCalled();
+    const slowly = (count: number, ms: number | null = 66) => {
+      for (let i = 0; i < count; i++) {
+        seconds(1);
+        guard.frames(ms);
+      }
+    };
+    // Nothing that a drawing does.
+    slowly(15);
+    expect(onEnd).not.toHaveBeenCalled();
+    running.set("blur", { pid: 11, load: 0.02, megabytes: 110 });
+    running.set("shader", { pid: 12, load: 0.01, megabytes: 110 });
+    seconds(1);
+    expect(askFrames).toHaveBeenCalled();
+    slowly(20, 17);
+    slowly(8);
+    // Neither a moment's rest nor one that tells nothing starts the count over.
+    slowly(1, 17);
+    slowly(1, null);
+    slowly(2);
+    expect(onEnd).not.toHaveBeenCalled();
+    // One that just opened isn't blamed for what it took to start.
+    running.set("new", { pid: 13, load: 5, megabytes: 110 });
+    seconds(1);
+    running.set("new", { pid: 13, load: 0, megabytes: 110 });
+    guard.frames(66);
+    slowly(1);
+    expect(onEnd.mock.calls).toEqual([["blur", "slow"]]);
+    slowly(11);
+    expect(onEnd.mock.calls.slice(1)).toEqual([["shader", "slow"]]);
+    slowly(30);
+    expect(onEnd).toHaveBeenCalledTimes(2);
+    expect([...running.keys()]).toEqual(["still", "new"]);
   });
 
   it("ends one that holds more than 400 MB at once", () => {

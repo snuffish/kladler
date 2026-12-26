@@ -291,7 +291,8 @@ const bridge: MoonVaneBridge = {
     split: ({ organization, id }) => ipcRenderer.invoke("item:split", { organization, id }),
     check: ({ organization, id }, ask) => ipcRenderer.invoke("item:check", { organization, id, ...ask }),
     history: ({ organization, id }, before) => ipcRenderer.invoke("item:history", { organization, id, before }),
-    draft: ({ organization, id }) => ipcRenderer.invoke("item:draft", { organization, id }),
+    draft: ({ organization, id }, anyway) =>
+      ipcRenderer.invoke("item:draft", { organization, id, ...(anyway && { anyway: true }) }),
     sumUp: ({ organization, id }, upTo) => ipcRenderer.invoke("item:sum-up", { organization, id, upTo }),
     organizations: () => ipcRenderer.invoke("item:organizations"),
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
@@ -358,6 +359,8 @@ const bridge: MoonVaneBridge = {
       }),
     openFile: (repoKey, path, line) => ipcRenderer.invoke("pulls:open-file", repoKey, path, line),
     onRepoCheckouts: (fn, onError) => subscribe("pulls:repo-checkouts-changed", "pulls:repo-checkouts", fn, onError),
+    sessionTarget: (sessionId) => ipcRenderer.invoke("pulls:session-target", sessionId),
+    openSessionPull: (sessionId, text) => ipcRenderer.invoke("pulls:session-open", sessionId, text),
   },
   saveTemplate: (cwd, dsl) => ipcRenderer.invoke("surface:save-template", cwd, dsl),
   review: {
@@ -470,6 +473,37 @@ const bridge: MoonVaneBridge = {
     },
   },
 };
+// How fast the window's frames come while drawings with code run: the graphics process they share is in no drawing's own
+// numbers. Null when that says nothing of a drawing: nobody looks at the window, or the page itself is busy.
+let timing = false;
+ipcRenderer.on("drawing:ask-frames", () => {
+  if (timing) return;
+  timing = true;
+  let busyMs = 0;
+  const add = (seen: PerformanceEntry[]) => {
+    for (const task of seen) busyMs += task.duration;
+  };
+  const tasks = new PerformanceObserver((seen) => add(seen.getEntries()));
+  tasks.observe({ type: "longtask" });
+  const from = performance.now();
+  let frames = 0;
+  const done = () => {
+    clearTimeout(late);
+    cancelAnimationFrame(next);
+    add(tasks.takeRecords());
+    tasks.disconnect();
+    timing = false;
+    const ms = performance.now() - from;
+    ipcRenderer.send("drawing:frames", document.hasFocus() && busyMs < ms / 4 ? ms / Math.max(1, frames) : null);
+  };
+  const count = () => {
+    frames++;
+    if (frames === 10) done();
+    else next = requestAnimationFrame(count);
+  };
+  let next = requestAnimationFrame(count);
+  const late = setTimeout(done, 1500);
+});
 // Settings asked for before the page listens waits for it.
 let openSettings: (() => void) | null = null;
 let settingsAsked = false;
