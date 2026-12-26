@@ -253,7 +253,7 @@ it.each([
     const held = await devOps({ ...data, unsent: [MOVED, WAITS] });
     await held.getByText("A change wasn't sent.").waitFor();
     await held.keyboard.press("w");
-    await held.getByRole("button", { name: /^Send it anyway/ }).waitFor();
+    await held.getByRole("button", { name: /^Send both anyway/ }).waitFor();
     await held.screenshot({ path: resolve(shots, `outbox-held-1440-${mode}.png`) });
     await check(held, "what was held", ".kd-sheet");
     await held.close();
