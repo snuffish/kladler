@@ -17,8 +17,9 @@ Snuffish picked this from three drawn directions on 2026-12-26. Off counts at on
 
 - Every drawing with code stops, in every session. A line in its place says that they are off, with *Turn on*.
 - Main tells every running session. Claude's next surface with one is refused, and the reason says that the user has them
-  off and doesn't see an open one.
-- Turned on again, each drawing starts over.
+  off and doesn't see an open one. It can still change the rest of a surface that has one, and hears each time that the
+  drawing isn't seen.
+- Turned on again, each drawing starts over, one in a tab behind as it is shown.
 
 A session started while they are off isn't told how to write one, since what Claude knows of surfaces is set as it starts.
 

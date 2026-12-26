@@ -52,7 +52,7 @@ export type SurfaceOpenResult =
 
 export type SurfacePatchResult =
   | { ok: false; diagnostics: Diagnostic[]; missing?: string[] }
-  | { ok: true; id: string; rev: number; applied: number; missing: string[] };
+  | { ok: true; id: string; rev: number; applied: number; missing: string[]; unseenCode: boolean };
 
 export type SurfaceBrokerEvents = {
   /** Emitted for every AG-UI CUSTOM or STATE_DELTA chunk produced by surface lifecycle changes. */
@@ -156,7 +156,10 @@ function formatError(code: string, message: string): Diagnostic[] {
 const SANDBOX_OFF =
   "The user has drawings with code off, so a surface can't hold a <sandbox>, and they don't see one that is open";
 
-const holdsCode = (node: DslNode): boolean => node.kind === "sandbox" || node.children.some(holdsCode);
+const codeIn = (node: DslNode): string[] => [
+  ...(node.kind === "sandbox" ? [JSON.stringify(node)] : []),
+  ...node.children.flatMap(codeIn),
+];
 
 /**
  * Owns the open DSL surfaces of one session: strict pre-render validation, blocking tool-call promises,
@@ -187,9 +190,12 @@ export class SurfaceBroker {
     this.macros = macros;
   }
 
-  /** What is wrong with a surface that holds a `sandbox` while drawings with code are off, if it does. */
-  private codeOff(surface: DslNode): Diagnostic[] {
-    return this.codeAllowed || !holdsCode(surface) ? [] : formatError("sandbox-off", SANDBOX_OFF);
+  /** What is wrong with a surface that gets a `sandbox` while drawings with code are off, if it does. */
+  private codeOff(surface: DslNode, before?: DslNode): Diagnostic[] {
+    if (this.codeAllowed) return [];
+    // One that was open as they went off stays as it is, so that the rest of its surface can still change.
+    const had = before ? codeIn(before) : [];
+    return codeIn(surface).every((code) => had.includes(code)) ? [] : formatError("sandbox-off", SANDBOX_OFF);
   }
 
   private validated(dsl: string) {
@@ -419,7 +425,7 @@ export class SurfaceBroker {
 
     const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch, entry.retiredIds, this.macros, owner);
     if (applied.diagnostics.length > 0) return { ok: false, diagnostics: applied.diagnostics };
-    const off = this.codeOff(applied.surface);
+    const off = this.codeOff(applied.surface, entry.surface);
     if (off.length > 0) return { ok: false, diagnostics: off };
     entry.surface = applied.surface;
     entry.data = applied.data;
@@ -444,7 +450,8 @@ export class SurfaceBroker {
       ),
     );
     this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
-    return { ok: true, id: entry.id, rev: entry.rev, applied: applied.applied, missing: applied.missing };
+    const unseenCode = !this.codeAllowed && codeIn(entry.surface).length > 0;
+    return { ok: true, id: entry.id, rev: entry.rev, applied: applied.applied, missing: applied.missing, unseenCode };
   }
 
   /** Applies RFC 6902 JSON Patch updates directly to an open surface's `$data` store. */

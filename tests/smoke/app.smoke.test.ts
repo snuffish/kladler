@@ -187,6 +187,10 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await expect.poll(() => page.locator("iframe").count()).toBe(0);
     await page.getByRole("button", { name: "Turn on" }).first().click();
     await drawing.getByText("undefined null false false").waitFor();
+    // One in a tab behind starts only as it is shown: unseen, its page would measure itself as nothing wide.
+    expect(await page.locator("iframe").count()).toBe(2);
+    await page.getByRole("tab", { name: /Code/ }).first().click();
+    await expect.poll(() => page.locator("iframe").count()).toBe(4);
     expect(readFileSync(file, "utf8")).toContain('"codeDrawings": true');
     await flip();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');

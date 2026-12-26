@@ -381,7 +381,18 @@ function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFramePro
   const [id] = useState(() => `d-${crypto.randomUUID()}`);
 
   useLayoutEffect(() => {
-    if (place.current) setSrc(addressOf(id, body, lookOf(place.current)));
+    const at = place.current;
+    if (!at) return;
+    const start = () => setSrc(addressOf(id, body, lookOf(at)));
+    // A page that starts unseen, such as in another tab, measures itself as nothing wide.
+    if (at.checkVisibility?.() ?? true) return start();
+    const shown = new ResizeObserver(() => {
+      if (!at.checkVisibility()) return;
+      shown.disconnect();
+      start();
+    });
+    shown.observe(at);
+    return () => shown.disconnect();
   }, [id, body]);
 
   const hears = useEffectEvent((said: Said) => {

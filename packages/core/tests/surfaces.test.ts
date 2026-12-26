@@ -282,7 +282,7 @@ describe("SurfaceBroker", () => {
         set @s1.tone ok
       }
     `);
-    expect(patched).toEqual({ ok: true, id: "build-progress", rev: 2, applied: 3, missing: [] });
+    expect(patched).toEqual({ ok: true, id: "build-progress", rev: 2, applied: 3, missing: [], unseenCode: false });
 
     const stateDelta = chunks.find((c) => c.type === "STATE_DELTA");
     expect(stateDelta).toEqual({
@@ -326,9 +326,9 @@ describe("SurfaceBroker", () => {
     await broker.open({ dsl: LIVE_DSL });
 
     const added = broker.patch('patch "build-progress" { append @steps { row id="s2" { text "Linking" } } }');
-    expect(added).toMatchObject({ ok: true, applied: 1, missing: [] });
+    expect(added).toMatchObject({ ok: true, applied: 1, missing: [], unseenCode: false });
     const later = broker.patch('patch "build-progress" { set @s2.badge "done" }');
-    expect(later).toMatchObject({ ok: true, applied: 1, missing: [] });
+    expect(later).toMatchObject({ ok: true, applied: 1, missing: [], unseenCode: false });
     broker.patchData("build-progress", [{ op: "replace", path: "/step", value: 2 }]);
 
     const surface = broker.snapshot()[0]?.surface;
@@ -827,6 +827,22 @@ describe("surface tools", () => {
     broker.codeAllowed = true;
     const now = await call("surface_patch", { dsl: `patch "p" { append @p { ${sandbox} } }` });
     expect(now.isError).toBe(false);
+  });
+
+  it("changes the rest of a surface whose drawing with code went off, and says that the user doesn't see it", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const call = await connectTools(broker);
+    broker.codeAllowed = true;
+    await call("surface_open", {
+      dsl: 'surface "p" wait=false { text "Hi" id="said"\nsandbox "<p>Map</p>" id="map" label="Map" }',
+    });
+    broker.codeAllowed = false;
+    const said = await call("surface_patch", { dsl: 'patch "p" { data /done = 3 }' });
+    expect(said.isError).toBe(false);
+    expect(said.text).toContain("they don't see the <sandbox> on it");
+    const redrawn = 'patch "p" { replace @map { sandbox "<p>A harbour</p>" id="map" label="Map" } }';
+    expect((await call("surface_patch", { dsl: redrawn })).text).toContain("[sandbox-off]");
+    expect((await call("surface_patch", { dsl: 'patch "p" { remove @map }' })).text).not.toContain("<sandbox>");
   });
 
   it("answers a non-blocking open at once, passing its data on", async () => {
