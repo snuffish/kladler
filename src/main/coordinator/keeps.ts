@@ -36,6 +36,8 @@ export async function keptBy(dir: string, checkout: string): Promise<{ branch: s
   const branch = await branchIn(dir);
   // The branch is what keeps the commits, and what brings the folder back.
   if (!branch) return { stays: "it is on no branch, so its commits could be lost" };
+  // Its branch is off HEAD meanwhile, so the commits made so far are on none.
+  if (branch.rebasing) return { stays: `a rebase of ${branch.name} is under way in it` };
   const left = await workLeftIn(dir);
   const work = [
     left.files > 0 && `${counted(left.files, "file")} not committed`,
@@ -130,6 +132,10 @@ export async function runningIn(dir: string): Promise<string[]> {
     await new Promise((done) => setTimeout(done, LOOK_MS));
   }
 }
+
+/** The same, asked once: what runs there now. */
+export const runsIn = async (dir: string): Promise<string[]> =>
+  (await processes()).filter(({ cwd }) => isIn(dir, cwd)).map(({ name, pid }) => `${name} (${pid})`);
 
 type Process = { pid: number; name: string; cwd: string };
 

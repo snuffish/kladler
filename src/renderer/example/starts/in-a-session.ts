@@ -208,7 +208,9 @@ export const starts: Record<string, () => Start> = {
   "Claude works": () => {
     const says = working();
     const session = playedSession(CART, says.messages);
-    const explorer = says.subagents.map((s) => ({ ...s, status: "stopped", endedAt: Date.now() }));
+    const end = (status: "stopped" | "completed") => {
+      for (const s of says.subagents) say(CART, { type: "subagent", subagent: { ...s, status, endedAt: Date.now() } });
+    };
     return {
       data: withCart(says),
       happens: {
@@ -224,9 +226,7 @@ export const starts: Record<string, () => Start> = {
           queue([]);
           session.goesOn(writes("m9", "The branch is pushed. I'll open the pull request once the tests are done."));
         },
-        "It has stopped": () => {
-          for (const s of explorer) say(CART, { type: "subagent", subagent: s });
-        },
+        "It has stopped": () => end("stopped"),
         "The session is done": () => {
           session.goesOn(
             [
@@ -234,6 +234,7 @@ export const starts: Record<string, () => Start> = {
               ...writes("m9", "All of it is in and pushed, and the tests pass."),
             ],
             () => {
+              end("completed");
               session.ends();
               const checked = { tests: "passed", count: 61 } as const;
               list([

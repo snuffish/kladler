@@ -104,5 +104,7 @@ Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵),
 preview shows another, and a right-click does not move the preview. The review of a teammate's pull request only reopens
 or archives: a pull request has one review, and Claude can't write in it.
 
+**Worktrees kept** lists the sessions whose worktree is still there with nobody in it, and the preview says why.
+
 **Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
 conversation stays on disk either way.

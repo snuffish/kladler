@@ -9,8 +9,8 @@ import {
   useState,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { useSingleKey } from "../answer-key.js";
 import { isMac, modKey } from "../keys.js";
-import { useSingleKey } from "./answer-key.js";
 import type { AttachedNote } from "./notes.js";
 import { findQuote, selectedQuote } from "./quoting.js";
 import type { Noted } from "./use-notes.js";

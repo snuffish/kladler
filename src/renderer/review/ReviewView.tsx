@@ -5,6 +5,7 @@ import type { FileDiff, Hunk } from "@moonvane/core";
 import { MESSAGE_CHARS } from "@moonvane/core/protocol";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReviewScope } from "../../main/sessions/review.js";
+import type { SessionDiff } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
@@ -14,14 +15,17 @@ import { isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey, windowKey } from "../keys.js";
 import { useSplit } from "./code-look.js";
-import { commentsByFile, type DraftComment, reviewMessage, type Spot, type Verdict } from "./comments.js";
+import { commentsByFile, type DraftComment, movedTo, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { Diffs, useDiffs } from "./Diffs.js";
 import { FileList } from "./FileList.js";
+import { Newer, useNewer } from "./Newer.js";
 import { backToWriting, commentOnSelection } from "./range.js";
 import { readDrafts, readViewed, writeDrafts, writeViewed } from "./session-kept.js";
 import { LayoutPick, ShellBody, shellKeys, useShell } from "./shell.js";
 import { inListOrder } from "./tree.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
+import { WhoseNote } from "./WhoseNote.js";
+import { whoseOf } from "./whose.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "turn", label: "This turn" },
@@ -46,7 +50,7 @@ export const selectionKeys = (mac: boolean): [string, string][] => [
 type Loaded =
   | { state: "loading" }
   | { state: "error"; message: string }
-  | { state: "ready"; files: FileDiff[]; scope: ReviewScope; round: number };
+  | { state: "ready"; files: SessionDiff[]; scope: ReviewScope; round: number; at: number };
 
 /**
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
@@ -59,7 +63,9 @@ type ReviewProps = {
   /** The session's link, which its drafts and the files you viewed are kept under: `sessionId` is another at each launch. */
   link: string;
   /** The bridge's `moonvane.review.diff`. */
-  diff: (sessionId: string, scope: ReviewScope) => Promise<FileDiff[]>;
+  diff: (sessionId: string, scope: ReviewScope) => Promise<SessionDiff[]>;
+  /** The bridge's `moonvane.review.newer`. */
+  newer: (sessionId: string) => Promise<number>;
   /** Told once a review is sent: the window closes Review, and main starts Since my review again from now. */
   reviewed: (sessionId: string) => Promise<void>;
   /** Sends a message to the session, as the message box does. */
@@ -87,11 +93,34 @@ type ReviewProps = {
 
 const NONE: Viewed = new Map();
 
+type Latest = { drafts: DraftComment[]; lines: ReviewProps["lines"]; setDrafts: (next: DraftComment[]) => void };
+
+/** Finds where each draft's lines stand in the new read of its file; what it resolves with moves the drafts there. */
+async function followLines(latest: { current: Latest }, files: readonly FileDiff[], id: string): Promise<() => void> {
+  const { drafts, lines } = latest.current;
+  const moves = new Map<DraftComment, DraftComment>();
+  await Promise.all(
+    files.map(async ({ path, blob, binary }) => {
+      const here = drafts.filter((d) => d.path === path && !d.removed);
+      if (!blob || binary || here.length === 0) return;
+      // Unread, a draft keeps its number, and its lines still tell Claude where it belongs.
+      const now = await lines(id, blob).catch(() => null);
+      if (now) for (const d of here) moves.set(d, movedTo(d, now));
+    }),
+  );
+  return () => {
+    const { drafts, setDrafts } = latest.current;
+    const next = drafts.map((d) => moves.get(d) ?? d);
+    if (next.some((d, i) => d !== drafts[i])) setDrafts(next);
+  };
+}
+
 export function ReviewView(props: ReviewProps) {
   const {
     sessionId,
     link,
     diff,
+    newer,
     reviewed,
     send,
     lines,
@@ -179,6 +208,9 @@ export function ReviewView(props: ReviewProps) {
     }
     setDraftsNow(next);
   };
+  // As they are once a read has come back, which can be long after it was asked for.
+  const latest = useRef({ drafts, lines, setDrafts });
+  latest.current = { drafts, lines, setDrafts };
 
   useEffect(() => {
     let current = true;
@@ -187,11 +219,14 @@ export function ReviewView(props: ReviewProps) {
     const elseSession = orSession.current && scope === "branch";
     if (elseSession) orSession.current = false;
     setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
+    const at = Date.now();
     diff(sessionId, scope).then(
-      (files) => {
+      async (files) => {
+        const move = await followLines(latest, files, sessionId);
         if (!current) return;
-        if (elseSession && files.length === 0) setScope("session");
-        else setLoaded({ state: "ready", files, scope, round });
+        if (elseSession && files.length === 0) return setScope("session");
+        move();
+        setLoaded({ state: "ready", files, scope, round, at });
       },
       (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
     );
@@ -199,6 +234,13 @@ export function ReviewView(props: ReviewProps) {
       current = false;
     };
   }, [diff, sessionId, scope, round]);
+
+  const countNewer = useCallback(() => newer(sessionId), [newer, sessionId]);
+  const showNewest = useCallback(() => {
+    keepDiffs.current = true;
+    setRound((n) => n + 1);
+  }, []);
+  const since = useNewer(shown, loaded, countNewer, showNewest);
 
   const mark = (marked: FileDiff[], on: boolean) => {
     const next = new Map(viewed);
@@ -219,7 +261,7 @@ export function ReviewView(props: ReviewProps) {
   // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
   const nothingToSend = {
-    approve: loaded.state === "ready" && files.length === 0 && drafts.length === 0,
+    approve: loaded.state === "ready" && files.every((f) => whoseOf(f) === "others") && drafts.length === 0,
     changes: drafts.length === 0,
   };
 
@@ -401,6 +443,7 @@ export function ReviewView(props: ReviewProps) {
             }
           >
             <div className="kd-review-main">
+              <Newer since={since} writing={writing !== null} onShow={showNewest} />
               <Diffs
                 of={diffs}
                 acts={{
@@ -417,11 +460,12 @@ export function ReviewView(props: ReviewProps) {
                   lines: (f) => lines(sessionId, f.blob ?? ""),
                 }}
                 writing={writing}
+                over={(f) => <WhoseNote file={f} />}
                 notes={drafts.map((d) => ({ ...d, kind: "draft" }))}
                 file={(f) => ({
                   folded: isViewed(viewed, f),
                   drafts: drafts.filter((d) => d.path === f.path),
-                  revert: revertHunk,
+                  ...(whoseOf(f) !== "others" && { revert: revertHunk }),
                   onOpen: openFile,
                   split,
                   mac,

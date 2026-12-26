@@ -13,7 +13,7 @@ import { checkoutOf, onDisk, repositoryIn } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { LostTree, WorktreeOf } from "../sessions/sessions.js";
 import { copyInto, includedIn } from "./includes.js";
-import { isIn, keptBy, missedWithout, runningIn } from "./keeps.js";
+import { isIn, keptBy, missedWithout, runningIn, runsIn } from "./keeps.js";
 
 /** What a session needs its worktree for: its name, for errors, the folder to branch from, and the branch. */
 type Wanted = { name: string; folder: string; branch: string };
@@ -456,6 +456,35 @@ export class Worktrees {
       // Something else deleted it meanwhile, so nothing stays.
       if (dir !== null && !existsSync(dir) && !(err instanceof PartLeft)) return this.#wentFrom(dir);
       return { stays: errorOf(err) };
+    }
+  }
+
+  /**
+   * Why each worktree is still there that no session in `open`, the folders of those in the window, works in: by the
+   * newest of `past`, which come newest first, that worked in it (SS12).
+   */
+  async keptFor(past: readonly StoredSession[], open: readonly string[]): Promise<Record<string, string>> {
+    const inUse = open.map(onDisk);
+    const last = new Map<string, string>();
+    for (const { cwd, sessionId } of past) {
+      const dir = this.#treeAt(cwd);
+      if (dir === null || last.has(dir) || !existsSync(dir) || inUse.some((folder) => isIn(dir, folder))) continue;
+      if (worktreeRepository(this.root, dir) !== null) last.set(dir, sessionId);
+    }
+    return Object.fromEntries(await Promise.all([...last].map(async ([dir, id]) => [id, await this.#whyKept(dir)])));
+  }
+
+  async #whyKept(dir: string): Promise<string> {
+    try {
+      const repository = worktreeRepository(this.root, dir);
+      if (repository === null) return "git doesn't know it any more";
+      const kept = await keptBy(dir, checkoutFor(dir, repository));
+      if ("stays" in kept) return kept.stays;
+      const running = await runsIn(dir);
+      if (running.length > 0) return `${running.join(", ")} still runs in it`;
+      return "nothing in it would be lost. Reopen the session and archive it to remove it";
+    } catch (err) {
+      return errorOf(err);
     }
   }
 

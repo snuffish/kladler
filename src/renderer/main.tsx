@@ -178,6 +178,7 @@ import {
 import type { RowActions } from "./window/row-menu.js";
 import { useRowOrder } from "./window/row-order.js";
 import {
+  branchLines,
   cloudRows,
   commentsOn,
   folderName,
@@ -230,6 +231,7 @@ const TICK_MS = 30_000;
 const mac = navigator.userAgent.includes("Macintosh");
 /** The Review tab's diff from main; one function, since the view reloads when it changes. */
 const reviewDiff = bridge().review.diff;
+const reviewNewer = bridge().review.newer;
 const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
 const reviewImage = bridge().review.image;
@@ -936,7 +938,8 @@ function useRows(
         status: s.status,
         age: ageOf(Math.max(0, now - s.since)),
         path: placeOf(s.info),
-        ...(s.info.worktreeOf !== undefined && { folder: shortPath(s.info.cwd) }),
+        ...((s.info.worktreeOf ?? s.info.branch) !== undefined && { folder: shortPath(s.info.cwd) }),
+        branch: branchLines(s.info, now),
         activeAt: s.info.activeAt ?? 0,
         asks: s.info.asked !== undefined && s.info.state === "running",
         done: s.info.done === true,
@@ -2552,6 +2555,7 @@ function App({ views }: { views: SessionViews }) {
               sessionId={kept.info.id}
               link={kept.info.link}
               diff={reviewDiff}
+              newer={reviewNewer}
               reviewed={reviewSent}
               send={(text) => views.send(kept.info.id, text)}
               lines={reviewLines}

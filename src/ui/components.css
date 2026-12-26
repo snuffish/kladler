@@ -334,6 +334,7 @@
 .kd-session-status,
 .kd-session-since,
 .kd-session-clash,
+.kd-session-branch,
 .kd-session-path {
   grid-column: 2 / -1;
   overflow: hidden;
@@ -376,6 +377,10 @@
 .kd-session-status[data-checked="failed"],
 .kd-session-status[data-checked="failed"] > svg {
   color: var(--error);
+}
+/* The branch its folder left, or a rebase under way there. */
+.kd-session-branch {
+  color: var(--waiting);
 }
 /* Would conflict with another session's work: a warning mark, then the words, which wrap. */
 .kd-session-clash {

@@ -28,7 +28,10 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       busy: busy.has(id),
       stopped: false,
       cards: [],
-      subagents: [{ id: "done", status: "completed" }, ...(helped.has(id) ? [{ id: "s", status: "running" }] : [])],
+      subagents: [
+        { id: "done", status: "completed" },
+        ...(helped.has(id) ? [{ id: "s", status: "running", startedAt: 5 }] : []),
+      ],
       waitingSurfaces: 0,
       context: null,
       settings: { model: "sonnet", effort: "high", mode: "plan", models: [] } as Record<string, unknown>,
@@ -114,6 +117,15 @@ describe("SessionViews", () => {
     views.sync([info("1", "starting")]);
     views.sync([info("1", "running")]);
     expect(made.get("1")?.open).toBe(2);
+  });
+
+  it("says that a session works while only a subagent does, since that one started", () => {
+    online.add("a");
+    helped.add("a");
+    const views = new SessionViews();
+    views.sync([info("a", "running")]);
+    expect(views.getSnapshot()[0]).toMatchObject({ ring: "working", status: "1 subagent works", since: 5 });
+    helped.clear();
   });
 
   it("says a session has been idle since its last turn, which may be before the window opened", () => {

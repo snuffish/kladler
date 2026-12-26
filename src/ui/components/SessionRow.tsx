@@ -33,6 +33,8 @@ interface SessionRowProps {
   clashes?: readonly Clash[] | undefined;
   /** What the folder holds that isn't committed or pushed; absent for nothing. */
   workLeft?: WorkLeft | undefined;
+  /** What happens to the folder's branch, a line each under the path; absent for nothing. */
+  branch?: readonly string[] | undefined;
   /** A plan's row (plan HO3a): its name starts with the plan strip's link icon. */
   plan?: boolean;
   /** A review session's row (RS2): its name starts with the pull request's icon, and how far it is shows whole. */
@@ -156,20 +158,32 @@ interface PathLineProps {
   /** The whole path, on hover. */
   folder?: string | undefined;
   workLeft: WorkLeft | undefined;
+  /** What happens to the folder's branch, a line each. */
+  branch?: readonly string[] | undefined;
 }
 
-/** A row's last line: where the session works, then the files not committed and the commits not pushed there. */
-export function PathLine({ path, folder, workLeft }: PathLineProps) {
+/**
+ * A row's last lines: where the session works, with the files not committed and the commits not pushed there, then what
+ * happens to that folder's branch.
+ */
+export function PathLine({ path, folder, workLeft, branch }: PathLineProps) {
   const { files, commits } = workLeft ?? { files: 0, commits: 0 };
   return (
-    <span className="kd-session-path">
-      <span className="kd-session-where" title={folder}>
-        {path}
+    <>
+      <span className="kd-session-path">
+        <span className="kd-session-where" title={folder}>
+          {path}
+        </span>
+        {workLeft === null && <LeftMark icon={PENCIL} count="?" words="Couldn't read what isn't committed or pushed" />}
+        {files > 0 && <LeftMark icon={PENCIL} count={files} words={`${counted(files, "file")} not committed`} />}
+        {commits > 0 && <LeftMark icon={ARROW_UP} count={commits} words={`${counted(commits, "commit")} not pushed`} />}
       </span>
-      {workLeft === null && <LeftMark icon={PENCIL} count="?" words="Couldn't read what isn't committed or pushed" />}
-      {files > 0 && <LeftMark icon={PENCIL} count={files} words={`${counted(files, "file")} not committed`} />}
-      {commits > 0 && <LeftMark icon={ARROW_UP} count={commits} words={`${counted(commits, "commit")} not pushed`} />}
-    </span>
+      {branch?.map((line) => (
+        <span key={line} className="kd-session-branch">
+          {line}
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -258,7 +272,7 @@ export function SessionRow(props: SessionRowProps) {
         <PushedLine pushed={pushed} />
         {props.home && <span className="kd-session-since">Brought home · {props.home}</span>}
         <ClashLines clashes={clashes} />
-        <PathLine path={path} folder={props.folder} workLeft={workLeft} />
+        <PathLine path={path} folder={props.folder} workLeft={workLeft} branch={props.branch} />
       </span>
     </button>
   );

@@ -7,7 +7,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { AtWork, Decided as Decision, ItsTurn, Since, TakenBack } from "../../shared/decided.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../chat/answer-key.js";
+import { useSingleKey } from "../answer-key.js";
 import { useAskKeys } from "../chat/ask-keys.js";
 import { answerLine, wordLine } from "../chat/said.js";
 import { decisionsIn } from "../chat/turn-steps.js";

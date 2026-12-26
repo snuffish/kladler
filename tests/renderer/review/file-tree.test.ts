@@ -1,6 +1,6 @@
 import type { FileDiff } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
-import { inListOrder, type Row, rowsOf, turn } from "../../../src/renderer/review/tree.js";
+import { filesUnder, type Holder, inListOrder, type Row, rowsOf, turn } from "../../../src/renderer/review/tree.js";
 
 const file = (path: string): FileDiff => ({
   ...{ path, status: "modified", binary: false, added: 1, removed: 0, blob: null, hunks: [] },
@@ -24,11 +24,42 @@ const drawn = (rows: Row[]) =>
       folder: () => (row.kind === "folder" ? `${row.folder.name}/` : ""),
       chapter: () => (row.kind === "chapter" ? `${row.at + 1} ${row.chapter.title} (${row.files.length})` : ""),
       generated: () => (row.kind === "generated" ? `generated (${row.files.length})` : ""),
+      whose: () => (row.kind === "whose" ? row.title : ""),
     }[row.kind]();
     return `${"  ".repeat(row.depth)}${row.kind !== "file" && !row.open ? "+" : ""}${says}`;
   });
 
 describe("rowsOf", () => {
+  it("puts the files under whose they are where sessions share the folder, this session's first, and folds each apart", () => {
+    const by = (path: string, self: boolean, ...others: string[]) => ({ ...file(path), editors: { self, others } });
+    const shared = [
+      by("src/mail.ts", false, "Refund emails"),
+      by("src/vat.ts", true),
+      by("src/both.ts", true, "Refund emails"),
+      by("dist.txt", false),
+    ];
+    expect(drawn(rowsOf(shared, null, { turned: new Set(["others: src/"]), at: 0 }))).toEqual([
+      "This session, 2",
+      "  src/",
+      "    both.ts",
+      "    vat.ts",
+      "Not known whose, 1",
+      "  dist.txt",
+      "Others in this folder, 1",
+      "  +src/",
+    ]);
+    expect(inListOrder(shared, null).map((f) => f.path)).toEqual([
+      "src/both.ts",
+      "src/vat.ts",
+      "dist.txt",
+      "src/mail.ts",
+    ]);
+    expect(filesUnder(shared, null)(rowsOf(shared, null, null)[1] as Holder).map((f) => f.path)).toEqual([
+      "src/both.ts",
+      "src/vat.ts",
+    ]);
+  });
+
   it("has each folder's folders, then its files, by name, joins a folder that holds only another, and ends on the generated files", () => {
     const rows = rowsOf(files, null, { turned: NONE, at: 0 });
     expect(drawn(rows)).toEqual([

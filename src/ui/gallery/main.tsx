@@ -1198,6 +1198,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           sessionId="1"
           link="9f2c41d7"
           diff={() => Promise.resolve(changes)}
+          newer={() => Promise.resolve(0)}
           reviewed={() => Promise.resolve()}
           open={() => Promise.resolve()}
           send={() => undefined}

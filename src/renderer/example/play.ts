@@ -2,7 +2,7 @@
 // app really has, and holds each step to what it says must show. So it is also what tells that a demonstration is right.
 
 import { DEFAULT_KEY_MAP, type KeyMap } from "../../shared/key-map.js";
-import { UNREAD_MS } from "../chat/answer-key.js";
+import { UNREAD_MS } from "../answer-key.js";
 import { isMac } from "../keys.js";
 import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";

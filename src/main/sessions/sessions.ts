@@ -18,9 +18,11 @@ import {
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { isCommitted } from "../../shared/landing.js";
+import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { disallowAdoTools } from "./ado-tools.js";
+import { checkoutOf, onDisk } from "./repository.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
@@ -129,8 +131,17 @@ export type QuietCount = { count: number; at: number };
  */
 export type WouldConflict = { files: string[] } & ({ session: string } | { branch: string; pull?: number });
 
-/** The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push. */
-export type Branch = { name: string; pushed: boolean };
+/**
+ * The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push.
+ * `rebasing` while a rebase of it is under way there.
+ */
+export type Branch = { name: string; pushed: boolean; rebasing?: true };
+
+/** The session that switched the branch of a folder it shares. */
+export type Switcher = { id: string; name: string };
+
+/** A folder that sessions share left the branch `from` at `at`: for `to` (null: none), by the session named `by`, if known. */
+export type Switched = { from: string | null; to: string | null; at: number; by: string | null };
 
 /** The checkout a worktree was made from, and the folder there that is the same place as the session's. */
 export type WorktreeOf = { checkout: string; folder: string };
@@ -245,6 +256,8 @@ export type SessionInfo = {
   folders?: string[];
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** Its number from 2 among the sessions of the same name, in the order they started; absent on the first. */
+  sameName?: number;
   /** What the worktree it works in is of, when MoonVane made that; absent for any other session. */
   worktreeOf?: WorktreeOf;
   /** Which of that one's folders it is for, kept as long; absent for the coordinator's `cwd`. */
@@ -261,8 +274,13 @@ export type SessionInfo = {
   link?: string;
   /** What a coordinator decided without you since you last looked at its conversation; absent for nothing. */
   decided?: QuietCount;
-  /** The branch in its folder, on a session in a worktree MoonVane made, or the one a queued one gets; absent until it is read, and on a detached HEAD. */
+  /**
+   * The branch in its folder, on a session in a worktree MoonVane made or in a folder that others work in too, and while
+   * one is rebased, or the one a queued one gets; absent until it is read, and on a detached HEAD.
+   */
   branch?: Branch;
+  /** Another branch came to the folder it shares, and Claude has had no turn since. */
+  switched?: Switched;
   /** Its branch has a pull request that is open in Azure DevOps, on a session a coordinator started. */
   pullOpen?: true;
   /** What it is told first, while it is queued. */
@@ -387,6 +405,8 @@ type Entry = {
   checkout: string | undefined;
   /** Its folder was gone since Claude last ran in it, so Claude is to hear that what wasn't committed is lost. */
   lostFiles: boolean;
+  /** The branch its conversation knows its folder on (null: none), while others work there; undefined until one is read. */
+  knows: string | null | undefined;
 };
 
 /** A session's `activeAt`: none while none is known. */
@@ -452,6 +472,13 @@ const FOLDER_GONE = "The session's folder is gone.";
 /** What Claude is told once it works again after that: its conversation still says that it made those edits. */
 const FOLDER_BACK =
   "Your working folder was removed while you were stopped, and is there again now. Changes you hadn't committed are most likely lost, so check with git what is there before you go on.";
+
+/** What Claude is told when another branch comes to the folder it works in. */
+function switchedText({ from, to, by }: Switched): string {
+  const who = by === null ? "" : ` by "${by}", another session that works in the same folder`;
+  const lands = to === null ? "Commits you make now land on no branch." : `Commits you make now land on ${to}.`;
+  return `Your working folder was switched from ${from ?? "a detached HEAD"} to ${to ?? "a detached HEAD"}${who}. ${lands} Ask the user before you commit or switch it back.`;
+}
 
 /** How long a folder has to be gone before its session is stopped: git takes one away for a moment as it switches branches. */
 export const GONE_MS = 2_000;
@@ -568,7 +595,17 @@ export class Sessions {
   ) {}
 
   list(): SessionInfo[] {
-    return [...this.entries.values()].map((e) => ({ ...e.info, ...(this.isHeldByFolder(e) && { finished: true }) }));
+    const named = new Map<string, number>();
+    return [...this.entries.values()].map((e) => {
+      const name = givenName(e.info);
+      const sameName = (named.get(name) ?? 0) + 1;
+      named.set(name, sameName);
+      return {
+        ...e.info,
+        ...(this.isHeldByFolder(e) && { finished: true }),
+        ...(sameName > 1 && { sameName }),
+      };
+    });
   }
 
   private isHeldByFolder({ claimed, again, settled, turning, info }: Entry): boolean {
@@ -867,6 +904,7 @@ export class Sessions {
       busy: false,
       checkout,
       lostFiles: false,
+      knows: undefined,
       ready: Promise.resolve(),
       claimed: false,
       settled: false,
@@ -1067,6 +1105,15 @@ export class Sessions {
   /** Whether Claude works in a session now: a turn of its runs. */
   working(id: string): boolean {
     return this.entry(id).turning;
+  }
+
+  /** Whether a session is at work in a folder that another works in too. */
+  workSideBySide(): boolean {
+    const working = [...this.entries.values()].filter((e) => hasWork(e.info));
+    if (!working.some((e) => e.turning)) return false;
+    // In one checkout, though maybe not in one folder of it.
+    const top = working.map((e) => ({ turning: e.turning, at: onDisk(checkoutOf(e.info.cwd)) }));
+    return top.some((one) => one.turning && top.filter((e) => e.at === one.at).length > 1);
   }
 
   /** Whether something works in a folder now: a turn of a session there, or what one started and still runs beside it. */
@@ -1294,18 +1341,47 @@ export class Sessions {
     });
   }
 
-  /** Notes on the sessions in `cwd`, a worktree MoonVane made, which branch is checked out there. */
-  noteBranch(cwd: string, branch: Branch | null): void {
+  /**
+   * Notes on the sessions in `cwd` which branch is checked out there, where their rows say it. `shared` where sessions
+   * work side by side, with the one that switched the branch since the last note: the others are told.
+   */
+  noteBranch(cwd: string, branch: Branch | null, shared?: { by: Switcher | null }): void {
     if (this.events.isGone?.(cwd)) return;
     let changed = false;
     for (const entry of this.entries.values()) {
+      if (entry.info.cwd !== cwd || entry.info.state === "queued") continue;
+      const switched = this.noteSwitch(entry, branch, shared);
       const { branch: before, ...info } = entry.info;
-      if (info.cwd !== cwd || !namesBranch(info) || info.state === "queued") continue;
-      if (JSON.stringify(before ?? null) === JSON.stringify(branch)) continue;
-      entry.info = branch ? { ...info, branch } : info;
-      changed = true;
+      const said = namesBranch(info) || shared || branch?.rebasing ? branch : null;
+      const moved = JSON.stringify(before ?? null) !== JSON.stringify(said);
+      entry.info = said ? { ...info, branch: said } : info;
+      changed ||= moved || switched;
     }
     if (changed) this.changed();
+  }
+
+  /** Tells a session that its folder is on another branch than it knows, or on that one again; whether its row changes. */
+  private noteSwitch(entry: Entry, branch: Branch | null, shared: { by: Switcher | null } | undefined): boolean {
+    const to = branch?.name ?? null;
+    const from = entry.knows;
+    entry.knows = shared ? to : undefined;
+    // Claude begins with the branch as it is.
+    if (!shared || from === undefined || from === to || entry.resume === null) return false;
+    const { switched: was, ...info } = entry.info;
+    // One that switched it knows, and what it was told before is over.
+    if (shared.by?.id === info.id) {
+      entry.info = info;
+      return was !== undefined;
+    }
+    const known = was ? was.from : from;
+    const switched = known === to ? undefined : { from: known, to, at: Date.now(), by: shared.by?.name ?? null };
+    entry.info = switched ? { ...info, switched } : info;
+    this.send(info.id, {
+      type: "context",
+      id: "branch",
+      text: switched ? switchedText(switched) : `Your working folder is on ${to ?? "no branch"} again.`,
+    });
+    return true;
   }
 
   /** Notes on a session whether the pull request of its branch is open; a gone session is left be. */
@@ -1501,6 +1577,8 @@ export class Sessions {
     const { id } = entry.info;
     if (entry.lostFiles && entry.resume !== null) this.send(id, { type: "context", id: "folder", text: FOLDER_BACK });
     entry.lostFiles = false;
+    const { switched } = entry.info;
+    if (switched) this.send(id, { type: "context", id: "branch", text: switchedText(switched) });
     if (entry.firstMessage !== null) this.send(id, { type: "write", id: "first", text: entry.firstMessage });
     if (entry.brief === null) return;
     const text = this.events.beforeBrief?.(id) ?? null;
@@ -1629,7 +1707,9 @@ export class Sessions {
     if (entry.turning === turning) return;
     entry.turning = turning;
     if (turning) entry.settled = false;
-    entry.info = { ...entry.info, activeAt: Date.now() };
+    // Claude has what it was told with this turn, so the row and the chat needn't say it any more.
+    const { switched: _, ...info } = entry.info;
+    entry.info = { ...(turning ? info : entry.info), activeAt: Date.now() };
     this.changed();
   }
 

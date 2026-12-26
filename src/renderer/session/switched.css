@@ -1,0 +1,12 @@
+/* On the message box's own ground, as a part of it. */
+.kd-switched {
+  flex: none;
+  padding: var(--space-4) var(--space-4) 0 var(--space-6);
+  background: var(--pick-surface);
+}
+.kd-switched > p {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--focus-width) solid var(--waiting);
+  background: var(--waiting-surface);
+}

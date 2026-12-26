@@ -140,7 +140,7 @@ async function setup(...names: string[]) {
       ...{ sessions: () => sessions, file, landed: join(root, "landed.json"), failed, pushed, committed },
       ...{ pulls: landingPulls(() => devOps), brief: async (id) => `Do ${nameOf(id)}.` },
       pullOpen: (id, is) => sessions.notePullOpen(id, is),
-      ...{ nameOf: (id) => nameOf(id), cardWaits: (id) => cards.has(id) },
+      ...{ nameOf: (id) => nameOf(id), titleOf: (id) => nameOf(id), cardWaits: (id) => cards.has(id) },
       changed: (_id, landings) => void told.push(...landings),
     });
   let landings = open();

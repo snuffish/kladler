@@ -7,7 +7,7 @@ import { findTranscript } from "@moonvane/core/cwd";
 import { git } from "@moonvane/core/diff";
 import { isObject } from "@moonvane/core/json-file";
 import { azureRepoOf, originOf } from "../plans/phase-checks.js";
-import type { SessionInfo } from "../sessions/sessions.js";
+import { namesBranch, type SessionInfo } from "../sessions/sessions.js";
 
 type AzureRepo = NonNullable<ReturnType<typeof azureRepoOf>>;
 type ItemSession = SessionInfo & { item: NonNullable<SessionInfo["item"]> };
@@ -28,13 +28,13 @@ function branchFromTranscript(transcript: string): string | null {
   return last;
 }
 
-/** The branch a session worked on: its worktree branch if known, else the last gitBranch in its transcript. */
+/** The branch a session worked on: its worktree branch if known (in a shared folder it can be another's), else the last gitBranch in its transcript. */
 export async function branchOfSession(
   session: SessionInfo,
   claude: string | null,
   projects: string,
 ): Promise<string | null> {
-  if (session.branch?.name) return session.branch.name;
+  if (session.branch && namesBranch(session)) return session.branch.name;
   if (claude === null) return null;
   try {
     return branchFromTranscript(await readFile(findTranscript(claude, projects), "utf8"));

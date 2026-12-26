@@ -81,6 +81,12 @@ that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issue
 The `AC-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *1 · The change is in the card* that
 Snuffish picked for [#1939](https://github.com/snuffish-labs/moonvane/issues/1939).
 
+The `RN-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after the recommended directions of round two
+that Snuffish picked for [#1934](https://github.com/snuffish-labs/moonvane/issues/1934): `RN-newer`, `RN-shared` and `RN-deleted` are
+Review while files change, in a shared folder and of a deleted file; `RN-branch` has a switched branch, a subagent at work and a
+rebase on the rows and the line over the message box; `RN-commands` is Needs you and `RN-kept` History. The build's words win in
+`RN-newer`, which can't know that it was Claude.
+
 The `QA-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *2 · ⌘Q asks first, and can wait*
 that Snuffish picked for [#1940](https://github.com/snuffish-labs/moonvane/issues/1940): the question, MoonVane waiting for the
 sessions, and the window after Quit now.

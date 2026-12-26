@@ -16,7 +16,7 @@ import type { MoonVaneBridge } from "../../shared/ipc.js";
 import type { FolderNotes, Note, RepositoryNotes } from "../../shared/notes.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../chat/answer-key.js";
+import { useSingleKey } from "../answer-key.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { RowWords } from "../surface/primitives.js";

@@ -1,6 +1,6 @@
 import { Button } from "../../ui/components/Button.js";
+import { useSingleKey } from "../answer-key.js";
 import { isMac, modKey } from "../keys.js";
-import { useSingleKey } from "./answer-key.js";
 import { knownError } from "./known-errors.js";
 
 /** A session that stopped, and stays so until you start it again. */

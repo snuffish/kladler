@@ -184,6 +184,33 @@
   flex-direction: column;
   min-width: 0;
 }
+.kd-review-whose {
+  margin: 0 0 var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-review-whose > strong {
+  color: var(--fg);
+}
+/* The files have changed since the review read them (SS2), as what asks in the chat looks. */
+.kd-review-newer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-4) calc(var(--ruler) + var(--space-4)) 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--focus-width) solid var(--waiting);
+  background: var(--waiting-surface);
+}
+.kd-review-newer > p {
+  margin: 0;
+}
+.kd-review-newer > .kd-review-newer-why {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
 /* The diffs and the overview ruler at their right (RX16). */
 .kd-review-ruled {
   /* The find box stands over the diffs at their top right. */

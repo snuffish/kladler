@@ -182,6 +182,11 @@ button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* An approval's row is the command it would run (SS12), as tall as the rows with words. */
+.kd-needs-row-command {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
 /* A long name or title leaves the entry's own words half the row, and is cut before how long it has waited. */
 .kd-needs-row-about {
   display: flex;

@@ -19,6 +19,22 @@ export const wholeLines = <T extends Spot>({ part: _, ...lines }: T): Omit<T, "p
  */
 export type DraftComment = Spot & { text: string; before?: string[] };
 
+/**
+ * `d` where the lines it was written on stand in the file now, `lines`: the nearest place that has them all. It stays
+ * where it is when they are gone, and names them to Claude all the same.
+ */
+export function movedTo<D extends DraftComment>(d: D, lines: readonly string[]): D {
+  const { before } = d;
+  if (d.removed || !before || before.length === 0) return d;
+  const isAt = (at: number) => before.every((text, i) => lines[at - 1 + i] === text);
+  const places = lines.flatMap((_, i) => (isAt(i + 1) ? [i + 1] : []));
+  const [first, ...more] = places;
+  if (first === undefined) return d;
+  const line = more.reduce((best, at) => (Math.abs(at - d.line) < Math.abs(best - d.line) ? at : best), first);
+  if (line === d.line) return d;
+  return { ...d, line, ...(d.end !== undefined && { end: d.end + line - d.line }) };
+}
+
 /** How many comments are on each file, by its path; one on the whole pull request is on none. */
 export function commentsByFile(comments: readonly { path: string | null }[]): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();

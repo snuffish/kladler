@@ -1,4 +1,4 @@
-import type { Card, ImageInput, UsageInfo } from "@moonvane/core/protocol";
+import type { Card, ImageInput, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
 import type { UnsentMessage } from "../../shared/ipc.js";
@@ -47,6 +47,10 @@ export interface SessionSnapshot extends SessionStatus {
   /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
   starting: boolean;
 }
+
+/** When the first of the subagents that work now started. */
+const startedFirst = (list: readonly SubagentInfo[]) =>
+  Math.min(...list.filter((a) => a.status === "running").map((a) => a.startedAt));
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.info === b.info &&
@@ -377,12 +381,16 @@ export class SessionViews {
 
   private snapOf(view: View, info: SessionInfo): SessionSnapshot {
     const { state, cut, unsent, taken } = view.session.getSnapshot();
-    const { ring, status } = rowStatus(info, state, { cut, drafted: unsent.length > 0 || taken !== null });
+    const agents = agentsAtWork(state.subagents);
+    const { ring, status } = rowStatus(info, state, { cut, drafted: unsent.length > 0 || taken !== null, agents });
     const changed = status === view.snap.status ? view.snap.since : Date.now();
     // Idle since its last turn, which main keeps across launches, not since the window opened.
     const before = ((status.startsWith("Idle") || cut !== null) && info.activeAt) || changed;
     // Also after a relaunch, and for one question right after another.
-    const since = status === ASKED_YOU && asksYou(info) ? info.asked.at : before;
+    const asked = status === ASKED_YOU && asksYou(info) ? info.asked.at : before;
+    // Where only subagents work: since the first of them started, however many are left.
+    const helped = agents > 0 && ring === "working" && !state.busy;
+    const since = helped ? startedFirst(state.subagents) : asked;
     const approval = state.cards.find((c) => c.kind === "approval");
     const proposal = state.cards.find((c) => c.kind === "proposal");
     return {

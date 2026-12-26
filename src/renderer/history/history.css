@@ -168,6 +168,14 @@
   color: var(--fg-2);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
+.kd-history-kept {
+  color: var(--waiting);
+}
+.kd-history-kept-why {
+  margin: var(--space-2) 0;
+  font: var(--text-sm) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
 /* Section heads as the board's caps: a mono label with space above, so Started with and Last messages read apart. */
 .kd-history-preview-head {
   margin: var(--space-2) 0 0;

@@ -34,6 +34,7 @@ const nothing = () => Promise.resolve([]);
 function openSession(files: FileDiff[], lines: string[] = [], send: () => void = () => undefined) {
   render(
     <ReviewView
+      newer={() => Promise.resolve(0)}
       onChat={() => undefined}
       {...{ revert: refused, open: refused, reviewed: refused, send }}
       diff={() => Promise.resolve(files)}

@@ -158,6 +158,7 @@ function PlainRow({ session, kbd, listed, called, pinned, takes, ...p }: PlainRo
         checked={session.checked}
         since={session.since}
         clashes={session.clashes}
+        branch={session.branch}
         workLeft={session.workLeft}
         plan={session.earlierPhases !== undefined}
         pull={session.pull === true}
@@ -219,7 +220,12 @@ function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
         {row.focus.name} +{more} <span className="kd-workspace-tag">{tag}</span>
       </span>
       <span className="kd-session-status">{summaryOf(row.sessions)}</span>
-      <PathLine path={row.focus.path} folder={row.focus.folder} workLeft={row.focus.workLeft} />
+      <PathLine
+        path={row.focus.path}
+        folder={row.focus.folder}
+        workLeft={row.focus.workLeft}
+        branch={row.focus.branch}
+      />
     </span>
   );
 }
@@ -383,7 +389,7 @@ export function WorkspaceRow({
               <StatusLine status={s.status} age={s.age} pull={s.pull} own={s.own} checked={s.checked} />
               <SinceLine since={s.since} />
               <ClashLines clashes={s.clashes} />
-              <PathLine path={s.path} folder={s.folder} workLeft={s.workLeft} />
+              <PathLine path={s.path} folder={s.folder} workLeft={s.workLeft} branch={s.branch} />
             </span>
             {/* The rail's row has no room for the key, which opens the session the row focuses. */}
             {words && kbd && s.id === row.focus.id && <Kbd keys={kbd} />}

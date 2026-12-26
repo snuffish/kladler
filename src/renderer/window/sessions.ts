@@ -6,6 +6,7 @@ import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
 import { asksYou, cloudEnded, cloudSaid, pushedSince, pushWords } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
+import { nameOf } from "../../shared/session-name.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -132,6 +133,8 @@ export function ownRow(row: SessionEntry, own: ReviewPull, comments: readonly Ne
   return { ...there, ring: "waiting", status: `Needs you · ${counted(n, "new comment")}` };
 }
 
+export { nameOf };
+
 /** The folder's own name, which names a session the user hasn't renamed. */
 export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
@@ -141,33 +144,56 @@ export function folderName(cwd: string): string {
 export const repositoryAt = (repository: string, branch: string | undefined) =>
   branch ? `${folderName(repository)} @ ${branch}` : folderName(repository);
 
-/** Where a session works on its row: its work item, then its folder, or the repository and branch of its worktree. */
+/**
+ * What a row says of its folder's branch, a line each: that it was another until someone switched it, and that a rebase
+ * is under way there.
+ */
+export function branchLines({ switched, branch }: Pick<SessionInfo, "switched" | "branch">, now: number): string[] {
+  const lines: string[] = [];
+  if (switched) {
+    const age = ageOf(Math.max(0, now - switched.at));
+    const was = switched.from ?? "on no branch";
+    lines.push(age === "now" ? `Was ${was} until just now` : `Was ${was} until ${age} ago`);
+  }
+  if (branch?.rebasing) lines.push("Rebase under way");
+  return lines;
+}
+
+/** Where a session works on its row: its work item, then its folder, or the repository or folder and its branch. */
 export function placeOf({
   cwd,
   item,
   worktreeOf,
   branch,
 }: Pick<SessionInfo, "cwd" | "item" | "worktreeOf" | "branch">) {
-  const at = worktreeOf === undefined ? shortPath(cwd) : repositoryAt(worktreeOf.checkout, branch?.name);
+  const named = worktreeOf !== undefined || branch !== undefined;
+  const at = named ? repositoryAt(worktreeOf?.checkout ?? cwd, branch?.name) : shortPath(cwd);
   return item ? `#${item.id}, ${at}` : at;
 }
 
 /**
- * A session's name: its pull request's for a review, else the one the user gave it, else that of your own pull request it
- * works on, else the work item's it was started from, else what Claude Code says it is about, else its folder's.
+ * What a session has from before MoonVane closed, how that cut its turn off and that what you had written is a draft, and
+ * how many subagents work in it now.
  */
-export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull" | "own" | "item">): string {
-  if (info.pull) return `!${info.pull.id} ${info.pull.title}`;
-  if (info.own && !info.title) return `!${info.own.id} ${info.own.title}`;
-  return info.title ?? info.item?.title ?? info.task ?? folderName(info.cwd);
+type Beside = { cut: CutBy | null; drafted: boolean; agents: number };
+
+/** What the row of a session says that does nothing. */
+function idleWords(info: Pick<SessionInfo, "startedBy" | "coordinator">, cut: CutBy | null, drafted: boolean): string {
+  // A coordinator hears of its sessions that were cut off, and its row counts those that are idle.
+  const heard = cut === null || info.startedBy !== undefined || info.coordinator !== undefined;
+  const words = heard ? "Idle" : stoppedWords({ cut });
+  return drafted ? `${words} · draft` : words;
 }
 
-/** What a session has from before MoonVane closed: how that cut its turn off, and that what you had written is a draft. */
-type Kept = { cut: CutBy | null; drafted: boolean };
+const helpedBy = (agents: number): SessionStatus => ({
+  ring: "working",
+  status: agents === 1 ? "1 subagent works" : `${agents} subagents work`,
+});
 
 /**
  * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
- * where it would say Idle: a card, a screen or a turn still shows, since each is something going on in it. A push you
+ * where it would say Idle: a card, a screen, a turn or a subagent that works on after one still shows, since each is
+ * something going on in it. A push you
  * haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
  * A coordinator's session that asks in its chat waits for you, where another's question is only in Needs you.
  */
@@ -187,7 +213,7 @@ export function rowStatus(
     | "coordinator"
   >,
   state: SessionState,
-  { cut, drafted }: Kept = { cut: null, drafted: false },
+  { cut, drafted, agents }: Beside = { cut: null, drafted: false, agents: 0 },
 ): SessionStatus {
   if (info.push) return { ring: "waiting", status: `Needs you · ${pushWords(info.push)}` };
   const ended = endedWords(info);
@@ -200,13 +226,9 @@ export function rowStatus(
   if (over) return over;
   if (info.readingPush) return { ring: "working", status: "Working" };
   if (asksYou(info)) return { ring: "waiting", status: ASKED_YOU };
+  if (agents > 0) return helpedBy(agents);
   if (info.done) return { ring: "done", status: "Done" };
-  // A coordinator hears of its sessions that were cut off, and its row counts those that are idle.
-  const words =
-    cut === null || info.startedBy !== undefined || info.coordinator !== undefined
-      ? status.status
-      : stoppedWords({ cut });
-  return { ring: "idle", status: drafted ? `${words} · draft` : words };
+  return { ring: "idle", status: idleWords(info, cut, drafted) };
 }
 
 /** Where a pull request's session works, in place of its worktree's path. */

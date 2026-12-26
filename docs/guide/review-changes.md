@@ -35,9 +35,13 @@ flowchart LR
 | Not committed | Your last commit; an empty session's **Review** opens this one |
 
 The first four leave out what came in from `main` in the meantime, such as by a pull or a merge, and keep the
-session's own work once its pull request is merged and pulled back. They show what changed in the folder, so
-sessions that share a folder show each other's changes, and yours
-([decision 0076](../decisions/0076-review-leaves-out-main.md)).
+session's own work once its pull request is merged and pulled back
+([decision 0076](../decisions/0076-review-leaves-out-main.md)). They show what changed in the folder, yours too.
+
+When other sessions work in the same folder, the file list has a part for each: **This session**, **Not known whose**
+and **Others in this folder**. MoonVane knows whose a file is by the edits Claude made in each session. A file that a
+command changed, or you, is not known. A line over the diff of another session's file names that session. You can't
+revert it from here, and **Approve** is off when only such files have changed.
 
 Untracked files count, and your own staging is left alone ([decision 0009](../decisions/0009-diff-snapshots.md)).
 
@@ -92,6 +96,12 @@ is after. Click one to see it at full size; Esc closes it. Other binary files sa
 A file with more than 1,000 changed lines starts folded as _Large diff_, and a generated file as _Generated_. Press
 **Show** to read it.
 
+## When files change while you read
+
+Review shows the files as they were when it read them, and nothing moves while you read. When some have changed since, a
+line over the diffs says how many. Press R, or **Show the newest**, to read them again. A draft goes along to where its
+lines are now. While you write a comment, add or cancel it first.
+
 ## Comment and send
 
 1. Press **+** beside a line, or its number, and write a comment. For a word or any other part of the code, select it
@@ -113,7 +123,8 @@ committed and pushed, a line over the files says so.
 ## Undo one change
 
 **Revert hunk** takes one hunk back out of the file, after you confirm with **Revert**. It changes the file, not
-git's index, and fails if the file no longer matches the hunk.
+git's index, and fails if the file no longer matches the hunk. A file Claude deleted has **Bring the file back** there
+instead, and a new one has **Remove the file**.
 
 ## Review a cloud session
 

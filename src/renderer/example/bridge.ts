@@ -46,7 +46,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Entry, PastAsk, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
-import type { MoonVaneBridge, PastSession, SettingsSnapshot, UnsentMessage } from "../../shared/ipc.js";
+import type { MoonVaneBridge, PastSession, SessionDiff, SettingsSnapshot, UnsentMessage } from "../../shared/ipc.js";
 import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
 import type { FolderNotes } from "../../shared/notes.js";
@@ -123,7 +123,7 @@ export type BridgeData = {
   linkables?: Linkable[];
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
-  diffs: FileDiff[];
+  diffs: SessionDiff[];
   /** History's preview of every past session; a question about Safari without it. */
   preview?: SessionPreview;
   /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
@@ -192,6 +192,10 @@ export type BridgeData = {
   pushRead?: PushRead;
   /** What sessions hadn't been sent when MoonVane last closed, by their ids; nothing without. */
   waited?: Record<string, UnsentMessage[]>;
+  /** How many files have changed since the shown session's review read them; none without. */
+  newer?: number;
+  /** Why a past session's worktree is still there, by the session's id. */
+  keptWorktrees?: Record<string, string>;
   /** Needs you's Earlier list; empty without. */
   earlier?: PastAsk[];
   /** The sidebar's workspaces; without, each session has a row of its own. */
@@ -474,11 +478,13 @@ export function installBridge(data: BridgeData): void {
       reopen: refused,
       continueFrom: refused,
       bringBack: async () => undefined,
+      kept: async () => data.keptWorktrees ?? {},
       plans: async () => data.pastPlans ?? [],
     },
     review: {
       diff: async () => diffs,
       changed: async () => [],
+      newer: async () => data.newer ?? 0,
       reviewed: async () => undefined,
       lines: async (_session, blob) => linesOf(diffs, blob),
       image: async (_session, blob) => data.images?.[blob] ?? refused(),

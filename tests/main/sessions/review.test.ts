@@ -55,6 +55,53 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "session"))).toEqual(["first-turn.txt", "second-turn.txt"]);
   });
 
+  it("says who edited each file where others work in the folder, by its old name too, and asks from the scope's start", async () => {
+    const cwd = repo();
+    const since: (number | null)[] = [];
+    let committed: ReadonlyMap<string, number> | undefined;
+    const by: Record<string, { self: boolean; others: string[] }> = { "a.txt": { self: false, others: ["Refund"] } };
+    const reviews = new Reviews(async (_id, at, files) => {
+      since.push(at);
+      committed = files;
+      return (path) => by[path] ?? { self: false, others: [] };
+    });
+    const before = Math.floor(Date.now() / 1000) * 1000;
+    await reviews.track("1", cwd);
+    renameSync(join(cwd, "a.txt"), join(cwd, "b.txt"));
+    const [file] = await reviews.diff("1", "session");
+    expect(file).toMatchObject({ path: "b.txt", editors: { self: false, others: ["Refund"] } });
+    // The session did nothing itself, so its row says nothing of the other's file.
+    by["b.txt"] = { self: false, others: ["Refund"] };
+    writeFileSync(join(cwd, "b.txt"), "a\nmore\n");
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 0, removed: 0 });
+    since.pop();
+    await reviews.diff("1", "uncommitted");
+    expect(since[0]).toBeGreaterThanOrEqual(before);
+    expect(since[1]).toBeNull();
+    // What was committed isn't in it, nor who edited it until then.
+    const time = Number(git(cwd, "log", "-1", "--format=%ct")) * 1000;
+    expect(committed?.get("a.txt")).toBe(time);
+    await reviews.diff("1", "branch");
+    expect(since[2]).toBe(time);
+  });
+
+  it("counts the files that changed after Review read them, committed or not", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "read.txt"), "1\n");
+    expect(await reviews.newer("1")).toBe(0);
+    await reviews.diff("1", "session");
+    expect(await reviews.newer("1")).toBe(0);
+    writeFileSync(join(cwd, "read.txt"), "2\n");
+    writeFileSync(join(cwd, "new.txt"), "2\n");
+    git(cwd, "add", "--all");
+    git(cwd, "commit", "-q", "-m", "more");
+    expect(await reviews.newer("1")).toBe(2);
+    await reviews.diff("1", "session");
+    expect(await reviews.newer("1")).toBe(0);
+  });
+
   it("counts the lines added and removed since you looked, or since the session started", async () => {
     const cwd = repo();
     writeFileSync(join(cwd, ".gitignore"), "dist/\n");

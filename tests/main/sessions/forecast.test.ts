@@ -226,6 +226,30 @@ describe("which sessions' work would conflict", () => {
     expect(objects()).toBe(before);
   });
 
+  it("compares again once you commit in a terminal, with no turn that ended (SS12)", async () => {
+    const [main, a, b] = repo("a", "b") as [string, string, string];
+    writeFileSync(join(a, "needs-you.ts"), "one\nA\nthree\n");
+    writeFileSync(join(b, "needs-you.ts"), "one\nB\nthree\n");
+    const { forecasts, said, compared } = setup({ "1": a, "2": b, "3": main });
+    await said({ "1": [{ session: "2", files: ["needs-you.ts"] }], "2": [{ session: "1", files: ["needs-you.ts"] }] });
+    await compared(1);
+    forecasts.look();
+    writeFileSync(join(a, "needs-you.ts"), "one\nB\nthree\n");
+    git(a, "commit", "-q", "-am", "Take b's line");
+    await vi.waitFor(
+      () => {
+        forecasts.look();
+        return said({});
+      },
+      { timeout: 8000 },
+    );
+    // Nothing moved since, so nothing is compared.
+    await compared(2);
+    forecasts.look();
+    await new Promise((done) => setTimeout(done, 200));
+    await compared(2);
+  });
+
   it("marks a session whose work would conflict with the branch it lands on, with the pull request that moved it", async () => {
     const [main, a] = repo("a") as [string, string];
     const { forecasts, said, failed, compared } = setup({ "1": a });

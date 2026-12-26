@@ -1,5 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -302,6 +313,33 @@ describe("revertHunk", () => {
     expect(read(cwd, "a.txt")).toBe(`${lines(5).replace("line 3", "THREE")}\n`);
   });
 
+  it("brings a deleted file back as it was, and removes a new one", async () => {
+    const cwd = repo({ "gone.sh": "#!/bin/sh\necho hi" });
+    chmodSync(join(cwd, "gone.sh"), 0o755);
+    git(cwd, "commit", "-qam", "a program");
+    rmSync(join(cwd, "gone.sh"));
+    mkdirSync(join(cwd, "new"));
+    writeFileSync(join(cwd, "new", "a.txt"), "a\n");
+    const [gone, made] = await diffSince(cwd, "HEAD");
+    await revertHunk(cwd, "gone.sh", hunkOf(gone?.hunks[0]));
+    expect(read(cwd, "gone.sh")).toBe("#!/bin/sh\necho hi");
+    expect(statSync(join(cwd, "gone.sh")).mode & 0o111).toBe(0o111);
+    await revertHunk(cwd, "new/a.txt", hunkOf(made?.hunks[0]));
+    expect(existsSync(join(cwd, "new", "a.txt"))).toBe(false);
+  });
+
+  it("neither writes over a file that is there again nor removes one with other content", async () => {
+    const cwd = repo({ "gone.txt": "a\n" });
+    rmSync(join(cwd, "gone.txt"));
+    writeFileSync(join(cwd, "new.txt"), "1\n");
+    const [gone, made] = await diffSince(cwd, "HEAD");
+    writeFileSync(join(cwd, "gone.txt"), "mine\n");
+    writeFileSync(join(cwd, "new.txt"), "1\n2\n");
+    await expect(revertHunk(cwd, "gone.txt", hunkOf(gone?.hunks[0]))).rejects.toThrow(/no longer matches/);
+    await expect(revertHunk(cwd, "new.txt", hunkOf(made?.hunks[0]))).rejects.toThrow(/no longer matches/);
+    expect([read(cwd, "gone.txt"), read(cwd, "new.txt")]).toEqual(["mine\n", "1\n2\n"]);
+  });
+
   it("refuses a path outside the repository and a hunk it can't read", async () => {
     const cwd = repo({ "a.txt": "a\n" });
     const hunk = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [{ kind: "add", text: "a" }] };
@@ -309,6 +347,7 @@ describe("revertHunk", () => {
     await expect(revertHunk(cwd, "/etc/hosts", hunkOf(hunk))).rejects.toThrow("Not a path in the repository");
     expect(() => hunkOf({ ...hunk, oldStart: -1 })).toThrow("can't read");
     expect(() => hunkOf({ ...hunk, lines: [{ kind: "add", text: "a\n+b" }] })).toThrow("can't read");
+    expect(() => hunkOf({ ...hunk, whole: { change: "added", mode: "100644\n+x" } })).toThrow("can't read");
     expect(() => hunkOf(null)).toThrow("can't read");
   });
 });

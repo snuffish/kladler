@@ -3,7 +3,7 @@
 
 import type { Card, CardAnswer } from "@moonvane/core/protocol";
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { UNREAD_MS } from "./answer-key.js";
+import { UNREAD_MS } from "../answer-key.js";
 import { CardView } from "./Cards.js";
 import { slideBack, slideOut } from "./motion.js";
 import { waitedFor } from "./waiting.js";

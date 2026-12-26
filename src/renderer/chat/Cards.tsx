@@ -15,8 +15,8 @@ import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { Change, isLong } from "../../ui/components/Change.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
+import { useAnswerKey, useSingleKey } from "../answer-key.js";
 import { isMac, modKey } from "../keys.js";
-import { useAnswerKey, useSingleKey } from "./answer-key.js";
 import { Proposal } from "./Proposal.js";
 
 /** An AskUserQuestion, or a question of a coordinator's own: its questions one at a time, sent together after the last. */

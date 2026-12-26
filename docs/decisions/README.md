@@ -130,6 +130,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1979. A drawing with code keeps its pictures in its own process](1979-a-drawing-keeps-its-pictures-in-its-own-process.md) | Accepted | 2026-12-26 |
 | [1983. Off stops every drawing with code](1983-off-stops-every-drawing-with-code.md) | Accepted | 2026-12-26 |
 | [1984. A drawing with code makes no sound, and says where it tried to go](1984-a-drawing-makes-no-sound-and-stays.md) | Accepted | 2026-12-26 |
+| [2015. Who edited a file and who switched the branch is read from the transcripts](2015-whose-work-is-read-from-the-transcripts.md) | Accepted | 2026-12-26 |
 
 ## Adding a record
 

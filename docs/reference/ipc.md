@@ -181,6 +181,7 @@ sending to the page, which listens with `on`.
 | `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. |
 | `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
 | `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
+| `review:newer` | ask | `review.newer(sessionId)` | How many files have changed since Review last read the session's folder. |
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:image` | ask | `review.image(sessionId, blob)` | A changed picture's bytes in base64, as it is now or was before. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |
@@ -259,6 +260,7 @@ sending to the page, which listens with `on`.
 | `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
 | `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place; a review session's goes to its pull request's one session, and fails once the pull request has left the inbox. |
 | `history:bring-back` | ask | `history.bringBack(sessionId)` | Puts back the worktree that archiving a session removed, before Back to CLI copies a command that goes there; does nothing for any other folder. |
+| `history:kept` | ask | `history.kept()` | Why each worktree MoonVane made is still there with no session in it, by the last session that worked there. |
 | `history:continue` | ask | `history.continueFrom(sessionId)` | Continues it in a new session; refuses a review session, since a pull request has one. |
 | `history:plans` | ask | `history.plans()` | Plans run as phases, each phase's session, tokens and handoff. |
 | `usage:days` | ask | `spendByDay()` | Spend per day, for the usage popover. |

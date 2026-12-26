@@ -18,7 +18,7 @@ import type { MoonVaneBridge } from "../../shared/ipc.js";
 import { type Landing, shownIn } from "../../shared/landing.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
-import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
+import { useAnswerKey, useSingleKey } from "../answer-key.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import type { SessionSnapshot } from "../session/session-views.js";

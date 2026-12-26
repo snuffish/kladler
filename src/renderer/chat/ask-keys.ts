@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { layerOpen } from "../../ui/sheet-open.js";
+import { UNREAD_MS } from "../answer-key.js";
 import { pressed, typing } from "../keys.js";
-import { UNREAD_MS } from "./answer-key.js";
 
 /** What each key of a question does. */
 export type AskActs = Partial<Record<"Enter" | "e" | "i" | "o" | "Escape", () => void>>;
