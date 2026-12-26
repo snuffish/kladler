@@ -178,3 +178,54 @@ it("knows whose pull request it is where sessions of two items share a folder on
   await named.look(synced([{ ...PULL, source: "feature/202-refunds" }]));
   expect(whens(named)).toEqual(["202 opened"]);
 });
+
+it("offers a pull request from the first session's branch when the shared folder is on the second's", async () => {
+  const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  const { sessionBranch } = await import("../../../src/main/pulls/follows.js");
+  const second = { organization: "acme", project: "shop", id: 202, title: "Refunds" };
+  const { cwd, open } = started([{ id: "s2", item: second }]);
+  // Make a commit so two local branches exist, then switch the folder to the second session's branch.
+  execFileSync("git", ["-C", cwd, "config", "user.email", "t@example.com"]);
+  execFileSync("git", ["-C", cwd, "config", "user.name", "Test"]);
+  execFileSync("git", ["-C", cwd, "checkout", "-q", "-B", "fix/rounding"]);
+  execFileSync("git", ["-C", cwd, "commit", "-q", "--allow-empty", "-m", "first"]);
+  execFileSync("git", ["-C", cwd, "checkout", "-q", "-b", "feat/refunds"]);
+
+  const projects = mkdtempSync(join(tmpdir(), "follows-projects-"));
+  try {
+    const slug = join(projects, "proj");
+    mkdirSync(slug);
+    const id1 = "11111111-1111-4111-8111-111111111111";
+    const id2 = "22222222-2222-4222-8222-222222222222";
+    writeFileSync(
+      join(slug, `${id1}.jsonl`),
+      `${JSON.stringify({ type: "user", gitBranch: "main" })}\n${JSON.stringify({ type: "assistant", gitBranch: "fix/rounding" })}\n`,
+    );
+    writeFileSync(join(slug, `${id2}.jsonl`), `${JSON.stringify({ type: "assistant", gitBranch: "feat/refunds" })}\n`);
+    const claudeOf = (id: string) => (id === "s1" ? id1 : id2);
+
+    const { set, follow, log } = started();
+    const s1 = { id: "s1", cwd, item: { ...ITEM, project: "shop", title: "Retry" } } as unknown as SessionInfo;
+    const s2 = { id: "s2", cwd, item: second } as unknown as SessionInfo;
+    const follows = new Follows({
+      file: join(cwd, "pull-follows-shared.json"),
+      sessions: () => [s1, s2],
+      branchOf: (s) => sessionBranch(s, claudeOf(s.id), projects),
+      asks: () => set.asks,
+      follow,
+      endOf: async () => set.end,
+      onChange: () => {},
+      log,
+    });
+    await follows.look(synced([{ ...PULL, source: "fix/rounding" }]));
+    expect(whens(follows)).toEqual(["9106 opened"]);
+
+    // A numbered branch that isn't currently checked out also matches even without a transcript branch.
+    execFileSync("git", ["-C", cwd, "branch", "feature/202-refunds"]);
+    const numbered = open();
+    await numbered.look(synced([{ ...PULL, id: 49, source: "feature/202-refunds" }]));
+    expect(whens(numbered)).toEqual(["202 opened"]);
+  } finally {
+    rmSync(projects, { recursive: true, force: true });
+  }
+});

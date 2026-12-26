@@ -250,6 +250,9 @@ describe("servePulls IPC handlers", () => {
     const failed = { posted: 1, settled: 0, error: "No access", unsure: false };
     h.devOps.post.mockResolvedValueOnce(failed);
     expect(await h.invoke("pulls:post", review)).toEqual(failed);
+    const newer = { head: "b", by: "Anna", commits: [], range: { from: 1, to: 2 }, landings: [] };
+    h.devOps.post.mockResolvedValueOnce({ posted: 0, settled: 0, error: null, unsure: false, newer });
+    await h.invoke("pulls:post", review);
     expect(h.reviewSent).not.toHaveBeenCalled();
     await h.invoke("pulls:post", review);
     expect(h.reviewSent).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY);

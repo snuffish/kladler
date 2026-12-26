@@ -3,6 +3,7 @@
 
 import { cloudEnded, saidOnBranch } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
+import { taskPart } from "../../shared/home-task.js";
 import type { Apart } from "../coordinator/worktrees.js";
 import type { CloudSession, Home } from "./cloud-sessions.js";
 import type { CloudWork } from "./cloud-watch.js";
@@ -98,7 +99,7 @@ export function homeBrief(
   return [
     `This worktree is on the branch ${branch}, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.`,
     ...(home ? ["I brought it home before, so this worktree may have changes that aren't committed."] : []),
-    `Its task was:\n\n${session.task.trim()}`,
+    taskPart(session.task),
     ...pushedWords(work, home, before),
     ...(pull ? [`Its ${pullName(pull)}: ${pull.url}`] : []),
     ...(said

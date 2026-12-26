@@ -20,7 +20,7 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - ⌘1–9 opens the session a row focuses.
 - A [cloud session](run-work-in-the-cloud.md) has a row of its own before the workspaces. Once you
   [bring it home](run-work-in-the-cloud.md#bring-it-home) its row says **Brought home** and when, and the session that goes
-  on with it here is a row like any other, named the same and with the repository and branch as its folder.
+  on with it here stands under it as **On this computer**, and moves with it. It can't be dragged.
 - The button beside **WORKSPACES** sorts the rows: **Your order**, or **Recent activity**, the one where Claude last
   started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
 - A workspace that needs you moves to the top, whatever the order. **Pin workspace**, in a row's right-click menu, keeps
