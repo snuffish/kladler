@@ -120,10 +120,11 @@ export class SessionViews {
     const ids = new Set(list.map((info) => info.id));
     for (const [id, view] of this.views) {
       if (ids.has(id)) continue;
-      view.unsubscribe();
-      view.session.close();
+      // Remove before closing the client so listeners fired by close() see the session as gone, not idle.
       this.views.delete(id);
       this.archived.add(id);
+      view.unsubscribe();
+      view.session.close();
     }
     for (const listed of list) {
       const known = this.views.get(listed.id);
@@ -179,6 +180,19 @@ export class SessionViews {
     const view = this.views.get(id);
     if (!view) throw new Error(`No session ${id}`);
     return view.session;
+  }
+
+  /** Whether session `id` is still in the window's list. */
+  has(id: string): boolean {
+    return this.views.has(id);
+  }
+
+  /** Whether session `id` is running and currently mid-turn. */
+  isBusy(id: string): boolean {
+    const view = this.views.get(id);
+    if (view?.snap.info.state !== "running") return false;
+    const state = view.session.getSnapshot().state;
+    return state.busy && !state.stopped;
   }
 
   /** Sends `text` to session `id` as the message box does: while a turn runs, it waits in the box's queue. */

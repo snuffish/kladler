@@ -2267,4 +2267,75 @@ describe("Plans", () => {
       await restart.cleanup();
     });
   });
+
+  describe("handing off during a running turn (PL1)", () => {
+    it("refuses startHandoff while the source session is mid-turn, and allows it once the turn ends", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      h.plans.turnStarted("1");
+
+      const written = await h.plans.writeHandoff("1");
+      await expect(h.plans.startHandoff(written.file, null, null)).rejects.toThrow(
+        /wait for the previous session's turn to finish, or stop it/i,
+      );
+      expect(h.sessions.list()).toHaveLength(1);
+
+      h.plans.turnEnded("1");
+      const started = await h.plans.startHandoff(written.file, null, null);
+      expect(started.id).toBe("2");
+      expect(h.sessions.list()).toHaveLength(2);
+      await h.cleanup();
+    });
+
+    it("refuses startHandoff from a historical plan handoff if its source session is currently busy", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const written = await h.plans.writeHandoff("1");
+      // Simulate relaunch where #files is empty but #runs holds the recorded handoff.
+      const reloaded = h.makePlans();
+      await reloaded.load();
+      await reloaded.sync([{ id: "1", claude: CLAUDE }]);
+      reloaded.turnStarted("1");
+
+      await expect(reloaded.startHandoff(written.file, null, null)).rejects.toThrow(
+        /wait for the previous session's turn to finish, or stop it/i,
+      );
+
+      reloaded.turnEnded("1");
+      const started = await reloaded.startHandoff(written.file, null, null);
+      expect(started.id).toBe("2");
+      await reloaded.sync([]);
+      await h.cleanup();
+    });
+
+    it("refuses startHandoff for a non-plan session while busy, and clears #busy on sessionExited and sync close", async () => {
+      const h = makeHarness();
+      const id = await h.sessions.start(h.cwd, null);
+      await h.learn(id, CLAUDE);
+      h.plans.turnStarted(id);
+
+      const written = await h.plans.writeHandoff(id);
+      await expect(h.plans.startHandoff(written.file, null, null)).rejects.toThrow(
+        /wait for the previous session's turn to finish, or stop it/i,
+      );
+
+      // Closing the non-plan session via sync prunes #busy so starting from its handoff succeeds.
+      await h.plans.sync([]);
+      const started = await h.plans.startHandoff(written.file, null, null);
+      expect(started.id).toBe("2");
+
+      // sessionExited also clears #busy for a running session.
+      await h.learn("2", OTHER);
+      h.plans.turnStarted("2");
+      const second = await h.plans.writeHandoff("2");
+      await expect(h.plans.startHandoff(second.file, null, null)).rejects.toThrow(
+        /wait for the previous session's turn to finish, or stop it/i,
+      );
+      h.plans.sessionExited("2");
+      expect((await h.plans.startHandoff(second.file, null, null)).id).toBe("3");
+      await h.cleanup();
+    });
+  });
 });
