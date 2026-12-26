@@ -1462,7 +1462,9 @@ you have answered. A draft waits until it is ready, and an abandoned pull reques
 offers off (`followPulls`).
 
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
-(`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Only a change that
+(`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes
+are written to `devops-outbox.json` as going before they leave and removed once Azure DevOps answers, so quitting before
+an answer comes holds them as unsure too. Only a change that
 surely wasn't sent waits: one that got no answer is unsure, as above. Before each one the item is read again. When it
 isn't as you saw it, the change is held with what changed, and so are those after it to the same item; your own earlier
 change to it doesn't count, and what you approve while one still waits goes after it. An item that Azure DevOps fails on

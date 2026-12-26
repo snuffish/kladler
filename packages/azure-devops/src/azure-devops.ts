@@ -463,7 +463,7 @@ export class AzureDevOps {
       // A new token for the same person keeps their work items and what they opened, with the time they were read.
       if (this.person.work.state !== "synced") await this.workCopy.clear();
       // With nothing that waits, what a broken file left may be anyone's.
-      if (this.outbox.waiting().length === 0) await this.outbox.only(null);
+      if (this.outbox.waiting().length === 0 && !this.outbox.isSending()) await this.outbox.only(null);
       await this.deps.signIns.write(signIn);
       // An item asked for before it was kept was read with the sign-in before.
       this.become(next.account.id);
@@ -1066,23 +1066,52 @@ export class AzureDevOps {
       this.sendWaiting(id);
       return waits;
     }
+    if (this.sending.has(itemAt(key)) || this.outbox.isSending(key))
+      throw new Error(`A change is already on its way to #${key.id}`);
+    const going = id !== null && this.person.item(key) ? await this.startGoing(key, approved, id) : null;
     try {
-      return await send();
+      const sent = await send();
+      if (going) await this.outbox.finishGoing(going);
+      return sent;
     } catch (err) {
-      const account = this.person.id;
-      if (!(err instanceof Unreachable) || account === null || !this.person.item(key)) throw err;
-      const waits = await this.wait(key, approved, account);
-      // It shows that you are offline, or sends it when that is over already.
-      this.readWorkNow();
-      return waits;
+      return this.waitIfUnreachable(key, approved, going, err);
     }
   }
 
-  private async wait(key: WorkItemKey, approved: Approved, account: string): Promise<Waits> {
+  private async waitIfUnreachable(
+    key: WorkItemKey,
+    approved: Approved,
+    going: string | null,
+    err: unknown,
+  ): Promise<Waits> {
+    const account = this.person.id;
+    if (!(err instanceof Unreachable) || account === null || !this.person.item(key)) {
+      if (going) await this.outbox.finishGoing(going);
+      throw err;
+    }
+    if (going) await this.outbox.keepWaiting(going);
+    else await this.outbox.add(account, this.entryOf(key, approved));
+    this.deps.log.info(`azure devops: a change to ${key.organization} #${key.id} waits to go out`);
+    // It shows that you are offline, or sends it when that is over already.
+    this.readWorkNow();
+    return { state: "waits" };
+  }
+
+  private entryOf(key: WorkItemKey, approved: Approved): Omit<Unsent, "held"> {
     const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const rev = "change" in approved ? approved.change.rev : item.rev;
-    await this.outbox.add(account, { ...key, key: randomUUID(), title: item.title, rev, approved });
+    return { ...key, key: randomUUID(), title: item.title, rev, approved };
+  }
+
+  private async startGoing(key: WorkItemKey, approved: Approved, account: string): Promise<string> {
+    const one = this.entryOf(key, approved);
+    await this.outbox.addGoing(account, one);
+    return one.key;
+  }
+
+  private async wait(key: WorkItemKey, approved: Approved, account: string): Promise<Waits> {
+    await this.outbox.add(account, this.entryOf(key, approved));
     this.deps.log.info(`azure devops: a change to ${key.organization} #${key.id} waits to go out`);
     return { state: "waits" };
   }
