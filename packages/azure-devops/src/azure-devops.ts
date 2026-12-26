@@ -239,6 +239,18 @@ const forEveryOrganization = (signIn: DevOpsSignIn) => signIn.kind === "token" &
 /** The day where you are, `YYYY-MM-DD`: Sweden writes a date so. */
 const localDay = (now: Date) => now.toLocaleDateString("sv-SE");
 
+/** Keeps email on teammates only when two distinct people share a display name. */
+function disambiguatedTeammates(
+  members: readonly (Teammate & { account: string })[],
+  extra: readonly { id: string; name: string }[] = [],
+): Teammate[] {
+  const everyone = [...members.map(({ id, name }) => ({ id, name })), ...extra];
+  return members.map(({ account, ...person }) => {
+    const collides = everyone.some((o) => o.id !== person.id && o.name.toLowerCase() === person.name.toLowerCase());
+    return collides ? { ...person, email: account } : person;
+  });
+}
+
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
   /** The one signed in, as far as anyone has said, with what was read as them; before the first sync, whose the copy is. */
@@ -970,18 +982,24 @@ export class AzureDevOps {
     const { accounts } = this.person;
     const members = await membersOf(team, await this.auth(), this.deps.fetch);
     for (const { id, account } of members) accounts.set(id, account);
-    return members.map(({ account: _, ...person }) => person);
+    return disambiguatedTeammates(members);
   }
 
   /** The people a comment on an item can name: the team you follow, or its project's own team in another project. */
   async people(key: WorkItemKey): Promise<Teammate[]> {
-    const { organization, project } = this.person.item(key) ?? (await this.item(key));
+    const item = this.person.item(key) ?? (await this.item(key));
+    const { organization, project } = item;
     const { team } = this.deps.readSettings();
     const auth = await this.auth();
     const { fetch } = this.deps;
     const follows = team?.organization === organization && team.project === project;
     const of = follows ? team : await defaultTeamOf(organization, project, auth, fetch);
-    return (await membersOf(of, auth, fetch)).map(({ account: _, ...person }) => person);
+    const onItem = [
+      item.assigned,
+      item.createdBy,
+      ...("error" in item.comments ? [] : item.comments.map((c) => c.author)),
+    ].flatMap((p) => (p?.id ? [{ id: p.id, name: p.name }] : []));
+    return disambiguatedTeammates(await membersOf(of, auth, fetch), onItem);
   }
 
   /** What a comment on an item can link: what has the number asked for, or what the words may mean in its project. */

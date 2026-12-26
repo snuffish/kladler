@@ -49,3 +49,18 @@
   background: var(--surface-high);
   box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
 }
+.kd-mention-person {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-mention-person > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-mention-email {
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
