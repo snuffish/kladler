@@ -14,7 +14,8 @@ beforeAll(() => {
     queueMicrotask(() => move.onfinish?.());
     return move as unknown as Animation;
   };
-  Element.prototype.scrollIntoView = () => undefined;
+  // A promise, as Chromium gives since it can say when the scroll is over.
+  Element.prototype.scrollIntoView = () => Promise.resolve();
   Element.prototype.checkVisibility = () => true;
   Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
   document.elementFromPoint = () => null;

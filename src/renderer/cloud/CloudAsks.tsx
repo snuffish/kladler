@@ -74,7 +74,10 @@ function Notice({
   }, []);
   // The lists of what the branch holds come over it once they are read, and push it down.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `listed` is when, not what.
-  useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), [listed]);
+  useEffect(() => {
+    // Not returned: it gives a promise, which React would call as the cleanup.
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, [listed]);
   useAskKeys(keys, acts);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a border and a legend of its own.
