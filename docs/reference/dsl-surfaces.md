@@ -143,7 +143,8 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
 - **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, 0.8 of a processor core over time, and 10 seconds
   of slowing the whole window. An endless loop goes past the second after 10 seconds, and a short rest doesn't start the
   count over. MoonVane ends a drawing that goes past one of the last three, says so in its place and offers Start again.
-- **Canvas:** the `2d` context only. WebGL and WebGPU aren't there, and a canvas counts as the drawing's own memory.
+- **Canvas:** the `2d` context only. WebGL and WebGPU aren't there, and a canvas counts as the drawing's own memory
+  ([decision 1979](../decisions/1979-a-drawing-keeps-its-pictures-in-its-own-process.md)).
 
 A page starts over when its text changes, and not when anything else in the surface does.
 
