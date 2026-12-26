@@ -262,7 +262,7 @@ sending to the page, which listens with `on`.
 | `usage:warning-changed` | push | `onUsageWarning(fn, onError)` | The level again after each change. |
 | `handoff:at` | ask | `onHandoffAt(fn, onError)` | Settings › Sessions' Suggest a handoff at, once. |
 | `handoff:at-changed` | push | `onHandoffAt(fn, onError)` | It again after each change. |
-| `drawing:ended` | push | `onDrawingEnded(fn)` | A [drawing with code](dsl-surfaces.md#drawings-with-code) ended: the host of its address, and why. Main ended it for its memory (`memory`) or for keeping a core busy (`busy`), or its process crashed (`crashed`). |
+| `drawing:ended` | push | `onDrawingEnded(fn)` | A [drawing with code](dsl-surfaces.md#drawings-with-code) ended: the host of its address, and why. Main ended it for its memory (`memory`) or for keeping a core busy (`busy`) or for a page it put inside itself (`frame`), or its process crashed (`crashed`). |
 | `feedback:open` | push | `feedback.onOpen(fn)` | Send feedback was asked for: the frozen window's picture and where it saves. |
 | `feedback:send` | ask | `feedback.send(report)` | Saves the feedback and files its issue. |
 | `feedback:ask` | tell | `feedback.ask()` | Asks for Send feedback from the page (Space f), as the Help menu does. |
