@@ -84,9 +84,14 @@ describe("the native right-click menu", () => {
     expect(contextMenuFor({ ...NOTHING, mediaType: "video", hasImageContents: false })).toEqual([]);
   });
 
-  it("doesn't offer to open a link in a drawing with code, whose address can hold what the drawing was shown", () => {
-    const link = { ...NOTHING, linkURL: "https://example.com/?secret", frameURL: "drawing://d1/?page=x" };
-    expect(shown(contextMenuFor(link))).toEqual(["Copy link"]);
+  it("offers nothing in a drawing with code that opens a link or puts what the page chose on the clipboard", () => {
+    const frameURL = "drawing://d1/?page=x";
+    const canCopy = { ...NOTHING.editFlags, canCopy: true };
+    const words = { ...NOTHING, selectionText: "abc", editFlags: canCopy, frameURL };
+    expect(contextMenuFor(words)).toEqual([]);
+    expect(contextMenuFor({ ...words, linkURL: "https://example.com/?secret" })).toEqual([]);
+    expect(contextMenuFor({ ...words, mediaType: "image", hasImageContents: true })).toEqual([]);
+    expect(shown(contextMenuFor({ ...FIELD, frameURL }))).toEqual(["Paste", "Select all"]);
   });
 
   it("offers nothing in the Tour's example that reaches past it: no link to open, no word for the dictionary", () => {

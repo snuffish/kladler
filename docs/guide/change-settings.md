@@ -64,8 +64,9 @@ until you turn it on:
 2. Start a new session. Those already open stay as they were.
 3. Ask for something to try, such as "let me change the angle of a throw and see how far the ball lands".
 
-The page runs sealed off: it has no network, and it can't reach your files or the rest of MoonVane. The keyboard goes to
-it when you press it or move into it with Tab, and Esc gives it back. MoonVane stops one that takes too much memory or
+The page runs sealed off: it has no network, and it can't reach your files, your clipboard or the rest of MoonVane. So
+you can't copy words out of it either; ask Claude for them in the chat. The keyboard goes to it when you press it or move
+into it with Tab, and Esc gives it back. MoonVane stops one that takes too much memory or
 keeps the processor busy, and **Start again** runs it anew. When its script has a mistake, a line under it says so, and
 **Ask Claude to fix it** sends that to Claude.
 

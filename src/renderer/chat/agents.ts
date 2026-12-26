@@ -27,6 +27,10 @@ export function useNow(on: boolean): number {
   return now;
 }
 
+/** How many of a session's agents work now. */
+export const agentsAtWork = (list: readonly SubagentInfo[]): number =>
+  list.filter((a) => a.status === "running").length;
+
 /** `Explore · Find the auth code`, or just the description. */
 export const agentTitle = (s: SubagentInfo) => [s.agentType, s.description].filter(Boolean).join(" · ") || "Subagent";
 

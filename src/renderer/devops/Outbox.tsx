@@ -138,6 +138,16 @@ function OrgPicture(props: {
   return <ReadPicture value={read}>{children}</ReadPicture>;
 }
 
+/** "Microsoft.VSTS.Scheduling.RemainingWork" as "Remaining work". */
+function fieldName(field: string): string {
+  const words = (field.split(".").at(-1) ?? field)
+    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    .replaceAll("_", " ")
+    .trim()
+    .toLowerCase();
+  return words ? `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}` : field;
+}
+
 /** What it does to its item, all of it. */
 function What({
   one,
@@ -178,7 +188,7 @@ function What({
         </span>
       )}
       {unassigns(change) && ", assigned to nobody"}
-      {filled.map(({ field, value }) => `, ${field.split(".").at(-1)}: ${value}`)}
+      {filled.map(({ field, value }) => `, ${fieldName(field)}: ${value}`)}
       {comment && (
         <>
           , with <Quoted said={comment} />

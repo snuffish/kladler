@@ -2,6 +2,7 @@
 // line comments that Approve or Request changes sends to the session as one message.
 
 import type { FileDiff, Hunk } from "@moonvane/core";
+import { MESSAGE_CHARS } from "@moonvane/core/protocol";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReviewScope } from "../../main/sessions/review.js";
 import { Button } from "../../ui/components/Button.js";
@@ -226,7 +227,10 @@ export function ReviewView(props: ReviewProps) {
     if (nothingToSend[verdict]) return;
     const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
     try {
-      send(reviewMessage(verdict, label, drafts));
+      const message = reviewMessage(verdict, label, drafts);
+      if (message.length > MESSAGE_CHARS)
+        throw new Error(`it is longer than the ${MESSAGE_CHARS} characters a message may have.`);
+      send(message);
     } catch (err) {
       // The drafts stay, so nothing is lost when the session isn't running.
       setSendError(`The review wasn't sent: ${errorText(err)}`);
