@@ -184,6 +184,14 @@ describe("agent.ts buildOptions", () => {
     expect(buildOptions(config({ permissionMode: "default" })).permissionMode).toBe("default");
     expect(buildOptions(config()).permissionMode).toBeUndefined();
   });
+  it("passes disallowedTools through only when non-empty", () => {
+    expect(buildOptions(config({ disallowedTools: ["mcp__ado", "mcp__ado__*"] })).disallowedTools).toEqual([
+      "mcp__ado",
+      "mcp__ado__*",
+    ]);
+    expect(buildOptions(config({ disallowedTools: [] })).disallowedTools).toBeUndefined();
+    expect(buildOptions(config()).disallowedTools).toBeUndefined();
+  });
 });
 
 describe("agent.ts read-only session", () => {

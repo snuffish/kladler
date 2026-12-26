@@ -615,7 +615,12 @@ function HomeView(
       readFolder={bridge().folderAt}
       busy={busy}
       onStart={async (at, { text, images }, where) => {
-        const id = await startAt(at, home.draft.from?.item ?? undefined, where, text);
+        const from = home.draft.from;
+        const item =
+          from?.item && from.blockAdoTools && from.adoTools?.length
+            ? { ...from.item, blockAdoTools: from.adoTools }
+            : (from?.item ?? undefined);
+        const id = await startAt(at, item, where, text);
         const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
         // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
         const its =
@@ -629,9 +634,14 @@ function HomeView(
         onCloud(id);
       }}
       openPlans={bridge().plan.open}
-      onRunPlan={(at, first, file) =>
-        runFromHome(home.draft, { at, first, item: home.draft.from?.item ?? undefined }, file, onStarted)
-      }
+      onRunPlan={(at, first, file) => {
+        const from = home.draft.from;
+        const item =
+          from?.item && from.blockAdoTools && from.adoTools?.length
+            ? { ...from.item, blockAdoTools: from.adoTools }
+            : (from?.item ?? undefined);
+        return runFromHome(home.draft, { at, first, item }, file, onStarted);
+      }}
       onReview={async (at) => onReview(await startAt(at))}
     />
   );

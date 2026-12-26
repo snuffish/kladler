@@ -19,6 +19,7 @@ import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { isCommitted } from "../../shared/landing.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
+import { disallowAdoTools } from "./ado-tools.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
@@ -30,7 +31,7 @@ export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "ti
  * The work item a session was started from (plan DO10): what names it in Azure DevOps, and its title then. `fixesBuild` when
  * the session is for a failed build of the item, so it runs in that build's repository.
  */
-export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true };
+export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true; blockAdoTools?: string[] };
 
 /** What the sessions a coordinator starts run with: the Mode and Model picked for it last; null is the user's own. */
 export type StartsWith = { mode: PermissionMode | null; model: string | null };
@@ -274,6 +275,8 @@ export type SessionStart = {
   coordinator: boolean;
   /** A coordinator started it and may write to it. */
   startedByCoordinator: boolean;
+  /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
+  disallowedTools?: string[];
 };
 
 /** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
@@ -1529,6 +1532,7 @@ export class Sessions {
         entry.info = { ...entry.info, ...(folderGone && stoppedAt !== undefined && { stoppedAt }) };
         throw new Error(FOLDER_GONE);
       }
+      const blocked = entry.info.item?.blockAdoTools;
       // Once it has a session of its own, a restart resumes that, not the one it started from.
       child = this.fork(
         cwd,
@@ -1540,6 +1544,7 @@ export class Sessions {
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
+          ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
         },
         id,
       );

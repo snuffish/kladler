@@ -73,6 +73,8 @@ export type AgentConfig = {
   canUseTool: CanUseTool;
   /** AG-UI thread id of the app session. */
   threadId: string;
+  /** Tool specs to explicitly disallow in this session (e.g. opt-in blocking of user's own MCP servers). */
+  disallowedTools?: string[];
   /** The feature the session runs with (vc); null for a plain Claude Code session. */
   feature: Feature | null;
 };
@@ -225,6 +227,7 @@ export function buildOptions(cfg: AgentConfig): Options {
     systemPrompt: { type: "preset", preset: "claude_code" },
     ...startOptions(cfg),
     ...(cfg.permissionMode ? { permissionMode: cfg.permissionMode } : {}),
+    ...(cfg.disallowedTools?.length ? { disallowedTools: cfg.disallowedTools } : {}),
     ...featureOptions(cfg.feature),
   };
 }

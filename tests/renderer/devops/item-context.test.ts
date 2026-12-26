@@ -32,8 +32,13 @@ describe("what a session started from a work item gets", () => {
     expect(messageWith("Do #9108.", [])).toBe("Do #9108.");
   });
 
-  it("leaves the discussion out when Claude may not read it, and what an item doesn't have", () => {
-    expect(contextOf(TASK, PARENT, false).map((p) => p.name)).not.toContain("Discussion");
+  it("leaves the discussion out when Claude may not read it, and tells Claude not to assume none exist", () => {
+    const parts = contextOf(TASK, PARENT, false);
+    expect(parts.map((p) => p.name)).not.toContain("Discussion");
+    expect(parts[0]?.text).toContain(
+      "Comments under this item were left out because Discussions is turned off in Settings; do not assume nothing was written under it.",
+    );
+    expect(contextOf(TASK, PARENT, true)[0]?.text).not.toContain("Discussions is turned off");
     expect(contextOf(details(1, { type: "Bug", steps: html("Open it") }), null, true)).toMatchObject([
       { name: "The bug", detail: "#1 and its steps to see it" },
     ]);
