@@ -1,7 +1,7 @@
-// A question about lines selected in Files (RS3): how the message to Claude names them, and back from a message to the
-// lines and the question, so the chat shows them as one place and the words asked. Pure, so tests can import it.
+// A question about lines of a diff (RS3): how the message to Claude names them, and back from a message to the lines and
+// the question, so the chat shows them as one place and the words asked. Pure, so tests can import it.
 
-import { linesOf, type Spot } from "../review/comments.js";
+import { linesOf, type Spot } from "./comments.js";
 
 /**
  * Kept to one line above the question, in words Claude reads as they stand. `code` is what the lines read, for a

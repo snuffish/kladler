@@ -30,6 +30,7 @@ import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { Avatar } from "../parts/Avatar.js";
+import { useAskLines } from "../review/ask-lines.js";
 import { useSplit } from "../review/code-look.js";
 import {
   commentsByFile,
@@ -52,7 +53,6 @@ import { isTreeKey, LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
-import { useAskLines } from "./AskLines.js";
 import { type Asked, tabFor, useAsked } from "./asked.js";
 import { ChapterBlock, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
@@ -71,7 +71,15 @@ import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
 import { progressOf } from "./progress.js";
 import { type Pushed, pushedSince } from "./pushed.js";
-import { AskBox, changedOnly, useAskedComments, useAskPlaces, useChanged, useQuestion } from "./ReviewChat.js";
+import {
+  AskBox,
+  askUnder,
+  changedOnly,
+  useAskedComments,
+  useAskPlaces,
+  useChanged,
+  useQuestion,
+} from "./ReviewChat.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
@@ -701,11 +709,8 @@ export function PullReview({
   const fromChat = useAskedComments(claude).filter((c) => changed?.has(c.path));
   const onGo = changedOnly(files, notShown(loaded.state, stale, range), goTo.to);
   const askLines = useAskLines({
-    claude,
-    stopped,
     files,
-    changed,
-    onGo,
+    box: askUnder({ claude, stopped, changed, onGo }),
     onDraft: (d) => setDrafts([...drafts, { ...d, head }]),
     refocus,
   });
@@ -975,31 +980,29 @@ export function PullReview({
         onLeave={zen.toggle}
       />
       {zen.outside(
-        <>
-          <header className="kd-review-bar kd-pull-head">
-            <Button variant="quiet" kbd="Esc" onClick={onBack}>
-              Pull requests
-            </Button>
-            <span className="kd-pull-id" title={pull.title}>
-              !{pull.id}
-            </span>
-            <ReviewTabs
-              tab={tab}
-              onTab={openTab}
-              files={nonGeneratedCount(files)}
-              threads={countOf(talk)}
-              iterations={countOf(pushes)}
-            />
-            <HeadEnd
-              tab={tab}
-              layout={<LayoutPick split={split} onSplit={setSplit} />}
-              progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
-              drafts={finishDrafts}
-              mac={mac}
-              onFinish={(vote) => setPosting({ vote })}
-            />
-          </header>
-        </>,
+        <header className="kd-review-bar kd-pull-head">
+          <Button variant="quiet" kbd="Esc" onClick={onBack}>
+            Pull requests
+          </Button>
+          <span className="kd-pull-id" title={pull.title}>
+            !{pull.id}
+          </span>
+          <ReviewTabs
+            tab={tab}
+            onTab={openTab}
+            files={nonGeneratedCount(files)}
+            threads={countOf(talk)}
+            iterations={countOf(pushes)}
+          />
+          <HeadEnd
+            tab={tab}
+            layout={<LayoutPick split={split} onSplit={setSplit} />}
+            progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
+            drafts={finishDrafts}
+            mac={mac}
+            onFinish={(vote) => setPosting({ vote })}
+          />
+        </header>,
       )}
       <OtherTab tab={tab}>
         {tab === "iterations" && (

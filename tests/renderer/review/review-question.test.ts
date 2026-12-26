@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { questionOf, questionText } from "../../../src/renderer/pulls/question.js";
+import { questionOf, questionText } from "../../../src/renderer/review/question.js";
 
 describe("a question about lines", () => {
   const about = { path: "docs/a b.md", line: 4, end: 7, removed: true };

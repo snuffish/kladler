@@ -1,18 +1,8 @@
-// Ask Claude about the lines picked in Files, in a box under the last of them (RX15). The questions are turns of the
-// review session's conversation, so the box holds no answers of its own: it shows the turns about its lines.
+// Ask Claude about lines of a diff, in a box under the last of them (RX15). The questions are turns of the session's
+// conversation, so the box holds no answers of its own: it shows the turns about its lines.
 
 import { newsOf } from "@moonvane/azure-devops/protocol";
-import type { FileDiff } from "@moonvane/core";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -26,125 +16,19 @@ import {
 import { groupTurns, type ToolCall, type Turn, toolInput, toolResults } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { type DraftComment, lastLine, linesOf, type Spot } from "../review/comments.js";
+import { type AskBoxProps, sameLines } from "../review/ask-lines.js";
+import { linesOf, type Spot } from "../review/comments.js";
+import { questionOf, questionText } from "../review/question.js";
 import type { SessionClient } from "../session/session-client.js";
-import { questionOf, questionText } from "./question.js";
-import { AskedTurn, isAskKey, nameOf, QueuedQuestion, textOf, Waits } from "./ReviewChat.js";
+import { AskedTurn, type AskedTurnProps, isAskKey, nameOf, QueuedQuestion, textOf, Waits } from "./AskedTurn.js";
 
-type LinesAt = (from: number, to: number) => string[] | null;
-
-/** What the lines read; null where the diff doesn't hold them all. */
-function codeAt(at: Spot, files: readonly FileDiff[], linesAt: LinesAt): string[] | null {
-  if (!at.removed) return linesAt(at.line, lastLine(at));
-  const file = files.find((f) => f.path === at.path);
-  const old = (file?.hunks ?? [])
-    .flatMap((h) => h.lines)
-    .filter((l) => l.old !== undefined && l.old >= at.line && l.old <= lastLine(at));
-  return old.length === lastLine(at) - at.line + 1 ? old.map((l) => l.text) : null;
-}
-
-const sameLines = (a: Spot, b: Spot) =>
-  a.path === b.path && a.removed === b.removed && a.line === b.line && lastLine(a) === lastLine(b);
-
-/** The lines asked about in a pull request's review, and the question being written, which moves along to other lines. */
-export function useAskLines(props: {
-  claude: SessionClient | undefined;
-  stopped: boolean | undefined;
-  files: readonly FileDiff[];
-  changed: ReadonlySet<string> | null;
-  onGo: OpenFileHandler;
-  onDraft: (draft: DraftComment) => void;
-  refocus: () => void;
-}) {
-  const { claude, stopped, files, changed, onGo, onDraft, refocus } = props;
-  const [at, setAt] = useState<Spot | null>(null);
-  const [text, setText] = useState("");
-  const [writing, setWriting] = useState(true);
-  // Counts each time the box should take the focus, so one drawn anew, as when its file unfolds, leaves it alone.
-  const [asks, setAsks] = useState(0);
-  const focused = useRef(0);
-  // What the lines read when the box opened; null until the diff holds them all.
-  const read = useRef<string | null>(null);
-  const write = (on: boolean) => {
-    setWriting(on);
-    setAsks((n) => n + 1);
-  };
-  return {
-    at,
-    open: (lines: Spot) => {
-      window.getSelection()?.removeAllRanges();
-      read.current = null;
-      setAt(lines);
-      write(true);
-    },
-    /** C in the box makes the answer a comment. It comes after the motions, so ]c and zc still end in their own c. */
-    onKey: (e: KeyboardEvent): boolean => {
-      if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
-      const box = (e.target as Element).closest(".kd-ask-under");
-      if (!box) return false;
-      e.preventDefault();
-      box.querySelector<HTMLElement>("[data-ask-comment]")?.click();
-      return true;
-    },
-    /** The box, under the last line it is about. */
-    under: (spot: Spot, linesAt: LinesAt): ReactNode => {
-      if (!claude || !at || !sameLines({ path: at.path, line: lastLine(at), removed: at.removed }, spot)) return null;
-      return (
-        <AskUnder
-          claude={claude}
-          stopped={stopped}
-          at={at}
-          code={codeAt(at, files, linesAt)}
-          changed={changed}
-          onGo={onGo}
-          text={text}
-          onText={setText}
-          writing={writing}
-          onWriting={write}
-          takesFocus={() => {
-            const due = focused.current !== asks;
-            focused.current = asks;
-            return due;
-          }}
-          asks={asks}
-          onDraft={(answer) => {
-            setAt(null);
-            onDraft({ ...at, text: answer });
-          }}
-          onClose={() => setAt(null)}
-          onRead={(now) => {
-            // A push put other code at these numbers, which nobody picked.
-            if (read.current !== null && read.current !== now) setAt(null);
-            read.current = now;
-          }}
-          refocus={refocus}
-        />
-      );
-    },
-  };
-}
-
-type AskUnderProps = {
+type AskUnderProps = AskBoxProps & {
   claude: SessionClient;
   stopped: boolean | undefined;
-  at: Spot;
-  code: string[] | null;
+  /** The files the review shows, which a link can go to; null until they are read. */
   changed: ReadonlySet<string> | null;
   onGo: OpenFileHandler;
-  text: string;
-  onText: (text: string) => void;
-  /** Whether the question's box shows: when it opens, and for each one more. */
-  writing: boolean;
-  onWriting: (on: boolean) => void;
-  takesFocus: () => boolean;
-  asks: number;
-  /** Makes Claude's answer a draft comment on the lines. */
-  onDraft: (answer: string) => void;
-  onClose: () => void;
-  /** Told what the lines read, once the diff holds them. */
-  onRead: (code: string) => void;
-  /** Gives the review the focus the box had as it goes. */
-  refocus: () => void;
+  Suggested: AskedTurnProps["Suggested"];
 };
 
 /** The part of a turn that one question began: `cut` when another of yours came before Claude was done with it. */
@@ -191,7 +75,7 @@ function useFocusBack(box: RefObject<HTMLElement | null>, refocus: () => void) {
 const nameLines = (at: Spot) =>
   `${at.removed ? "Removed line" : "Line"}${at.end === undefined ? "" : "s"} ${linesOf(at)}`;
 
-function AskUnder(props: AskUnderProps) {
+export function AskUnder(props: AskUnderProps) {
   const { claude, stopped, at, code, onGo, text, onText, onWriting, takesFocus, asks, onDraft, onClose } = props;
   const { state, messages, queue } = useSyncExternalStore(claude.subscribe, claude.getSnapshot);
   // Lines that read otherwise since, as after a push, are other lines, whatever their numbers. Until what they read is
@@ -257,7 +141,7 @@ function AskUnder(props: AskUnderProps) {
             <Spark size={12} />
             <b>Ask Claude</b>
             <span className="kd-ask-under-lines">{lines}</span>
-            <span className="kd-pulls-note">only you see it</span>
+            <span className="kd-ask-note">only you see it</span>
           </header>
           {turns.length > 0 && (
             <ol className="kd-ask-turns">
@@ -267,6 +151,7 @@ function AskUnder(props: AskUnderProps) {
                   turn={t}
                   live={live && i === turns.length - 1}
                   changed={props.changed}
+                  Suggested={props.Suggested}
                   here
                 />
               ))}
@@ -286,7 +171,7 @@ function AskUnder(props: AskUnderProps) {
           ))}
           {live && <Waits state={state} />}
           {error && (
-            <p className="kd-pulls-error" role="alert">
+            <p className="kd-ask-error" role="alert">
               {error}
             </p>
           )}
