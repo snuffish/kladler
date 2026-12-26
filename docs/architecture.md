@@ -648,7 +648,8 @@ the pull request it reviews or works on, with the commit it knows and a push you
 one rename on every change, one write at a time, until `freezeForQuit` notes the quit and freezes persistence before
 the sessions stop. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
-disk. Sessions that fail are listed in one inline error banner once all have started or failed. The launch folder (`--dir` or
+disk. Sessions that fail are one inline error banner once all have started or failed: `launchBanner`
+(`src/main/windows/launch-failures.ts`) counts them and hands the window each by its name, why and error id. The launch folder (`--dir` or
 `MOONVANE_DIR`) gets a session too, unless one is coming back there.
 
 **Workspaces.** Each sidebar row is a workspace: a tree of splits whose leaves are panes, each pane a stack of
@@ -988,13 +989,15 @@ yours forward when it is only behind. It refuses a branch that is checked out el
 is gone from `origin` and from the clone is made from the newest commit the row saw. A worktree that is there from before is used again, moved forward by a merge that only fast-forwards, and
 refused when it is on another branch now; one that was removed with its session is brought back first. Main writes the
 brief before it starts anything, so a failure leaves no session that was never told: `homeBrief` in
-`src/main/cloud/cloud-home.ts` writes it from what was read from GitHub. Main then saves the worktree's folder and the
+`src/main/cloud/cloud-home.ts` writes it from what was read from GitHub, with your task between `<task>` tags
+(`src/shared/home-task.ts`), by which the chat finds it and shows it on top. Main then saves the worktree's folder and the
 time on the row (`broughtHome`), with the branch's newest commit the first time, so a later brief can tell the cloud
 session's own commits from those that may be yours. It then starts a session in the worktree with that brief
 (`Sessions.startWith`), and answers with the session's id. `Sessions` keeps the brief with the session as `firstMessage` in `open-sessions.json` and sends it
 as your own message each time the session is ready, until Claude Code has a conversation for it. So a quit, a crash or an
 unanswered trust question loses nothing, and nothing is said twice. The row keeps the folder and not the session's id,
-which lasts one launch: the view finds the open session by its folder. A second ask answers with the session that is open
+which lasts one launch: the view finds the open session by its folder, and so does the sidebar (`underCloud`), which puts
+its row under the cloud session's. A second ask answers with the session that is open
 there, or waits for the one on its way.
 
 Before any of it, `homeAsk` in `src/main/cloud/cloud-home.ts` says what to ask you, and `cloud:home` answers with that

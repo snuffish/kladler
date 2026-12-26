@@ -46,6 +46,21 @@ const authorOf = (it: Json) =>
 /** When it was pushed (ISO); null when Azure DevOps doesn't say. */
 const createdOf = (it: Json) => (typeof it.createdDate === "string" ? it.createdDate : null);
 
+/** The pull request's pushes, oldest first, without their commits and files. */
+export async function pushesOf(ref: PullRef, auth: string, fetcher: typeof fetch) {
+  return (await listIterations(ref, auth, fetcher)).flatMap((it) =>
+    typeof it.id === "number" ? [{ id: it.id, head: headOf(it), by: authorOf(it), at: createdOf(it) }] : [],
+  );
+}
+
+/** Every commit the pull request has at a push, also those of the pushes before it. */
+export async function commitsAt(ref: PullRef, iteration: number, auth: string, fetcher: typeof fetch) {
+  const url = `${pullUrl(ref)}/iterations/${iteration}/commits?api-version=7.1`;
+  return list(await getJson(url, auth, fetcher), "value")
+    .filter((c) => typeof c.commitId === "string")
+    .map((c) => ({ id: String(c.commitId), message: subjectOf(c.comment) }));
+}
+
 /**
  * The pushes since the commit `since`, as a range up to the latest, with who made that one and when; the latest alone
  * when no push was at `since`. Null while the latest isn't at `head`, where the inbox has the pull request.
@@ -57,9 +72,7 @@ export async function pushesSince(
   auth: string,
   fetcher: typeof fetch,
 ): Promise<{ range: PushRange; by: string | null; at: string | null } | null> {
-  const pushes = (await listIterations(ref, auth, fetcher)).flatMap((it) =>
-    typeof it.id === "number" ? [{ id: it.id, head: headOf(it), by: authorOf(it), at: createdOf(it) }] : [],
-  );
+  const pushes = await pushesOf(ref, auth, fetcher);
   const last = pushes.at(-1);
   if (last?.head !== head) return null;
   const from = pushes.findLast((p) => p.head === since)?.id ?? last.id - 1;
@@ -73,19 +86,14 @@ export async function pullIterations(
   auth: string,
   fetcher: typeof fetch,
 ): Promise<PullIteration[]> {
-  const base = pullUrl(ref);
   const iterations = await listIterations(ref, auth, fetcher);
   const read: PullIteration[] = [];
-  // Azure DevOps answers with every commit the pull request has at an iteration, also those pushed before it.
   const before = new Set<string>();
   for (const it of iterations) {
     if (typeof it.id !== "number") continue;
     const id = it.id;
     const head = headOf(it);
-    const commits = list(await getJson(`${base}/iterations/${id}/commits?api-version=7.1`, auth, fetcher), "value")
-      .filter((c) => typeof c.commitId === "string")
-      .map((c) => ({ id: String(c.commitId), message: subjectOf(c.comment) }))
-      .filter((c) => !before.has(c.id));
+    const commits = (await commitsAt(ref, id, auth, fetcher)).filter((c) => !before.has(c.id));
     for (const c of commits) before.add(c.id);
     const paths = (await iterationChanges(ref, id, id - 1, auth, fetcher)).map((c) => c.path.replace(/^\//, ""));
     read.push({

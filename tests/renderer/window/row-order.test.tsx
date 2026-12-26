@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { csvHome } from "../../../src/renderer/example/cloud-csv-data.js";
 import { STILL_MS, useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { SortMenu } from "../../../src/renderer/window/SortMenu.js";
-import { oneRowEach, workspaceRows } from "../../../src/renderer/window/sessions.js";
+import { oneRowEach, underCloud, workspaceRows } from "../../../src/renderer/window/sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "../../../src/renderer/window/Window.js";
 import { counter, move, sync } from "../../../src/shared/workspaces.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -77,6 +78,29 @@ describe("the workspaces' order", () => {
     const group = move(two, "c", { row: two[0]?.id ?? "" }, id);
     render(<List rows={workspaceRows(group, [entry("a", 1), entry("b", 2), entry("c", 3)])} />);
     expect(shown()).toBe("c b");
+  });
+
+  it("keeps a session right after the cloud session it goes on from, and moves the two as one", () => {
+    const rows = (waits: boolean) => {
+      const here = { ...entry("b", 9), ring: waits ? ("waiting" as const) : ("idle" as const) };
+      const [cloud, linter, a, b] = oneRowEach([entry("csv", 1), entry("lint", 5), entry("a", 7), here]);
+      if (!cloud || !linter || !a || !b) throw new Error("four rows");
+      return [linter, cloud, a, { ...b, under: { row: cloud.id, name: "On this computer" } }];
+    };
+    const { rerender } = render(<List rows={rows(false)} />);
+    expect(shown()).toBe("lint csv b a");
+    rerender(<List rows={rows(true)} />);
+    expect(shown()).toBe("csv b lint a");
+    rerender(<List rows={rows(false)} />);
+    pick("Recent activity");
+    expect(shown()).toBe("csv b a lint");
+    // It comes while you reach for a row.
+    cleanup();
+    localStorage.clear();
+    const { rerender: again } = render(<List rows={rows(false).slice(0, 3)} />);
+    fireEvent.pointerMove(list());
+    again(<List rows={rows(false)} />);
+    expect(shown()).toBe("lint csv b a");
   });
 
   it("counts a turn in a plan's earlier phase as the plan's", () => {
@@ -184,5 +208,41 @@ describe("the workspaces' order", () => {
     expect(shown()).toBe("a b c");
     rerender(<List rows={before} />);
     expect(shown()).toBe("b c a");
+  });
+});
+
+describe("the session a cloud session was brought home to", () => {
+  const csv = csvHome.cloud?.[0];
+  if (!csv?.home) throw new Error("The example has one brought home");
+  const { cwd } = csv.home;
+  const named = (id: string, name: string) => ({ ...entry(id, 1), name });
+  const under = (rows: WorkspaceEntry[], cwds: Record<string, string>) =>
+    underCloud(
+      rows,
+      [csv],
+      Object.entries(cwds).map(([id, at]) => ({ id, cwd: at })),
+    ).map((r) => r.under ?? null);
+
+  it("stands under it as On this computer, or as what you named it", () => {
+    const at = { "1": "/code/shop-api", "2": cwd };
+    expect(under(oneRowEach([named("1", csv.name), named("2", csv.name)]), at)).toEqual([
+      null,
+      { row: csv.id, name: "On this computer" },
+    ]);
+    const plan = { ...named("3", csv.name), earlierPhases: [named("2", csv.name)] };
+    expect(under(oneRowEach([plan]), { "2": cwd, "3": cwd })).toEqual([{ row: csv.id, name: "On this computer" }]);
+    expect(under(oneRowEach([named("2", "Dates as ISO")]), at)).toEqual([{ row: csv.id, name: "Dates as ISO" }]);
+  });
+
+  it("keeps its place where it shares a workspace, and only the first session in the worktree goes there", () => {
+    const id = counter();
+    const two = sync([], ["1", "2"], id);
+    const group = move(two, "1", { row: two[1]?.id ?? "" }, id);
+    const rows = workspaceRows(group, [named("1", "Login"), named("2", csv.name)]);
+    expect(under(rows, { "1": "/code/shop-api", "2": cwd })).toEqual([null]);
+    expect(under(oneRowEach([named("2", csv.name), named("3", "Another")]), { "2": cwd, "3": cwd })).toEqual([
+      { row: csv.id, name: "On this computer" },
+      null,
+    ]);
   });
 });

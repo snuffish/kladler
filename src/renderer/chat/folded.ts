@@ -3,6 +3,7 @@
 import { closingQuestion } from "@moonvane/core/chat-question";
 import { BASH_FLAG, type BashResult, type StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import { taskIn } from "../../shared/home-task.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clock, clockTime } from "../clock.js";
 import { endedTitle } from "./EndedEarly.js";
@@ -49,7 +50,7 @@ function wordsOf(message: UIMessage, surface: string | undefined, now: number): 
   if (by?.again) return `${signature(by)}: ${againWords(by.again, now)}.`;
   const reply = surfaceReplyOf(message);
   if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
-  const [lead] = splitFences(gistOf(text));
+  const [lead] = splitFences(gistOf((by ? null : taskIn(text)?.task) ?? text));
   if (!lead) return "";
   const words = lead.kind === "code" ? lead.code : (lead.text.split(/\n\s*\n/, 1)[0] ?? "");
   if (by) return cut(`${signature(by)}: ${words.trim()}`);

@@ -275,7 +275,7 @@ export function servePulls(deps: ServePullsDeps): void {
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);
     const outcome = await devOps.post(key, postOf(value));
-    if (outcome.error === null) reviewSent(key);
+    if (outcome.error === null && !outcome.newer) reviewSent(key);
     return outcome;
   });
   handle(PULLS_POSTED, () => devOps.postedReviews());
