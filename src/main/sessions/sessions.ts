@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import {
   type ChatQuestion,
+  type CutBy,
   type HostMsg,
   hostMsgOf,
   type MainMsg,
@@ -101,10 +102,12 @@ export type OpenSession = {
   /** The question it asks in the chat that its coordinator left to you; null for none. */
   passedOn: PassedOn | null;
   /**
-   * Claude is in a turn, or was when MoonVane closed and has had none since: what a launch reads as cut off, after a quit
-   * and a crash alike. False for a session that is no coordinator and that none started, since nobody is told of it.
+   * True: Claude is in a turn, which a launch reads as cut off, by a quit or a crash. How MoonVane closed: it was cut off
+   * before this run, and Claude has had no turn since.
    */
-  cut: boolean;
+  cut: boolean | CutBy;
+  /** `cut` is only about what ran beside its turns: the last one was over. */
+  cutBeside: boolean;
   /** The checkout that MoonVane made its worktree from, to make that again should it go; absent for any other folder. */
   checkout?: string;
 };
@@ -187,6 +190,10 @@ export type SessionInfo = {
   folderGone?: FolderGone;
   /** The handoff it started from (plan M4, HO1d), kept across restarts and launches. */
   handoff?: HandoffLink;
+  /** How MoonVane closed in the middle of a turn of Claude's here, until it has another; absent when it didn't. */
+  cut?: CutBy;
+  /** That is only about what ran beside its turns. */
+  cutBeside?: true;
   /** The user marked its work finished (Mark done, ⌘D), kept across restarts and launches; absent until then. */
   done?: true;
   /** When the user made that mark: what they say after it opens the session again (CT7). */
@@ -354,8 +361,6 @@ type Entry = {
   turning: boolean;
   /** Claude has something to do: from its work's start to the turn's end, without a `! <cmd>`. */
   busy: boolean;
-  /** MoonVane closed in the middle of a turn of Claude's here, and it has had none since. */
-  cut: boolean;
   /** Its last start: resolves once it was ready, rejects with why it wasn't. */
   ready: Promise<void>;
   /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
@@ -453,9 +458,19 @@ function ended(info: Entry["info"]): Entry["info"] {
 }
 
 /** `OpenSession`'s `cut` of a session, should MoonVane end now. */
-const cutNow = ({ busy, cut, info }: Entry): boolean =>
-  (info.startedBy !== undefined || info.coordinator !== undefined) &&
-  (cut || (busy && info.state === "running" && info.stoppedAt === undefined));
+function cutNow({ busy, again, info }: Entry): boolean | CutBy {
+  if (info.state !== "running" || info.stoppedAt !== undefined) return info.cut ?? false;
+  return busy || helped({ again, info }) || (info.cut ?? false);
+}
+
+/** Whether something runs beside its turns. A coordinator hears of its sessions' turns, and not of that. */
+const helped = ({ again, info }: Pick<Entry, "again" | "info">) =>
+  again.background && info.startedBy === undefined && info.coordinator === undefined;
+
+/** `OpenSession`'s `cutBeside` of a session, should MoonVane end now. */
+const besideNow = (e: Entry) => !e.busy && (cutNow(e) === true || e.info.cutBeside === true);
+
+const notCut = ({ cut: _, cutBeside: __, ...info }: Entry["info"]): Entry["info"] => info;
 
 /** What a session starts with unless its caller says otherwise. */
 const FRESH: Omit<OpenSession, "cwd"> = {
@@ -490,6 +505,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   lookedAt: null,
   passedOn: null,
   cut: false,
+  cutBeside: false,
 };
 
 /** The branch a queued session is to start on; null for one that isn't queued. */
@@ -745,9 +761,9 @@ export class Sessions {
    * every entry before emitting one `changed` event, answering at once with each one's id and folder and `ready`,
    * which resolves once it is ready and rejects as `start` does. A queued one is only listed, and is ready as it is.
    */
-  bringBack(saved: OpenSession[]): { id: string; cwd: string; ready: Promise<string> }[] {
+  bringBack(saved: OpenSession[], closed: CutBy = "crash"): { id: string; cwd: string; ready: Promise<string> }[] {
     if (saved.length === 0) return [];
-    const batch = saved.map((s) => this.register(s, null));
+    const batch = saved.map((s) => this.register({ ...s, cut: s.cut === true ? closed : s.cut }, null));
     for (const [i, { startedBy }] of saved.entries()) {
       const [entry, by] = [batch[i], startedBy === null ? undefined : batch[startedBy]];
       if (entry && by) entry.info = { ...entry.info, startedBy: by.info.id };
@@ -804,6 +820,7 @@ export class Sessions {
       lookedAt,
       passedOn,
       cut,
+      cutBeside,
       checkout,
     } = start;
     const id = String(this.nextId++);
@@ -828,6 +845,7 @@ export class Sessions {
         ...(turns > 0 ? { turns } : {}),
         ...(tokens > 0 ? { tokens } : {}),
         ...(wakes > 0 ? { wakes } : {}),
+        ...(typeof cut === "string" ? { cut, ...(cutBeside && { cutBeside }) } : {}),
         link: link ?? randomBytes(4).toString("hex"),
         ...atFirst(queued, brief),
       },
@@ -844,7 +862,6 @@ export class Sessions {
       endAsked: null,
       turning: false,
       busy: false,
-      cut,
       checkout,
       lostFiles: false,
       ready: Promise.resolve(),
@@ -999,13 +1016,14 @@ export class Sessions {
       lookedAt: e.lookedAt,
       passedOn: e.passedOn,
       cut: cutNow(e),
+      cutBeside: besideNow(e),
       ...(e.checkout !== undefined && { checkout: e.checkout }),
     }));
   }
 
   /** Whether MoonVane closed in the middle of a turn of session `id`, and Claude has had none since. */
   wasCut(id: string): boolean {
-    return this.entries.get(id)?.cut === true;
+    return this.entries.get(id)?.info.cut !== undefined;
   }
 
   /** The ids of the sessions `open` lists, in its order, so the saved workspaces can name them by place. */
@@ -1210,7 +1228,7 @@ export class Sessions {
       entry.again = { ...entry.again, wasDone: true };
     entry.claimed = false;
     entry.busy = true;
-    entry.cut = false;
+    entry.info = notCut(entry.info);
     this.goesOn(entry);
     if (entry.info.doneByClaude !== undefined) entry.info = notDone(entry.info);
     // Also with the list as it was: main saves that Claude is in a turn, which a crash can't tell it.
@@ -1639,9 +1657,10 @@ export class Sessions {
   private onAgain(entry: Entry, msg: HostMsg): void {
     if (msg.type === "withdrawn") this.onWithdrawn(entry, msg.id);
     if (msg.type === "failed" && msg.gone) this.closeAgain(entry, entry.again.opening?.messages);
-    const before = isFinished(entry.again);
-    entry.again = heardOf(entry.again, msg);
-    if (isFinished(entry.again) !== before) this.changed();
+    const before = entry.again;
+    entry.again = heardOf(before, msg);
+    // What runs beside a turn is saved too: a crash would cut it off.
+    if (isFinished(entry.again) !== isFinished(before) || entry.again.background !== before.background) this.changed();
   }
 
   private onAsked(entry: Entry, asked: ChatQuestion | null): void {
@@ -1673,7 +1692,7 @@ export class Sessions {
       entry.brief = null;
       entry.firstMessage = null;
       // Rewound, it may no longer hold the turn that was cut off.
-      entry.cut = false;
+      entry.info = notCut(entry.info);
       this.goesOn(entry);
       this.changed();
     }

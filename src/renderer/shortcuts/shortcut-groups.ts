@@ -167,7 +167,7 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
         { keys: "J / K", name: "Open the next or previous card, or move through the quiet rows when no card is open" },
         { keys: "S", name: "Skip to the next card" },
         { keys: "O", name: "Open the log of the open failed build" },
-        { keys: "E", name: "Edit the briefs a coordinator proposes" },
+        { keys: "E", name: "Edit the briefs a coordinator proposes, or show all of a long change" },
         { keys: "1–9", name: "Pick a question's option" },
         { keys: "⇧R", name: "Pick the recommended option" },
         { keys: "U", name: "Undo the last answer while it waits to send" },

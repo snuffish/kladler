@@ -125,6 +125,10 @@ Quit MoonVane (⌘Q) and run `npm start` again. The sessions that were open come
 included, since each one resumes its Claude Code session. When some can't, a banner names them and says why, and
 **Show all** lists each with its error id.
 
+While a session is busy, ⌘Q asks first. **Quit when they are done** (↵) lets every session finish, and **Quit now** (⌘Q
+again) stops them. A session you cut off says **Stopped by quit** until you go on with it, and messages that waited for
+Claude come back as a draft in its message box.
+
 ## Where to go next
 
 - How-tos for each part: [start a session](start-a-session.md), [answer from Needs you](answer-from-needs-you.md)

@@ -4,17 +4,22 @@
 import {
   type Card,
   type CardAnswer,
+  type CutBy,
   EMPTY_USAGE,
   type ImageInput,
+  MESSAGE_CHARS,
   type SlashCommandInfo,
   type SubagentInfo,
   type UsageInfo,
 } from "@moonvane/core/protocol";
 import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
+import type { UnsentMessage } from "../../shared/ipc.js";
 import { splitFiles } from "../chat/files.js";
+import { attachmentProblem } from "../chat/images.js";
 import { splitNotes } from "../chat/notes.js";
 import { applyChatChunk } from "./chat-chunks.js";
+import { gotToItsEnd, newestTurn, withCut } from "./cut-turn.js";
 import { SurfaceStore } from "./surface-store.js";
 import type { SessionSettings, SettingMsg } from "./types.js";
 
@@ -36,7 +41,8 @@ export type SessionContextState = {
   forkOf?: string | null;
 };
 
-export type QueuedTurn = { id: string; text: string; images: ImageInput[] };
+/** A message that waits for Claude's turn to end; `held`, from before MoonVane closed, for you to send it. */
+export type QueuedTurn = { id: string; text: string; images: ImageInput[]; held?: true };
 
 export type SessionClientState = {
   connected: boolean;
@@ -66,6 +72,12 @@ export type SessionClientSnapshot = {
   state: SessionClientState;
   messages: readonly UIMessage[];
   queue: readonly QueuedTurn[];
+  /** Messages that waited when MoonVane closed, for the message box to take up as a draft (`takeUnsent`). */
+  unsent: readonly UnsentMessage[];
+  /** What of them is in the message box, as you have it there now. */
+  taken: UnsentMessage | null;
+  /** How MoonVane closed in the middle of the newest turn, until another starts; null when it got to its end. */
+  cut: CutBy | null;
 };
 
 export type SessionOutboundMsg =
@@ -329,8 +341,19 @@ export function bashCommand(text: string): string | null {
 /** Native session client owning one session's transport, AG-UI chat messages, cards, and `SurfaceStore`. */
 export class SessionClient {
   readonly surfaces = new SurfaceStore({ streamCoalesceMs: 48 });
-  private snap: SessionClientSnapshot = { state: INITIAL_CLIENT_STATE, messages: [], queue: [] };
+  private snap: SessionClientSnapshot = {
+    state: INITIAL_CLIENT_STATE,
+    messages: [],
+    queue: [],
+    unsent: [],
+    taken: null,
+    cut: null,
+  };
   private listeners = new Set<() => void>();
+  private cutBy: CutBy | undefined;
+  private cutBeside = false;
+  /** The turn that was cut off, by the message that started it. */
+  private cutTurn: { id: string; by: CutBy } | null = null;
   private socket: SessionSocket | null = null;
   private outbox: { msg: SessionOutboundMsg; thread: string | null }[] = [];
   /** Thread of the last hello; null until the first one arrives. */
@@ -380,10 +403,39 @@ export class SessionClient {
     if (connected || busy) this.patchState({ connected: false, busy: false });
   }
 
+  /**
+   * MoonVane closed in the middle of the session's last turn (`by`), or it has had another since (undefined). `beside`:
+   * that turn was over, and only what ran beside it was cut off.
+   */
+  cutOff(by: CutBy | undefined, beside = false): void {
+    if (by === this.cutBy) return;
+    this.cutBy = by;
+    this.cutBeside = beside;
+    this.show(this.snap.messages);
+    this.emit();
+  }
+
+  /**
+   * Takes a conversation, with the turn that was cut off saying so, also once others have followed it. With `finds`
+   * false it only goes on saying so: a turn that starts comes before main's word that the session goes on.
+   */
+  private show(messages: readonly UIMessage[], finds = !this.running): void {
+    const { cutBy, cutBeside } = this;
+    const newest = newestTurn(messages);
+    if (finds && cutBy && !cutBeside && !this.cutTurn && newest && !gotToItsEnd(messages))
+      this.cutTurn = { id: newest.id, by: cutBy };
+    const { cutTurn } = this;
+    this.snap = {
+      ...this.snap,
+      messages: cutTurn ? withCut(messages, cutTurn.id, cutTurn.by) : messages,
+      cut: cutBy && (cutBeside || !newest || newest.id === cutTurn?.id) ? cutBy : null,
+    };
+  }
+
   /** Shows what was said before in a session that has no process to tell: only to read, until it runs. */
   showPast(messages: readonly UIMessage[], error: string | null = null): void {
     if (this.snap.state.threadId !== "") return;
-    this.snap = { ...this.snap, messages: [...messages] };
+    this.show(messages);
     this.patchState({ threadId: PAST_THREAD, started: true, stopped: true, error });
   }
 
@@ -443,6 +495,42 @@ export class SessionClient {
     this.dispatchChat(queued.text, queued.images, this.running);
   }
 
+  /** Gives back the messages that waited when MoonVane closed: to `queue` where no message box takes up a draft. */
+  bringBack(messages: readonly UnsentMessage[], to: "box" | "queue"): void {
+    if (messages.length === 0) return;
+    this.snap =
+      to === "box"
+        ? { ...this.snap, unsent: [...this.snap.unsent, ...messages] }
+        : {
+            ...this.snap,
+            queue: [...messages.map((m) => ({ id: newLocalId("q"), ...m, held: true as const })), ...this.snap.queue],
+          };
+    this.emit();
+  }
+
+  /** Hands over what came back as one draft: as many of the messages as one message may hold, the rest the next time. */
+  takeUnsent(): UnsentMessage | null {
+    const [first, ...others] = this.snap.unsent;
+    if (!first) return null;
+    let taken = first;
+    let count = 1;
+    for (const m of others) {
+      const both = { text: `${taken.text}\n\n${m.text}`, images: [...taken.images, ...m.images] };
+      if (both.text.length > MESSAGE_CHARS || attachmentProblem(both.images) !== null) break;
+      taken = both;
+      count += 1;
+    }
+    this.snap = { ...this.snap, unsent: this.snap.unsent.slice(count), taken };
+    this.emit();
+    return taken;
+  }
+
+  /** What is left in the message box of the draft it took up; null once that is sent or deleted. */
+  holdTaken(taken: UnsentMessage | null): void {
+    this.snap = { ...this.snap, taken };
+    this.emit();
+  }
+
   /** Drops a queued message, so it is never sent. */
   deleteQueued(id: string): void {
     this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q.id !== id) };
@@ -481,7 +569,8 @@ export class SessionClient {
       const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
       this.running = nextState.busy;
       this.beforeRun = null;
-      this.snap = { ...this.snap, state: nextState, messages };
+      this.snap = { ...this.snap, state: nextState };
+      this.show(messages);
       this.emit();
       this.flushOutbox(nextState.threadId);
       return;
@@ -570,7 +659,7 @@ export class SessionClient {
     this.surfaces.applyChunk(chunk);
     const type = chunk.type;
     if (type === "MESSAGES_SNAPSHOT" && Array.isArray(chunk.messages)) {
-      this.snap = { ...this.snap, messages: chunk.messages as UIMessage[] };
+      this.show(chunk.messages as UIMessage[], false);
       this.emit();
       return;
     }
@@ -581,9 +670,9 @@ export class SessionClient {
     }
     if (type === "RUN_FINISHED" || type === "RUN_ERROR") {
       this.running = false;
-      const next = this.snap.queue[0];
+      const next = this.snap.queue.find((q) => !q.held);
       if (next) {
-        this.snap = { ...this.snap, queue: this.snap.queue.slice(1) };
+        this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q !== next) };
         this.dispatchChat(next.text, next.images);
       }
       return;

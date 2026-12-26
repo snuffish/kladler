@@ -223,6 +223,8 @@ function createHarness(
     editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
   };
   const looked = { look: vi.fn() };
+  const quitAsk = { quitting: { phase: "asks" as const, sessions: [{ id: "1" }] }, answer: vi.fn() };
+  const waitingMessages = { of: vi.fn(() => [{ text: "Then the tests", images: [] }]), keep: vi.fn() };
   const plans = {
     phasesBefore: vi.fn(() => []),
     open: vi.fn(async () => []),
@@ -342,6 +344,8 @@ function createHarness(
     reopenReview,
     reviews: overrides.reviews ?? reviews,
     looked,
+    waitingMessages,
+    quitAsk,
     plans,
     savedPlans,
     drafts,
@@ -409,6 +413,8 @@ function createHarness(
     knownFolders,
     reviews,
     looked,
+    waitingMessages,
+    quitAsk,
     plans,
     savedPlans,
     drafts,
@@ -1137,6 +1143,30 @@ describe("serveSessions IPC handlers", () => {
 });
 
 describe("what the page asks of main", () => {
+  it("tells the page what quitting asks, and takes only its answers", async () => {
+    const h = createHarness();
+    expect(h.invoke("quit:get")).toBe(h.quitAsk.quitting);
+    h.invoke("quit:answer", "later");
+    expect(h.quitAsk.answer).toHaveBeenCalledExactlyOnceWith("later");
+    expect(() => h.invoke("quit:answer", "yes")).toThrow("stay, now or later");
+  });
+
+  it("keeps what a session hasn't been sent by its link, and leaves out one that was just archived", async () => {
+    const h = createHarness();
+    const listed = h.sessions.list().map((s, i) => ({ ...s, id: String(s.id), link: `link-${i}` }));
+    h.sessions.list.mockReturnValue(listed);
+    const [session] = listed;
+    const links = new Set(listed.map((s) => s.link));
+    const messages = [{ text: "Then the tests", images: [] }];
+    expect(h.invoke("session:unsent", session?.id)).toEqual(messages);
+    expect(h.waitingMessages.of).toHaveBeenCalledExactlyOnceWith(session?.link);
+    h.invoke("session:keep-unsent", { id: session?.id, messages });
+    expect(h.waitingMessages.keep).toHaveBeenCalledExactlyOnceWith(session?.link, messages, links);
+    h.invoke("session:keep-unsent", { id: "gone", messages });
+    expect(h.waitingMessages.keep).toHaveBeenCalledTimes(1);
+    expect(() => h.invoke("session:keep-unsent", { id: session?.id, messages: "x" })).toThrow("Not a list");
+  });
+
   it("makes a session's folder again before it starts the session there, and doesn't start it when that fails", async () => {
     const h = createHarness();
     const [session] = h.sessions.list();

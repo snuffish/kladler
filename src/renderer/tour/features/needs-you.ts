@@ -295,7 +295,7 @@ export const NEEDS_YOU: FeatureGroup = {
       wayIn: "Under the Approvals chip in Needs you.",
       keys: "E edits a brief · ⌘↵ starts them",
       needs: "A coordinator.",
-      shortcuts: ["Needs you: Edit the briefs a coordinator proposes"],
+      shortcuts: ["Needs you: Edit the briefs a coordinator proposes, or show all of a long change"],
       place: "needs-you",
       demonstration: {
         from: "a coordinator proposes",

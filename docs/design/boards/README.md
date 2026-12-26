@@ -78,6 +78,13 @@ coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works 
 `CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
 that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).
 
+The `AC-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *1 · The change is in the card* that
+Snuffish picked for [#1939](https://github.com/snuffish-labs/moonvane/issues/1939).
+
+The `QA-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *2 · ⌘Q asks first, and can wait*
+that Snuffish picked for [#1940](https://github.com/snuffish-labs/moonvane/issues/1940): the question, MoonVane waiting for the
+sessions, and the window after Quit now.
+
 The `SR-*` boards are the sidebar's rail with 3, 10 and 25 made-up sessions, the left 400px of a window 800px tall, at
 twice the pixels ([#1431](https://github.com/snuffish-labs/moonvane/issues/1431)). They were drawn over the build on
 2026-12-24, so they are for the rail and the cards beside it; the title bar and the chat are filler. In the

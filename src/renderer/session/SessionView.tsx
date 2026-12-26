@@ -26,6 +26,7 @@ import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import type { ChatSlot, StageSlot, StartingSlot } from "./types.js";
+import { useUnsent } from "./unsent.js";
 import "./surface-stage.css";
 
 function extractText(m: UIMessage): string {
@@ -131,6 +132,7 @@ export function SessionView({
   useRefused(client, snap.state.refused, draft, setDraft);
   const [attachError, setAttachError] = useState<string | null>(null);
   const attachments = useAttachments(setAttachError);
+  useUnsent(client, snap, [draft, setDraft], attachments);
   const [stageHidden, setStageHidden] = useState(false);
   const [stageMaximized, setStageMaximized] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);

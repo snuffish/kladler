@@ -1,7 +1,8 @@
-import type { Question } from "@moonvane/core/protocol";
+import type { ApprovalChange, Question } from "@moonvane/core/protocol";
 import { type ReactNode, useState } from "react";
 import type { PhoneAnswer, PhoneCard, PhoneShown } from "../../shared/phone.js";
 import { Button } from "../../ui/components/Button.js";
+import { Change } from "../../ui/components/Change.js";
 import { type Heard, Lost, Problem, Said, Top, useNow } from "./Parts.js";
 import { send } from "./send.js";
 import { lasted } from "./times.js";
@@ -57,7 +58,7 @@ export function CardPage({ shown, onBack, onSession, onSaid, ...heard }: Props) 
   const parts = { card, busy, answer, frame };
   if (card.ask.kind === "approval") {
     const said = session?.latest?.words.findLast((w) => w.from === "claude")?.text;
-    return <Approval {...parts} detail={card.ask.detail} said={said} />;
+    return <Approval {...parts} detail={card.ask.detail} change={card.ask.change} said={said} />;
   }
   if (card.ask.kind === "question") return <Questions {...parts} questions={card.ask.questions} />;
   if (card.ask.kind === "pick")
@@ -73,11 +74,24 @@ type Parts = {
 };
 
 /** Deny… asks for a reason first, as in the window. */
-function Approval({ card, detail, said, busy, answer, frame }: Parts & { detail: string; said: string | undefined }) {
+function Approval({
+  card,
+  detail,
+  change,
+  said,
+  busy,
+  answer,
+  frame,
+}: Parts & { detail: string; change: ApprovalChange | undefined; said: string | undefined }) {
+  const [all, setAll] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const body = (
     <>
-      <pre className="kp-cmd">{detail}</pre>
+      {change ? (
+        <Change change={change} all={all} onAll={() => setAll(true)} />
+      ) : (
+        <pre className="kp-cmd">{detail}</pre>
+      )}
       {said !== undefined && (
         <>
           <p className="kp-note">Claude just said</p>

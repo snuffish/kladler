@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { type HostProcess, STOP } from "@moonvane/core/host-ask";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HostRegistry, type QuitDeps, QuitSequence, quitFromTray } from "../../../src/main/app/quit.js";
+import { HostRegistry, type QuitDeps, QuitSequence } from "../../../src/main/app/quit.js";
 
 function fakeHost(): HostProcess & { killed: boolean; emitExit(code?: number): void } {
   const emitter = new EventEmitter();
@@ -82,6 +82,7 @@ describe("QuitSequence", () => {
     const order: string[] = [];
     let pendingAnswers = false;
     const deps: QuitDeps = {
+      mayQuit: () => true,
       hasPendingAnswers: () => pendingAnswers,
       flushAnswers: async () => {
         order.push("flushAnswers");
@@ -113,6 +114,18 @@ describe("QuitSequence", () => {
       seq: new QuitSequence(deps),
     };
   }
+
+  it("does nothing while busy sessions have you asked first, and sends held answers only once you quit", () => {
+    let may = false;
+    const h = makeHarness({ mayQuit: () => may });
+    h.setPendingAnswers(true);
+    const first = event();
+    h.seq.onBeforeQuit(first);
+    expect([first.prevented, h.order]).toEqual([true, []]);
+    may = true;
+    h.seq.onBeforeQuit(event());
+    expect(h.order).toEqual(["flushAnswers"]);
+  });
 
   it("blocks a second ⌘Q during an in-flight outbox flush instead of killing sessions early", async () => {
     const flush = deferred();
@@ -247,33 +260,5 @@ describe("QuitSequence", () => {
     h.seq.onWillQuit(wq);
     expect(wq.prevented).toBe(false);
     expect(h.order).not.toContain("retriggerQuit");
-  });
-});
-
-describe("quitting from the menu bar", () => {
-  const choose = async (busy: number, response: number) => {
-    const ask = vi.fn(async (_question: { message: string; buttons: string[] }) => ({ response }));
-    const quit = vi.fn();
-    await quitFromTray({ busySessions: () => busy, ask, quit });
-    return { ask, quit };
-  };
-
-  it("quits at once when no session is busy", async () => {
-    const { ask, quit } = await choose(0, 1);
-    expect(ask).not.toHaveBeenCalled();
-    expect(quit).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks while sessions are busy, and quits only on Quit", async () => {
-    const yes = await choose(2, 0);
-    expect(yes.ask.mock.calls[0]?.[0]).toMatchObject({
-      message: "Quit while 2 sessions are busy?",
-      buttons: ["Quit", "Cancel"],
-    });
-    expect(yes.quit).toHaveBeenCalledTimes(1);
-
-    const no = await choose(1, 1);
-    expect(no.ask).toHaveBeenCalledTimes(1);
-    expect(no.quit).not.toHaveBeenCalled();
   });
 });

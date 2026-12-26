@@ -15,6 +15,7 @@ import type {
   WaitingSurface,
 } from "@moonvane/core/protocol";
 import { type Ask, type Outcome, type PastAsk, type SurfaceAsk, summaryOf, type Waiting } from "../../shared/cards.js";
+import type { QuitSession } from "../../shared/quitting.js";
 
 /** A message the queue can answer or hold in the outbox: a card answer or a DSL surface reply. */
 export type QueueReplyMsg = AnswerMsg | SurfaceReplyMsg;
@@ -120,6 +121,16 @@ const kept = (asks: readonly PastAsk[], now: number) =>
 
 /** A proposal whose Start was pressed waits for nobody, until it says what went wrong. */
 const starting = (card: Ask) => card.kind === "proposal" && card.starting === true;
+
+/** Whether an answer lets its session do something: run a tool, or start sessions. */
+const letsWork = (msg: QueueReplyMsg) =>
+  msg.type === "answer" && (("decision" in msg.answer && msg.answer.decision !== "deny") || "start" in msg.answer);
+
+function allowedIn(card: Ask): QuitSession["allowed"] {
+  if (card.kind === "proposal") return { starts: card.sessions.length };
+  if (card.kind !== "approval") return undefined;
+  return { runs: card.detail.split("\n", 1)[0] || card.tool };
+}
 
 const heldKey = (sessionId: string, cardId: string) => `${sessionId}\0${cardId}`;
 
@@ -313,6 +324,21 @@ export class NeedsYou {
       return true;
     }
     return false;
+  }
+
+  /** What session `sessionId` may do by an answer that is still in the outbox; undefined for nothing. */
+  allowed(sessionId: string): QuitSession["allowed"] {
+    for (const { item, msg } of this.held.values())
+      if (item.sessionId === sessionId && letsWork(msg)) return allowedIn(item.card);
+    return undefined;
+  }
+
+  /**
+   * Takes back the held answers that let a session do something, as MoonVane quits: it stops right after, so an Allow
+   * would run for nothing or be cut off, and Earlier would say Approved all the same.
+   */
+  takeBackAllowed(): void {
+    for (const { item, msg } of [...this.held.values()]) if (letsWork(msg)) this.undo(item.card.id, item.sessionId);
   }
 
   /** Whether an earlier `flush` is still waiting on flushed cards to close. */

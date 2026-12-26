@@ -28,6 +28,7 @@ import {
   type OpenFileHandler,
   ReplyMarkdown,
 } from "../chat/Markdown.js";
+import { stoppedWords } from "../chat/stopped-words.js";
 import { groupTurns, type Turn, toolInput, toolOutputs, toolResults, toolStatus } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
 import { parseSurfaceChatMessage, SessionNote, SurfaceTitles, surfaceTitles } from "../chat/UserMessage.js";
@@ -260,7 +261,7 @@ export const AskedTurn = memo(function AskedTurn(props: AskedProps) {
         </LinkErrors>
       ))}
       {live && last?.type !== "text" && <p className="kd-pulls-note">{doingNow(turn)}</p>}
-      {turn.info?.end === "stopped" && <p className="kd-pulls-note">You stopped it.</p>}
+      {turn.info?.end === "stopped" && <p className="kd-pulls-note">{stoppedWords(turn.info)}.</p>}
       {turn.info?.error !== undefined && (
         <p className="kd-pulls-error" role="alert">
           Claude couldn't answer: {turn.info.error}

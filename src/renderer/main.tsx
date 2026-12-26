@@ -85,6 +85,7 @@ import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
+import type { Quitting } from "../shared/quitting.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { underSheet } from "../ui/sheet-open.js";
@@ -130,6 +131,7 @@ import { useSyncOnline } from "./pulls/use-sync-online.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
+import { keepUnsent } from "./session/unsent.js";
 import type { SessionActs } from "./session/WindowSession.js";
 import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
@@ -207,6 +209,7 @@ const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js"))
 const OwnPull = lazyView(async () => (await import("./pulls/OwnPull.js")).OwnPull);
 const PullsView = lazyView(async () => (await import("./pulls/PullsView.js")).PullsView);
 const ReviewSession = lazyView(async () => (await import("./pulls/ReviewSession.js")).ReviewSession);
+const QuitView = lazyView(async () => (await import("./window/QuitView.js")).QuitView);
 const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
 const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
@@ -1838,6 +1841,8 @@ function App({ views }: { views: SessionViews }) {
   const pages = useCoordinatorTab(shown, route.session.page, go, mac);
   const covered = over !== null || pages.onPage;
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const [quitting, setQuitting] = useState<Quitting | null>(null);
+  useEffect(() => bridge().quit.onChange(setQuitting), []);
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
   useLimits(views, setNotice);
@@ -2279,6 +2284,13 @@ function App({ views }: { views: SessionViews }) {
               <ErrorBanner errors={appErrors} />
             </Suspense>
           </ErrorBoundary>
+          {quitting && (
+            <ErrorBoundary view="The quit question">
+              <Suspense fallback={null}>
+                <QuitView quitting={quitting} views={views} sessions={sessions} notice={setNotice} />
+              </Suspense>
+            </ErrorBoundary>
+          )}
           <LimitBanner usages={sessions.map((s) => s.usage)} now={now} />
         </div>
       }
@@ -2719,6 +2731,11 @@ async function draw(at: HTMLElement): Promise<void> {
   onDrafts(draftsKept);
   const views = new SessionViews();
   bridge().sessions((list) => views.sync(list));
+  keepUnsent(views, {
+    read: (id) => bridge().unsentOf(id),
+    keep: (id, messages) => bridge().keepUnsent(id, messages),
+    onFailure: (what, err) => void bridge().viewFailed(what, errorText(err)),
+  });
   const { saveTemplate, onDrawingEnded } = bridge();
   const surfaceHost = { saveTemplate, onDrawingEnded };
   createRoot(at).render(

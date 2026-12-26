@@ -224,12 +224,18 @@ export function elapsed(secs: number): string {
 
 /** How a turn ended, in words and when: `Done in 14 min`, `10:19`; null while it runs. */
 export function turnEnding(
-  { startedAt, endedAt, end }: TurnInfo,
+  { startedAt, endedAt, end, cut }: TurnInfo,
   now: number,
 ): { end: TurnEnd; title: string; detail: string } | null {
   if (endedAt === undefined || end === undefined) return null;
   const time = clockTime(endedAt, now);
   const took = lasted(endedAt - startedAt);
   if (end === "done") return { end, title: `Done in ${took}`, detail: time };
+  if (cut !== undefined)
+    return {
+      end,
+      title: "Stopped",
+      detail: `${cut === "quit" ? "You quit MoonVane" : "MoonVane ended without a quit"}, ${took} in`,
+    };
   return { end, title: end === "stopped" ? "You stopped it" : "Ended with an error", detail: `${time}, after ${took}` };
 }

@@ -218,7 +218,7 @@ describe("SubagentController", () => {
     const replies: SubagentReplyMsg[] = [];
     const client = { send: (m: SubagentReplyMsg) => void replies.push(m) };
 
-    const cards = new CardBroker({ onCard: () => {}, onClosed: () => {} }, new Set());
+    const cards = new CardBroker({ onCard: () => {}, onClosed: () => {} }, new Set(), "/repo");
     const signal = new AbortController().signal;
     const subagentCard = cards.canUseTool("Bash", { command: "ls" }, {
       signal,

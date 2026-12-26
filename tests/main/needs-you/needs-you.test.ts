@@ -351,6 +351,26 @@ describe("the outbox", () => {
     expect(sent).toEqual([["s1", deny("x")]]);
   });
 
+  it("takes back only what lets a session work as MoonVane quits, so Earlier never says Approved for what didn't run", () => {
+    const { q, sent, queue, openCard } = held();
+    openCard("s2", "z", {
+      ...{ id: "z", kind: "approval", tool: "Bash", rule: null },
+      detail: "npm run migrate\n# all of it",
+    });
+    q.hold("s1", msg("x"));
+    q.hold("s1", deny("y"));
+    q.hold("s2", { type: "answer", id: "z", answer: { decision: "always" } });
+    expect(q.allowed("s2")).toEqual({ runs: "npm run migrate" });
+    expect(q.allowed("s3")).toBeUndefined();
+    q.takeBackAllowed();
+    expect(queue()).toEqual(["s1/x", "s2/z"]);
+    void q.flush(1000);
+    expect(sent).toEqual([["s1", deny("y")]]);
+    // Its session stops with the app.
+    q.onSessionEnded("s2");
+    expect(q.earlier[0]).toMatchObject({ id: expect.anything(), outcome: "expired" });
+  });
+
   it("sends at once, with no undo, when the undo window is off", () => {
     const { q, sent, sending } = held(0);
     expect(q.hold("s1", msg("x"))).toBe(0);

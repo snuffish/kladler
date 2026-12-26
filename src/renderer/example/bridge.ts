@@ -46,7 +46,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Entry, PastAsk, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
-import type { MoonVaneBridge, PastSession, SettingsSnapshot } from "../../shared/ipc.js";
+import type { MoonVaneBridge, PastSession, SettingsSnapshot, UnsentMessage } from "../../shared/ipc.js";
 import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
 import type { FolderNotes } from "../../shared/notes.js";
@@ -190,6 +190,8 @@ export type BridgeData = {
   iterations?: PullIteration[];
   /** Claude's read of any push asked about; without one, the read is refused. */
   pushRead?: PushRead;
+  /** What sessions hadn't been sent when MoonVane last closed, by their ids; nothing without. */
+  waited?: Record<string, UnsentMessage[]>;
   /** Needs you's Earlier list; empty without. */
   earlier?: PastAsk[];
   /** The sidebar's workspaces; without, each session has a row of its own. */
@@ -304,6 +306,8 @@ export function installBridge(data: BridgeData): void {
     restart: refused,
     conversationOf: async (id) =>
       (data.said?.[id] ?? []).flatMap((msg) => (msg as { messages?: UIMessage[] }).messages ?? []),
+    unsentOf: async (id) => data.waited?.[id] ?? [],
+    keepUnsent: async () => undefined,
     makeFolder: refused,
     rename: refused,
     archive: async (id) => {
@@ -546,6 +550,13 @@ export function installBridge(data: BridgeData): void {
         keys: { leader: "Space", hints: "f", command: ":" },
       });
       return () => undefined;
+    },
+    quit: {
+      onChange: (fn) => {
+        (window as unknown as { quits: typeof fn }).quits = fn;
+        return () => undefined;
+      },
+      answer: refused,
     },
     errors: {
       onChange: (fn) => {

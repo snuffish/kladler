@@ -24,9 +24,11 @@ import type { PullText } from "../../shared/cloud-pull-text.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
 import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
 import type { Shown } from "../../shared/landing.js";
+import { QUIT_ANSWERS } from "../../shared/quitting.js";
 import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
+import type { QuitAsk } from "../app/quit-ask.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import {
   type HomeAnswer,
@@ -57,6 +59,7 @@ import type { ReviewScope, Reviews } from "./review.js";
 import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
+import { unsentOf, type WaitingMessages } from "./waiting-messages.js";
 
 /** The page asks for a port to its session on this channel, and gets it on SESSION_PORT (src/preload/preload.cts). */
 const SESSION_CONNECT = "session:connect";
@@ -68,6 +71,11 @@ const ITEM_START = "item:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_CONVERSATION = "session:conversation";
+/** What ⌘Q asks while sessions are busy. */
+const QUIT_GET = "quit:get";
+const QUIT_ANSWER = "quit:answer";
+const SESSION_UNSENT = "session:unsent";
+const SESSION_KEEP_UNSENT = "session:keep-unsent";
 const SESSION_MAKE_FOLDER = "session:make-folder";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
@@ -347,6 +355,8 @@ export interface MainSessionsDeps<
   reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
   reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "image" | "revert" | "editorLink">;
   looked: Pick<Looked, "look">;
+  waitingMessages: Pick<WaitingMessages, "of" | "keep">;
+  quitAsk: Pick<QuitAsk, "quitting" | "answer">;
   plans: Pick<
     Plans,
     | "open"
@@ -450,6 +460,8 @@ export function serveSessions<
     reopenReview,
     reviews,
     looked,
+    waitingMessages,
+    quitAsk,
     plans,
     savedPlans,
     drafts,
@@ -620,6 +632,25 @@ export function serveSessions<
   handle(SESSION_CONVERSATION, async (id) => {
     const claude = sessions.claudeSession(idOf(id));
     return claude === null ? [] : readPast(claude);
+  });
+  const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
+  handle(SESSION_UNSENT, (arg) => {
+    const link = linkOf(idOf(arg));
+    return link === undefined ? [] : waitingMessages.of(link);
+  });
+  handle(SESSION_KEEP_UNSENT, (arg) => {
+    const { id, messages } = recordOf(arg);
+    const unsent = unsentOf(messages);
+    const link = linkOf(idOf(id));
+    // Archiving ends the turn, so the window can still tell of one that is no longer listed.
+    if (link === undefined) return;
+    waitingMessages.keep(link, unsent, new Set(sessions.list().flatMap((s) => s.link ?? [])));
+  });
+  handle(QUIT_GET, () => quitAsk.quitting);
+  handle(QUIT_ANSWER, (arg) => {
+    const to = QUIT_ANSWERS.find((a) => a === arg);
+    if (to === undefined) throw new Error("Quitting is answered with stay, now or later");
+    quitAsk.answer(to);
   });
   handle(SESSION_MAKE_FOLDER, async (arg) => {
     const id = idOf(arg);
