@@ -216,3 +216,7 @@ Plans chip, drawn in Mocha and Latte after direction A that Snuffish picked for
 `PL9-phase-commits` shows the **After each phase** choice (Commit each phase's work vs Leave uncommitted) when starting
 a plan, drawn in Mocha and Latte after direction A that Snuffish picked for
 [#1913](https://github.com/snuffish-labs/moonvane/issues/1913).
+
+`PL12-compact-pause` shows the **Paused before compact** strip pill and **Hand off or compact?** band while Claude is
+paused inside `PreCompact`, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1916](https://github.com/snuffish-labs/moonvane/issues/1916).

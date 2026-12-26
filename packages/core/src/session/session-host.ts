@@ -119,9 +119,11 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
   return out;
 }
 
-function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
+/** How long PreCompact may wait for the user to choose Hand off or Compact, matching ASK_SECONDS. */
+const COMPACT_PAUSE_SECONDS = 7 * 24 * 60 * 60;
+
+function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean | null>) {
   let inPlan = false;
-  let held = false;
   let asking: AbortController | null = null;
   const close = (reason?: string) => {
     asking?.abort(reason);
@@ -131,23 +133,37 @@ function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
     plan: () => {
       inPlan = true;
     },
-    reset: () => {
-      close();
-      held = false;
+    reset: (reason?: string) => {
+      close(reason);
     },
-    before: (trigger: "manual" | "auto"): SyncHookJSONOutput => {
-      if (trigger !== "auto" || !inPlan) return {};
-      if (held) {
-        close("Claude Code compacted by itself");
-        return {};
+    before: async (trigger: "manual" | "auto", hookSignal?: AbortSignal): Promise<SyncHookJSONOutput> => {
+      if (trigger !== "auto" || !inPlan || hookSignal?.aborted) return {};
+      close();
+      const ac = new AbortController();
+      asking = ac;
+      const onHookAbort = () => ac.abort("Turn stopped");
+      hookSignal?.addEventListener("abort", onHookAbort, { once: true });
+      try {
+        const choice = await ask(ac.signal);
+        if (ac.signal.aborted || choice === true) return {};
+        if (choice === null) {
+          return {
+            decision: "block",
+            continue: false,
+            stopReason: "Turn stopped before compact",
+            reason: "The turn was interrupted while paused before compacting.",
+          };
+        }
+        return {
+          decision: "block",
+          continue: false,
+          stopReason: "Handing off to a fresh session",
+          reason: "The user chose to hand off to a fresh session instead of compacting.",
+        };
+      } finally {
+        hookSignal?.removeEventListener("abort", onHookAbort);
+        if (asking === ac) asking = null;
       }
-      held = true;
-      asking = new AbortController();
-      void ask(asking.signal);
-      return {
-        decision: "block",
-        reason: "MoonVane held this automatic compact once: the user can hand off to a fresh session instead.",
-      };
     },
     after: (trigger: "manual" | "auto") =>
       close(trigger === "manual" ? "Compacted manually" : "Claude Code compacted by itself"),
@@ -258,10 +274,11 @@ function buildCombinedFeature(
     ...started?.hooks,
     PreCompact: [
       {
+        timeout: COMPACT_PAUSE_SECONDS,
         hooks: [
-          async (input) => {
+          async (input, _toolUseId, { signal }) => {
             const trigger = (input as { trigger?: "manual" | "auto" }).trigger ?? "auto";
-            return compact.before(trigger);
+            return compact.before(trigger, signal);
           },
         ],
       },
@@ -589,7 +606,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     // Claude Code says its mode in its first turn: before that, it is the one it was started in.
     const inEffect = running.agent.mode ?? started.permissionMode ?? mode;
     running.retire();
-    l.compact.reset();
+    l.compact.reset("Session rewound");
     l.phaseDone.reset();
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
     hub.surfaces.broker.rewindTo(messageId, next.idOf);
@@ -688,7 +705,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const stop = async (_reason: string, exitCode = 0) => {
     if (stopping) return;
     stopping = true;
-    compact.reset();
+    compact.reset("Session stopped");
     phaseDone.reset();
     hub.sayNoMore();
     if (agent) {

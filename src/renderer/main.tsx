@@ -1185,7 +1185,7 @@ function usePlan(id: string | undefined): PlanView | null {
  * handoff once, while no sheet is open, and Try again asks once more. Main is asked from the click, not from a render,
  * so React's double renders never write two handoffs.
  */
-function useHandOff(views: SessionViews) {
+function useHandOff(views: SessionViews, compactCardOf: (id: string) => string | null) {
   const [sheet, setSheet] = useState<HandingOff | null>(null);
   const [confirming, setConfirming] = useState<{ id: string } | null>(null);
   const write = (id: string) =>
@@ -1199,6 +1199,13 @@ function useHandOff(views: SessionViews) {
     confirming,
     start: (id: string) => {
       if (busy) return false;
+      const compactCardId = compactCardOf(id);
+      if (compactCardId !== null) {
+        // Session is paused in PreCompact: answer immediately so the turn stops cleanly, and skip the busy modal.
+        void bridge().needsYou.hold(id, { type: "answer", id: compactCardId, answer: { compact: false } });
+        write(id);
+        return true;
+      }
       if (views.isBusy(id)) setConfirming({ id });
       else write(id);
       return true;
@@ -2180,7 +2187,9 @@ function App({ views }: { views: SessionViews }) {
       .sendWhenRunning(id, message)
       .catch((err: unknown) => setNotice(`The phase's message wasn't sent: ${errorText(err)}`));
   };
-  const handOff = useHandOff(views);
+  const compactCardOf = (id: string) =>
+    cards.find((w) => w.sessionId === id && w.card.kind === "compact")?.card.id ?? null;
+  const handOff = useHandOff(views, compactCardOf);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && rowActions.archive(shown.info.id);
@@ -2732,6 +2741,7 @@ function App({ views }: { views: SessionViews }) {
           pane={planSide.open}
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
+          pausedCompact={Boolean(shown && compactCardOf(shown.info.id) !== null)}
           tab={pages.tab}
           onTab={pages.show}
         />

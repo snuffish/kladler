@@ -236,8 +236,8 @@ export function FolderTrust({
 }
 
 /**
- * A plan session's first automatic compact, held (plan HO4d): Hand off writes a handoff instead, through the handoff
- * sheet; Compact lets the next automatic compact go through. Claude goes on either way.
+ * A plan session paused in PreCompact before an automatic compact (PL12): Write handoff stops the turn and opens the
+ * handoff sheet; Compact & continue lets Claude compact and go on here.
  */
 export function CompactHold({
   onAnswer,
@@ -258,16 +258,15 @@ export function CompactHold({
   return (
     <Card label="Hand off or compact?" ring="waiting" band={band}>
       <p className="kd-card-note">
-        Claude Code was about to compact this plan session on its own. A handoff to a fresh session keeps what the next
-        phase needs, in words you can read; a compact summarises the conversation in place. Claude goes on meanwhile,
-        and the next automatic compact runs.
+        Claude is paused before compacting this session. Hand off to a fresh session with a written brief, or let Claude
+        compact and continue here.
       </p>
       <footer className="kd-card-actions">
         <Button variant="secondary" onClick={() => onAnswer({ compact: true })}>
-          Compact
+          Compact &amp; continue
         </Button>
         <Button variant="primary" {...(keys ? { kbd: modKey(mac, "↵") } : {})} onClick={onHandOff}>
-          Hand off
+          Write handoff
         </Button>
       </footer>
     </Card>

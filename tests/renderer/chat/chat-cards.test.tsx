@@ -171,14 +171,15 @@ describe("Question", () => {
 });
 
 describe("CompactHold", () => {
-  it("leaves Hand off to its caller, and answers Compact itself", () => {
+  it("leaves Write handoff to its caller, and answers Compact & continue itself", () => {
     const onAnswer = vi.fn();
     const onHandOff = vi.fn();
     render(<CompactHold onAnswer={onAnswer} onHandOff={onHandOff} />);
-    fireEvent.click(button("Hand off"));
+    expect(screen.getByText(/paused before compacting/i)).toBeTruthy();
+    fireEvent.click(button("Write handoff"));
     expect(onHandOff).toHaveBeenCalledTimes(1);
     expect(onAnswer).not.toHaveBeenCalled();
-    fireEvent.click(button("Compact"));
+    fireEvent.click(button("Compact & continue"));
     expect(onAnswer).toHaveBeenLastCalledWith({ compact: true });
   });
 });

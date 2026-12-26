@@ -340,7 +340,7 @@ export const NEEDS_YOU: FeatureGroup = {
     {
       id: "hand-off-or-compact",
       name: "Hand off or compact?",
-      does: "When a plan's session is about to compact by itself, it waits for you to pick a handoff instead.",
+      does: "When a plan's session is about to compact by itself, Claude pauses until you pick a handoff or compact.",
       wayIn: "A card under the Approvals chip in Needs you.",
       needs: "A plan run as phases.",
       place: "needs-you",
@@ -348,13 +348,13 @@ export const NEEDS_YOU: FeatureGroup = {
         from: "a compact is held",
         steps: [
           {
-            says: "A plan's session was about to compact by itself. It asks you first.",
+            says: "A plan's session paused before compacting by itself. It waits for you to choose.",
             does: [{ press: "⌘0" }],
             shows: "Hand off or compact?",
           },
           {
-            says: "Compact lets it go on in the same conversation. Hand off would write what the next phase needs.",
-            does: [{ click: "Compact" }],
+            says: "Compact & continue lets it compact and go on here. Write handoff stops the turn and writes what the next phase needs.",
+            does: [{ click: "Compact & continue" }],
             shows: "Sending · Refund emails",
           },
         ],

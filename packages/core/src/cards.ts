@@ -267,11 +267,11 @@ export class CardBroker {
   }
 
   /**
-   * A plan session's first automatic compact is held (plan HO4d): asks whether to hand off or compact. True lets the
-   * next automatic compact go through; cancel counts as compact, so work never stops on it. `signal` closes the card
-   * once the question is moot.
+   * A plan session's automatic compact pauses in PreCompact (PL12): asks whether to hand off or compact. Resolves
+   * `true` for Compact & continue, `false` for Write handoff, or `null` if cancelled (stop, interrupt, tab disconnect,
+   * or `signal` abort).
    */
-  askCompact(signal?: AbortSignal): Promise<boolean> {
+  askCompact(signal?: AbortSignal): Promise<boolean | null> {
     const card: CompactCard = { id: this.newId(), kind: "compact" };
     return new Promise((resolve) => {
       const settle = (answer: unknown): CardAnswer | null => {
@@ -279,7 +279,7 @@ export class CardBroker {
         resolve(answer.compact);
         return { compact: answer.compact };
       };
-      this.open(card, settle, () => resolve(true), signal);
+      this.open(card, settle, () => resolve(null), signal);
     });
   }
 
