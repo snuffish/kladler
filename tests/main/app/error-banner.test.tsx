@@ -127,6 +127,12 @@ describe("ErrorBanner", () => {
       `Old one: ${other.why}`,
       "MoonVane won't try again.",
     ]);
+    // The same reason, with an id of each one's own.
+    const ids = ["0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a80", "1c5d4a0f-2e3b-4f60-9b7c-8d9e0f1a2b91"];
+    shown(ids.map((id, i) => ({ name: `S${i}`, why: `No conversation found with session ID: ${id}`, id: `d${i}` })));
+    expect(lines()[0]).toBe("S0 and S1: No conversation found with session ID");
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getAllByRole("listitem")[1]?.textContent).toContain(ids[1]);
     // Four reasons and more: the rest are counted.
     shown(names.map((name, i) => ({ name, why: `Reason ${i}`, id: `c${i}` })));
     expect(lines()).toEqual([

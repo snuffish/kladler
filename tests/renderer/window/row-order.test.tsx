@@ -229,6 +229,8 @@ describe("the session a cloud session was brought home to", () => {
       null,
       { row: csv.id, name: "On this computer" },
     ]);
+    const plan = { ...named("3", csv.name), earlierPhases: [named("2", csv.name)] };
+    expect(under(oneRowEach([plan]), { "2": cwd, "3": cwd })).toEqual([{ row: csv.id, name: "On this computer" }]);
     expect(under(oneRowEach([named("2", "Dates as ISO")]), at)).toEqual([{ row: csv.id, name: "Dates as ISO" }]);
   });
 

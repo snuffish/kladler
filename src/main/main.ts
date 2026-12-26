@@ -1724,11 +1724,12 @@ app.whenReady().then(async () => {
     // back (including a clean install) it opens on Home, so a session can be started from there.
     void failures.then((list) => {
       // Quitting stops the sessions still starting: that is no failure to show.
-      if (list.length > 0 && !quitting) {
-        const running = all.list().some((s) => s.state === "running");
-        const { title, detail, each } = launchBanner(list, { running, nameOf: (id) => sessionMeta(id).sessionName });
-        errorBanners.push(title, detail, each);
-      }
+      const open = all.list();
+      const banner = launchBanner(list, {
+        running: open.some((s) => s.state === "running"),
+        nameOf: (id) => (open.some((s) => s.id === id) ? sessionMeta(id).sessionName : null),
+      });
+      if (banner && !quitting) errorBanners.push(banner.title, banner.detail, banner.each);
       return wakes.opened(quitAt);
     });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);

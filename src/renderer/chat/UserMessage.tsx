@@ -235,7 +235,11 @@ function HomeTask({ task, rest }: { task: string; rest: string }) {
         {open ? "Hide what else it was told" : "What else this session was told"}
       </button>
       <Folded open={open} onUnfold={() => setOpen(true)}>
-        {() => <div className="kd-said kd-said-told">{rest}</div>}
+        {() => (
+          <div className="kd-said kd-said-told">
+            <UserText text={rest} />
+          </div>
+        )}
       </Folded>
     </>
   );

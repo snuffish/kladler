@@ -12,12 +12,15 @@ const NAMED = 3;
 
 const withId = ({ why, id }: Each[number]) => `${why.replace(/\.$/, "")}. Error id ${id}.`;
 
+/** Why, without the ids that are one session's own, so that those that failed alike read as one reason. */
+const reasonOf = (why: string) => why.replace(/:?\s*\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/gi, "");
+
 /** A line for each reason with the first names it is of, the one of most first, and how many it leaves out. */
 function linesOf(each: Each): string[] {
   const [only] = each;
   if (only && each.length === 1) return [`${only.name}: ${withId(only)}`];
-  const reasons = [...new Set(each.map((e) => e.why))]
-    .map((why) => ({ why, all: each.filter((e) => e.why === why) }))
+  const reasons = [...new Set(each.map((e) => reasonOf(e.why)))]
+    .map((why) => ({ why, all: each.filter((e) => reasonOf(e.why) === why) }))
     .sort((a, b) => b.all.length - a.all.length);
   const lines = reasons.slice(0, NAMED).map(({ why, all }) => {
     const names = all.slice(0, NAMED).map((e) => e.name);

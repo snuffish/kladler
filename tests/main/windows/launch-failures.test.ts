@@ -21,6 +21,10 @@ it("counts the sessions that didn't come back and names each, apart from what el
     ],
   });
   expect(launchBanner([lost("1")], at)).toMatchObject({ title: "A session didn't come back", detail: again });
+  // Archived while it was starting.
+  const gone = { ...at, nameOf: () => null };
+  expect(launchBanner([lost("1")], gone)).toBeNull();
+  expect(launchBanner([read, lost("1")], gone)).toMatchObject({ title: "Some sessions didn't come back" });
   expect(launchBanner([read], at)).toMatchObject({ title: "Some sessions didn't come back" });
   expect(launchBanner([read], { ...at, running: false })).toMatchObject({ title: "No sessions came back" });
 });

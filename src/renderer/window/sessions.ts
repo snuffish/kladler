@@ -316,7 +316,12 @@ export function underCloud(
 ): WorkspaceEntry[] {
   return rows.map((row) => {
     const [here, other] = row.sessions;
-    const from = cloud.find(({ home }) => home && sessions.find((s) => s.cwd === home.cwd)?.id === here?.id);
+    // A plan's row is its newest phase, and the first one is the session that was brought home.
+    const ids = here && [here, ...(here.earlierPhases ?? [])].map((s) => s.id);
+    const from = cloud.find(({ home }) => {
+      const local = home && sessions.find((s) => s.cwd === home.cwd);
+      return local && ids?.includes(local.id);
+    });
     if (!here || other || !from) return row;
     return { ...row, under: { row: from.id, name: here.name === from.name ? "On this computer" : here.name } };
   });
