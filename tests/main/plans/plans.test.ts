@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
@@ -1034,6 +1043,242 @@ describe("Plans", () => {
       // Long enough for another check to have ended.
       await new Promise((r) => setTimeout(r, 30));
       expect(h.phaseDones).toHaveLength(1);
+      await h.cleanup();
+    });
+
+    it("keeps a session on its phase when a new phase is inserted before it, without ending early", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      expect(h.plans.view("1")).toMatchObject({ current: 2 });
+
+      // Insert a brand-new open phase first: Payment API moves 1 -> 2 (done), Checkout screens moves 2 -> 3 (open).
+      const inserted = PLAN.replace("## 1. Payment API", "## 1. Readme\n- [ ] Write readme\n\n## 2. Payment API")
+        .replace("## 2. Checkout screens", "## 3. Checkout screens")
+        .replace("## 3. Ship it", "## 4. Ship it");
+      writeFileSync(h.plan, inserted);
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases).toHaveLength(4));
+
+      // Session 1 moved with "Checkout screens" to phase 3 and did NOT end when Payment API moved into slot 2.
+      expect(h.plans.view("1")?.current).toBe(3);
+      await new Promise((r) => setTimeout(r, 40));
+      expect(h.phaseDones).toEqual([]);
+      expect(h.phaseNexts).toEqual([]);
+
+      // Ticking "Checkout screens" (now phase 3) ends phase 3 and advances to phase 4 ("Ship it").
+      writeFileSync(h.plan, inserted.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h.untilPhaseDones(1);
+      await h.untilPhaseNexts(1);
+      expect(h.phaseDones[0]?.[1]).toMatchObject({ phase: 3, name: "Checkout screens", ticked: true });
+      expect(h.phaseNexts[0]).toMatchObject({
+        from: "1",
+        step: "started",
+        message: expect.stringContaining("Do phase 4 of docs/plan.md: Ship it."),
+      });
+      // Handoff stays attached to phase 3 ("Checkout screens"), never phase 1 ("Readme").
+      expect(h.plans.view("1")?.handoffs.map((x) => x.number)).toEqual([3]);
+      await h.cleanup();
+    });
+
+    it("keeps a session on its phase when an earlier finished phase is removed, and still runs the next phase", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      const four = `# Checkout rewrite
+
+## 1. Setup
+- [ ] Init
+
+## 2. Checkout screens
+- [ ] Cart
+
+## 3. Ship it
+- [ ] Release notes
+`;
+      writeFileSync(h.plan, four);
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      // Finish phase 1 and auto-advance to phase 2 (so phase 1 has a recorded handoff in plans.json).
+      writeFileSync(h.plan, four.replace("[ ] Init", "[x] Init"));
+      await h.untilPhaseNexts(1);
+      await h.learn("2", OTHER);
+      expect(h.plans.view("2")).toMatchObject({ current: 2 });
+
+      // Remove phase 1 ("Setup") while session 2 works on "Checkout screens".
+      const removed = `# Checkout rewrite
+
+## 1. Checkout screens
+- [ ] Cart
+
+## 2. Ship it
+- [ ] Release notes
+`;
+      writeFileSync(h.plan, removed);
+      await vi.waitFor(() => expect(h.plans.view("2")?.phases).toHaveLength(2));
+
+      // Session 2 stays on "Checkout screens" (now phase 1), and Setup's old handoff doesn't attach to it.
+      expect(h.plans.view("2")).toMatchObject({ current: 1, handoffs: [] });
+      await new Promise((r) => setTimeout(r, 40));
+      expect(h.phaseNexts).toHaveLength(1);
+
+      // Ticking "Checkout screens" (now phase 1) advances to phase 2 ("Ship it") instead of skipping it.
+      writeFileSync(h.plan, removed.replace("[ ] Cart", "[x] Cart"));
+      await h.untilPhaseNexts(2);
+      expect(h.phaseNexts[1]).toMatchObject({
+        from: "2",
+        step: "started",
+        message: expect.stringContaining("Do phase 2 of docs/plan.md: Ship it."),
+      });
+      await h.cleanup();
+    });
+
+    it("keeps a session on its phase when that phase is renamed in place", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const renamed = PLAN.replace("## 2. Checkout screens", "## 2. Checkout UI");
+      writeFileSync(h.plan, renamed);
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases[1]?.name).toBe("Checkout UI"));
+      expect(h.plans.view("1")?.current).toBe(2);
+
+      writeFileSync(h.plan, renamed.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h.untilPhaseDones(1);
+      expect(h.phaseDones[0]?.[1]).toMatchObject({ phase: 2, name: "Checkout UI", ticked: true });
+      await h.cleanup();
+    });
+
+    it("loads legacy plans.json without phase names and re-locates saved named phases moved while closed", async () => {
+      const h = makeHarness();
+      // Legacy file with phase number only (no `name`).
+      writeFileSync(h.profile, JSON.stringify([{ file: h.plan, cwd: h.cwd, phases: [{ phase: 2, session: CLAUDE }] }]));
+      const legacy = h.makePlans();
+      await legacy.load();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      await legacy.sync([{ id: "1", claude: CLAUDE }]);
+      expect(legacy.view("1")?.current).toBe(2);
+
+      // Even after loading from a legacy file, inserting an earlier phase keeps session 1 on "Checkout screens" (now 3).
+      const inserted = PLAN.replace("## 1. Payment API", "## 1. Readme\n- [ ] Write readme\n\n## 2. Payment API")
+        .replace("## 2. Checkout screens", "## 3. Checkout screens")
+        .replace("## 3. Ship it", "## 4. Ship it");
+      writeFileSync(h.plan, inserted);
+      await vi.waitFor(() => expect(legacy.view("1")?.phases).toHaveLength(4));
+      expect(legacy.view("1")?.current).toBe(3);
+      await vi.waitFor(() => expect(JSON.parse(readFileSync(h.profile, "utf8"))[0]?.phases[0]?.phase).toBe(3));
+      await legacy.sync([]);
+
+      // New file with saved phase name: if an earlier phase is removed while closed, launch re-locates it.
+      writeFileSync(h.plan, PLAN.replace("## 1. Payment API\n- [x] Endpoints\n- [x] Tests\n\n", ""));
+      const after = h.makePlans();
+      await after.load();
+      await after.sync([{ id: "1", claude: CLAUDE }]);
+      expect(after.view("1")?.current).toBe(1);
+      await after.sync([]);
+    });
+
+    it("does not let a removed phase's record hijack a later rename or block a shifted phase from starting", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      const three = `# Checkout rewrite
+
+## 1. Setup
+- [ ] Init
+
+## 2. Checkout screens
+- [ ] Cart
+
+## 3. Ship it
+- [ ] Release notes
+`;
+      writeFileSync(h.plan, three);
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      // Finish phase 1 ("Setup") so its handoff is recorded in plans.json and session 2 runs phase 2 ("Checkout screens").
+      writeFileSync(h.plan, three.replace("[ ] Init", "[x] Init"));
+      await h.untilPhaseNexts(1);
+      await h.learn("2", OTHER);
+      // End phase 2 via phase_done (not yet ticked) while session 1 ("Setup") stays open.
+      h.plans.calledDone("2");
+      await h.untilPhaseNexts(2);
+
+      // Edit 1: remove phase 1 ("Setup") -> "Checkout screens" moves to 1; session 1 still open must NOT wipe phase 2's state.
+      const removed = `# Checkout rewrite
+
+## 1. Checkout screens
+- [ ] Cart
+
+## 2. Ship it
+- [ ] Release notes
+`;
+      writeFileSync(h.plan, removed);
+      await vi.waitFor(() => expect(h.plans.view("2")?.phases).toHaveLength(2));
+      expect(h.plans.view("2")).toMatchObject({ current: 1, handoffs: [{ number: 1 }] });
+
+      // Ticking "Checkout screens" now must NOT trigger a second advance (its advanced state survived the shift).
+      writeFileSync(h.plan, removed.replace("[ ] Cart", "[x] Cart"));
+      await vi.waitFor(() => expect(h.plans.view("2")?.phases[0]?.done).toBe(true));
+      await new Promise((r) => setTimeout(r, 40));
+      expect(h.phaseNexts).toHaveLength(2);
+
+      // Edit 2: rename "Checkout screens" to "Checkout UI" -> Setup's old handoff must NOT attach to "Checkout UI".
+      writeFileSync(
+        h.plan,
+        removed.replace("[ ] Cart", "[x] Cart").replace("## 1. Checkout screens", "## 1. Checkout UI"),
+      );
+      await vi.waitFor(() => expect(h.plans.view("2")?.phases[0]?.name).toBe("Checkout UI"));
+      expect(h.plans.view("2")?.handoffs).toHaveLength(1);
+
+      // Now remove "Checkout UI" too while session 2 is still open; "Ship it" becomes phase 1 (session 3 ended/archived).
+      await h.sessions.archive("3");
+      await h.plans.sync([
+        { id: "1", claude: CLAUDE },
+        { id: "2", claude: OTHER },
+      ]);
+      writeFileSync(h.plan, "# Checkout rewrite\n\n## 1. Ship it\n- [ ] Release notes\n");
+      await vi.waitFor(() => expect(h.plans.view("2")?.phases).toHaveLength(1));
+      const started = await h.plans.run({ cwd: h.cwd });
+      expect(started?.message).toContain("Do phase 1 of docs/plan.md: Ship it.");
+      await h.cleanup();
+    });
+
+    it("updates the Phase done card and stop() rollback when phases shift mid-flight", async () => {
+      let gateChecks = false;
+      let releaseCheck = () => {};
+      const checkGate = new Promise<void>((resolve) => {
+        releaseCheck = resolve;
+      });
+      const h = makeHarness({
+        check: async () => {
+          if (gateChecks) await checkGate;
+          return {
+            branch: "main",
+            commit: "abc1234",
+            tests: null,
+            uncommitted: 0,
+            pull: null,
+            tokens: 100,
+          };
+        },
+      });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      // Mid-phase handoff -> session 2 takes over phase 2 ("Checkout screens"), replacing session 1's record.
+      const handoff = await h.plans.writeHandoff("1");
+      const next = await h.plans.startHandoff(handoff.file, null, null);
+      await h.learn(next.id, OTHER);
+
+      // End phase 2 while checks are still pending, then insert an earlier phase before checks finish.
+      gateChecks = true;
+      h.plans.calledDone(next.id);
+      const inserted = PLAN.replace("## 1. Payment API", "## 1. Readme\n- [ ] Write readme\n\n## 2. Payment API")
+        .replace("## 2. Checkout screens", "## 3. Checkout screens")
+        .replace("## 3. Ship it", "## 4. Ship it");
+      writeFileSync(h.plan, inserted);
+      await vi.waitFor(() => expect(h.plans.view(next.id)?.current).toBe(3));
+      releaseCheck();
+      await h.untilPhaseDones(1);
+      expect(h.phaseDones[0]?.[1]).toMatchObject({ phase: 3, name: "Checkout screens" });
+
+      // Stopping session 2 rolls back the replaced record (session 1) at the shifted phase 3.
+      await h.plans.stop(next.id);
+      expect(h.plans.view("1")).toMatchObject({ current: 3, handoffs: [{ number: 3, file: handoff.file }] });
       await h.cleanup();
     });
 

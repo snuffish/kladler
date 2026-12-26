@@ -1776,6 +1776,10 @@ function Cover({
   );
 }
 
+const isDevOpsOffline = (work: Work, discussions: Discussions): boolean =>
+  (discussions.state === "failed" && discussions.offline) ||
+  (work.state === "synced" && work.offline && discussions.state !== "synced");
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (home's folders, a first message), until the next ⌘N.
@@ -2423,6 +2427,7 @@ function App({ views }: { views: SessionViews }) {
               <NeedsYou
                 go={go}
                 buildsTrouble={buildsTrouble(buildsRead)}
+                devOpsOffline={isDevOpsOffline(work, discussions)}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}

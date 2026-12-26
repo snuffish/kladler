@@ -254,6 +254,8 @@ export function MyWork(
     readAt: string;
     now: number;
     onSetAside?: (thread: Discussion, aside: boolean) => void;
+    /** Reopened offline: discussions and failed builds aren't kept on disk, so Needs you isn't known. */
+    offlineNeeds?: boolean;
   },
 ) {
   const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, linked } = props;
@@ -349,6 +351,12 @@ export function MyWork(
       <div className="kd-work-sum">
         <h2>{lead}</h2>
         {rest && <p>{rest}</p>}
+        {props.offlineNeeds && (
+          <p className="kd-work-offline" role="status">
+            <span className="kd-work-offline-pill">offline</span> Discussions and builds aren't kept on disk, so what
+            needs you isn't known until you're back.
+          </p>
+        )}
       </div>
       <GroupedList columns={columns} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut}>
         {groups.map((g) => (
@@ -789,6 +797,9 @@ function ReadPage(
           readAt={work.at}
           kept={kept}
           onSetAside={onSetAside}
+          offlineNeeds={
+            (discussions.state === "failed" && discussions.offline) || (work.offline && discussions.state !== "synced")
+          }
           {...rows}
         />
       )}
@@ -856,7 +867,7 @@ function forYou(
 }
 
 /** What was wrong with the last read of your work. */
-const troubleOf = (work: Work) => ({
+const troubleOf = (work: Work | Discussions) => ({
   offline: work.state !== "signed-out" && work.state !== "syncing" && work.offline,
   refused: work.state !== "signed-out" && work.state !== "syncing" && work.signInRefused,
 });
@@ -972,8 +983,9 @@ export function DevOpsView(
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
   const reads = useReads(props);
+  const signInRefused = troubleOf(work).refused || troubleOf(discussions).refused;
   const outbox = useOutbox({
-    ...{ bridge: props.outbox, items, at, onAt, onError },
+    ...{ bridge: props.outbox, items, at, signInRefused, onAt, onError },
     onOpen: (next) => onOpen([next]),
   });
   const { list } = outbox;
@@ -1154,7 +1166,7 @@ export function DevOpsView(
           onSignIn={onSignIn}
         />
       )}
-      <OutboxBand waiting={outbox.waiting} now={now} onList={list} />
+      <OutboxBand waiting={outbox.waiting} signInRefused={signInRefused} now={now} onList={list} />
       <Claude value={props.claude}>
         <BesideContext value={beside}>{shown === "all" ? main : <Findable>{main}</Findable>}</BesideContext>
       </Claude>
