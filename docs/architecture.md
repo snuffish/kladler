@@ -856,8 +856,14 @@ A drawing with code runs in a frame on the `drawing:` scheme, which main answers
 address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
 Nothing in a drawing reaches the clipboard: the frame's first script takes the old ways to copy away, main ends a drawing
 that makes a frame, where a page could find them again, and Trusted Types refuse a `javascript:` address, which would run
-before that. Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
-on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
+before that.
+A drawing makes no sound: its policy lets no sound or video in, and the frame's first script takes the ways that need no
+address. When it starts to go to another address, main tells the page which (`did-start-navigation`, since
+`will-frame-navigate` isn't told of an address that the window's own policy refuses first), and the page takes the frame away.
+Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
+on, so the window's `enableBlinkFeatures` does), nor scroll the stage around it (`vertical-scroll`, one of Chromium's
+`ExperimentalPolicies`, switched on the same way). That stops Chromium from following Tab in a drawing too, so the frame says
+where the focus went and the page scrolls there, only while a press or a key there still counts. `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
 drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
 Work on the graphics process, which the whole window shares, shows in no drawing's numbers. So the frame's first script keeps
 canvases in the drawing's own process and leaves WebGL out, and while a drawing works main asks the preload how fast the
@@ -1242,7 +1248,8 @@ At each start main asks `worktreeRepository` whether the session's folder is one
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
 worktree is the fingerprint kept for it.
 
-Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`).
+Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`). It does the same with whether
+drawings with code are on (`CodeDrawingsMsg`), so the next surface that holds one is refused as soon as you turn them off.
 A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window

@@ -69,7 +69,7 @@ class HubProcess extends EventEmitter implements SessionProcess {
       connectHostPort(
         this.#hub,
         { postMessage: post, on: (_event: "message", fn: (e: { data: unknown }) => void) => void (this.#toHost = fn) },
-        { plan: () => undefined, context: () => undefined, trusted: () => undefined },
+        { plan: () => undefined, context: () => undefined, trusted: () => undefined, codeDrawings: () => undefined },
       ),
     );
   }

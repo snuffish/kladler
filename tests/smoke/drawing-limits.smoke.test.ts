@@ -70,5 +70,6 @@ setInterval(() => {
   await expect
     .poll(said, { timeout: 30_000 })
     .toEqual([memory, expect.stringContaining("slowed the whole window down")]);
-  expect(await ask("[...document.querySelectorAll('iframe')].map((f) => f.title)")).toEqual(["Moves"]);
+  // The first surface's drawing is kept too, unseen.
+  expect(await ask("[...document.querySelectorAll('iframe')].map((f) => f.title)")).toEqual(["GL", "Moves"]);
 }, 60_000);

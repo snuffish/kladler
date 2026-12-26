@@ -11,7 +11,7 @@
  * `readDiscussions`: Claude gets what people wrote under a work item: in a session from it (plan DO10), for a draft reply and for a
  * summary (DO15).
  * `followPulls`: a session from a work item offers to link its pull request and move its tasks (plan DO16).
- * `codeDrawings`: a surface may hold a page of Claude's with scripts, sealed off (decision 0095); new sessions get it.
+ * `codeDrawings`: a surface may hold a page of Claude's with scripts, sealed off (decision 0095); off stops those that run.
  * `phone`: phones you paired reach MoonVane over Tailscale (decision 1651). `phoneAwake`: while that is on, the computer
  * stays awake while a session works or waits for you.
  * `vimKeys`: Space, f, :, j/k and gg/G act in normal mode (decision 0016). `modeChip`: the status bar's NORMAL, INSERT…

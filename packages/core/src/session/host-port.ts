@@ -7,6 +7,7 @@ import type { HostPort, TabPort } from "../pool.js";
 import {
   answerMsgOf,
   type ContextMsg,
+  codeDrawingsMsgOf,
   contextMsgOf,
   coordinatedMsgOf,
   feedMsgOf,
@@ -86,6 +87,7 @@ type HostHears = {
   context: (msg: ContextMsg) => void;
   trusted: (msg: TrustedMsg) => void;
   phaseDoneReply?: (msg: PhaseDoneReplyMsg) => void;
+  codeDrawings: (on: boolean) => void;
 };
 
 /** Hands the host what is for it rather than for the hub; false for anything else. */
@@ -98,7 +100,9 @@ function reaches(on: HostHears, data: unknown): boolean {
   if (context) on.context(context);
   const phaseDoneReply = phaseDoneReplyMsgOf(data);
   if (phaseDoneReply) on.phaseDoneReply?.(phaseDoneReply);
-  return plan || trusted !== null || context !== null || phaseDoneReply !== null;
+  const code = codeDrawingsMsgOf(data);
+  if (code) on.codeDrawings(code.on);
+  return plan || trusted !== null || context !== null || phaseDoneReply !== null || code !== null;
 }
 
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
@@ -131,7 +135,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg`, `PhaseDoneReplyMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg` and `plan` messages.
  */
 export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears): void {
   let reported = 0;

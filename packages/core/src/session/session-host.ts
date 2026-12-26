@@ -697,7 +697,11 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     if (unsure) unsure.push(id);
     else told(id);
   };
+  hub.surfaces.broker.codeAllowed = args.codeDrawings;
   connectHostPort(hub, opts.host, {
+    codeDrawings: (on) => {
+      hub.surfaces.broker.codeAllowed = on;
+    },
     plan: () => {
       compact.plan();
       phaseDone.plan();
@@ -731,7 +735,6 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const kit = trusted ? readSurfaceKit(cwd) : null;
   for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
   if (kit) hub.surfaces.broker.useMacros(kit.macros);
-  if (args.codeDrawings) hub.surfaces.broker.allowCode();
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
     args.coordinator

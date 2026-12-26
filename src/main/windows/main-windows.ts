@@ -285,11 +285,7 @@ async function serveFile(
   }
 }
 
-const DRAWINGS_OFF =
-  '<!doctype html><meta charset="utf-8"><style>:root{color-scheme:light dark;font:13px/1.5 system-ui}body{margin:0}</style>' +
-  "Drawings with code are off. Turn them on in Settings › Sessions.";
-
-/** Serves one drawing with code, or a font for one, under the drawing's own policy; a line that says so while they are off. */
+/** Serves one drawing with code, or a font for one, under the drawing's own policy; no drawing while they are off. */
 export async function serveDrawingRequest(
   webDist: string,
   url: string,
@@ -300,12 +296,14 @@ export async function serveDrawingRequest(
   const file = drawingFile(webDist, url);
   if (!file) return new Response("Not found", { status: 404 });
   if ("page" in file) {
-    return new Response(on ? file.page : DRAWINGS_OFF, {
+    if (!on) return new Response("Drawings with code are off", { status: 403 });
+    return new Response(file.page, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Content-Security-Policy": DRAWING_CSP,
-        // The keyboard is for a drawing the user pressed or went to with Tab, not for one that asks for it.
-        "Permissions-Policy": "focus-without-user-activation=()",
+        // The keyboard is for a drawing the user pressed or went to with Tab, not for one that asks for it. And only the
+        // user scrolls what is around it.
+        "Permissions-Policy": "focus-without-user-activation=(), vertical-scroll=()",
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -696,8 +694,9 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
         // A hidden or minimised window keeps its timers and socket at full speed, so the app is current
         // the moment it is shown again.
         backgroundThrottling: false,
-        // Chromium has the rule that keeps a drawing from taking the keyboard, but not yet switched on.
-        enableBlinkFeatures: "BlockingFocusWithoutUserActivation",
+        // Chromium has the rules that keep a drawing from taking the keyboard and from scrolling the stage, but not yet
+        // switched on. The second is one of its `ExperimentalPolicies`.
+        enableBlinkFeatures: "BlockingFocusWithoutUserActivation,ExperimentalPolicies",
       },
     });
     w.once("ready-to-show", () => w.show());

@@ -60,6 +60,7 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
     );
     process.env.MOONVANE_CLAUDE = cli;
     const posted: unknown[] = [];
+    let toHost: (data: unknown) => void = () => undefined;
     const stopped = new AbortController();
     const done = runSession({
       argv,
@@ -67,7 +68,7 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
       pageOrigin: "app://kladler",
       liveKey: "",
       token: "test-token",
-      host: { postMessage: (msg) => posted.push(msg), on: () => undefined },
+      host: { postMessage: (msg) => posted.push(msg), on: (_event, fn) => void (toHost = (data) => fn({ data })) },
       ...(trusted ? { trustedEnv: JSON.stringify({ [project]: trustFingerprint(project) }) } : {}),
       stdout: () => undefined,
       stderr: () => undefined,
@@ -80,7 +81,7 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
       stopped.abort();
       await done;
     };
-    return { posted, heard, stop };
+    return { posted, heard, stop, toHost: (data: unknown) => toHost(data) };
   }
 
   it("goes into the prompt of a session in a folder the user trusts", async () => {
@@ -99,6 +100,19 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
     const on = sessionWithKit(true, dsl, ["--code-drawings"]);
     await vi.waitFor(() => expect(on.heard()).toContain('Surface \\"m\\" opened'), { timeout: 10_000 });
     await on.stop();
+  }, 20_000);
+
+  it("opens a drawing with code, or refuses it, as the user has them now, also while it starts", async () => {
+    const dsl = 'surface "m" wait=false { sandbox "<p>Hi</p>" label="Hi" }';
+    for (const [argv, on, answer] of [
+      [["--code-drawings"], false, "[sandbox-off]"],
+      [[], true, 'Surface \\"m\\" opened'],
+    ] as const) {
+      const { heard, stop, toHost } = sessionWithKit(true, dsl, [...argv]);
+      toHost({ type: "code-drawings", on });
+      await vi.waitFor(() => expect(heard()).toContain(answer), { timeout: 10_000 });
+      await stop();
+    }
   }, 20_000);
 
   it("asks for trust first in a folder that has nothing else to trust", async () => {
