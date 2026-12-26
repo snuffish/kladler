@@ -11,6 +11,8 @@ import {
   handoffReplyOf,
   midPhase,
   saveHandoff,
+  startFromHandoff,
+  userEditsOf,
 } from "../../../src/main/plans/handoffs.js";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -176,5 +178,78 @@ describe("a mid-phase handoff", () => {
     expect(midPhase(outline, ["Cart summary"]).goal).toBe(outline.goal);
     expect(midPhase(outline, null)).toBe(outline);
     expect(midPhase(outline, [])).toBe(outline);
+  });
+});
+
+describe("userEditsOf and startFromHandoff", () => {
+  const checks = { branch: "main", commit: "a41c9e2", uncommitted: 0, tokens: 1000, tests: null, pull: null };
+  const fakeSessions = { start: async () => "2" };
+
+  it("returns null when unchanged (ignoring extra whitespace) and captures added, removed, or reordered entries", () => {
+    expect(userEditsOf(outline, { ...outline, goal: `  Rewrite   checkout.  ` })).toBeNull();
+    expect(
+      userEditsOf(outline, {
+        ...outline,
+        next: [...outline.next, "Name the new function `lowerCase`, not `lower`: I changed my mind"],
+        done: "The payment service and webhook.",
+      }),
+    ).toEqual({
+      added: [
+        { section: "Done in this phase", text: "The payment service and webhook." },
+        { section: "Next steps", text: "Name the new function `lowerCase`, not `lower`: I changed my mind" },
+      ],
+      removed: [],
+    });
+    // Removing a bullet reports what was removed.
+    expect(userEditsOf(outline, { ...outline, next: [] })).toEqual({
+      added: [],
+      removed: [{ section: "Next steps", text: "Checkout UI" }],
+    });
+    // Reordering next steps still counts as a user edit.
+    expect(userEditsOf({ ...outline, next: ["A", "B"] }, { ...outline, next: ["B", "A"] })).toEqual({
+      added: [],
+      removed: [],
+    });
+  });
+
+  it("tells the new session when the user edited the handoff, what they added or removed, and that their words win over the plan", async () => {
+    const cwd = repo();
+    const saved = await saveHandoff(cwd, "Checkout rewrite", outline, checks);
+    const unchanged = await startFromHandoff(
+      fakeSessions,
+      saved.file,
+      { cwd, from: "11111111-1111-4111-8111-111111111111", original: saved.outline },
+      null,
+      null,
+    );
+    expect(unchanged.message).toContain("first. Then read the files it names:");
+    expect(unchanged.message).not.toContain("edited");
+
+    const note = "Name the new function `lowerCase`, not `lower`: I changed my mind";
+    await editHandoff(saved.file, { ...saved.outline, next: [...saved.outline.next, note] });
+    const edited = await startFromHandoff(
+      fakeSessions,
+      saved.file,
+      { cwd, from: "11111111-1111-4111-8111-111111111111", original: saved.outline },
+      null,
+      null,
+    );
+    expect(edited.message).toContain("user edited");
+    expect(edited.message).toContain(`- Next steps: ${note}`);
+    expect(edited.message).toContain("override both");
+
+    // Removal-only edit omits "The user added or changed:" and names what was removed.
+    await editHandoff(saved.file, { ...saved.outline, next: [] });
+    const removedOnly = await startFromHandoff(
+      fakeSessions,
+      saved.file,
+      { cwd, from: "11111111-1111-4111-8111-111111111111", original: saved.outline },
+      null,
+      null,
+    );
+    expect(removedOnly.message).toContain("user edited");
+    expect(removedOnly.message).not.toContain("The user added or changed:");
+    expect(removedOnly.message).toContain("The user removed:");
+    expect(removedOnly.message).toContain("- Next steps: Checkout UI");
   });
 });

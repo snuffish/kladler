@@ -1723,9 +1723,11 @@ describe("Plans", () => {
       );
       await expect(h.plans.readHandoff(42)).rejects.toThrow("MoonVane reads only handoffs it wrote or started from.");
 
-      // Mid-phase handoff starts session 2 on the SAME phase (2).
+      // Mid-phase handoff starts session 2 on the SAME phase (2) and tells Claude about the user's edit.
       const started = await h.plans.startHandoff(written.file, "acceptEdits", "sonnet");
       expect(started.id).toBe("2");
+      expect(started.message).toContain("user edited");
+      expect(started.message).toContain("- Open questions: Apple Pay in phase 3?");
       expect(started.message).toContain("Do phase 2 of docs/plan.md: Checkout screens.");
       await h.learn("2", OTHER, 150_000);
       expect((await h.plans.past())[0]?.ran.map((r) => [r.number, r.session])).toEqual([[2, OTHER]]);
@@ -1747,7 +1749,10 @@ describe("Plans", () => {
       const endHandoff = await h.plans.writeHandoff("1");
       // Once ended, open checkboxes are no longer prepended.
       expect(endHandoff.outline.next).toEqual(OUTLINE.next);
+      // Saving the same outline without changes (as HandoffSheet does on Start) does not claim user edits.
+      await h.plans.saveHandoff(endHandoff.file, endHandoff.outline);
       const nextPhase = await h.plans.startHandoff(endHandoff.file, null, null);
+      expect(nextPhase.message).not.toContain("user edited");
       expect(nextPhase.message).toContain("Do phase 3 of docs/plan.md: Ship it.");
       await h.learn(nextPhase.id, THIRD, 100_000);
 
@@ -1769,6 +1774,38 @@ describe("Plans", () => {
       expect(reloaded.view(again.id)).toBeNull();
       expect(again.message).not.toContain("Do phase 3");
       await reloaded.sync([]);
+    });
+
+    it("tells the restarted session what the user added after Edit on an auto-started phase, and clears the notice if reverted", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      // Auto-advance writes the handoff and starts phase 3 without any user edits.
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h.untilPhaseNexts(1);
+      const auto = h.phaseNexts[0];
+      expect(auto).toMatchObject({ from: "1", step: "started" });
+      if (auto?.step !== "started") return;
+      expect(auto.message).not.toContain("user edited");
+      const file = h.plans.view("1")?.handoffs[0]?.file ?? "";
+      const original = (await h.plans.readHandoff(file)).outline;
+
+      // Press Edit on the strip: stop the auto-started session, save a note in Next steps, and Start again.
+      await h.plans.stop(auto.id);
+      const note = "Name the new function `lowerCase`, not `lower`: I changed my mind";
+      await h.plans.saveHandoff(file, { ...original, next: [...original.next, note] });
+      const restarted = await h.plans.startHandoff(file, null, null);
+      expect(restarted.message).toContain("user edited");
+      expect(restarted.message).toContain(`- Next steps: ${note}`);
+      expect(restarted.message).toContain("override both");
+      expect(restarted.message).toContain("Do phase 3 of docs/plan.md: Ship it.");
+
+      // Stopping and reverting the handoff back to Claude's original outline stops claiming user edits.
+      await h.plans.stop(restarted.id);
+      await h.plans.saveHandoff(file, original);
+      const reverted = await h.plans.startHandoff(file, null, null);
+      expect(reverted.message).not.toContain("user edited");
+      await h.cleanup();
     });
 
     it("still starts from a handoff, outside the run, when the plan file can't be read any more", async () => {

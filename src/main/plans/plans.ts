@@ -432,8 +432,11 @@ export class Plans {
   readonly #done = new Map<string, PhaseDone>();
   /** Per-session check generation, so an earlier slow check never overwrites a newer one. */
   readonly #checkGen = new Map<string, number>();
-  /** Handoff files main wrote since launch, with the folder and Claude Code session each came from. */
-  readonly #files = new Map<string, { cwd: string; from: string; item: SessionItem | null }>();
+  /** Handoff files main wrote since launch, with the folder, Claude Code session, and original outline Claude wrote. */
+  readonly #files = new Map<
+    string,
+    { cwd: string; from: string; item: SessionItem | null; original: HandoffOutline }
+  >();
   /** Cached transcript tokens per past Claude Code session, invalidated when the transcript's mtime changes. */
   readonly #tokensCache = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
   #saving = Promise.resolve();
@@ -898,7 +901,12 @@ export class Plans {
     const transcript = await readFile(findTranscript(sessionId, this.#projects), "utf8");
     const checks = await this.#check(info.cwd, transcript, this.#deps.yourPulls());
     const written = await saveHandoff(info.cwd, sessionName(info), outline, checks);
-    this.#files.set(written.file, { cwd: info.cwd, from: sessionId, item: info.item ?? null });
+    this.#files.set(written.file, {
+      cwd: info.cwd,
+      from: sessionId,
+      item: info.item ?? null,
+      original: written.outline,
+    });
     await this.#handedOff(id, running, sessionId, written.file, checks.tokens);
     return written;
   }

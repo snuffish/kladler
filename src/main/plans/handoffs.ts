@@ -154,11 +154,95 @@ export async function saveHandoff(
   return { ...readHandoff(await readFile(file, "utf8")), file };
 }
 
-/** The first message of a session started from a handoff: where the handoff is, and the files it says to read first. */
-function handoffMessage(handoff: Handoff, file: string, cwd: string): string {
-  const intro = `Go on from the handoff the last phase wrote: read ${relative(cwd, file)} first.`;
+/** Changes the user made to Claude's handoff outline before starting the next session. */
+export type UserHandoffEdits = {
+  added: { section: string; text: string }[];
+  removed: { section: string; text: string }[];
+};
+
+const LIST_SECTIONS: readonly [
+  keyof Pick<HandoffOutline, "decisions" | "didntWork" | "next" | "readFirst" | "questions">,
+  string,
+][] = [
+  ["decisions", "Decisions and why"],
+  ["didntWork", "What didn't work"],
+  ["next", "Next steps"],
+  ["readFirst", "Read first"],
+  ["questions", "Open questions"],
+];
+
+/** Matches `outlineOf`'s normalization so saving an unchanged outline never looks like a user edit. */
+const normalizeText = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Diffs two normalized string lists: items added, items removed, and whether content or order changed. */
+function diffList(
+  before: readonly string[],
+  after: readonly string[],
+): { added: string[]; removed: string[]; changed: boolean } {
+  const prev = before.map(normalizeText).filter(Boolean);
+  const next = after.map(normalizeText).filter(Boolean);
+  const counts = new Map<string, number>();
+  for (const item of prev) counts.set(item, (counts.get(item) ?? 0) + 1);
+  const added: string[] = [];
+  for (const item of next) {
+    const left = counts.get(item) ?? 0;
+    if (left > 0) counts.set(item, left - 1);
+    else added.push(item);
+  }
+  const removed: string[] = [];
+  for (const [item, left] of counts) {
+    for (let i = 0; i < left; i += 1) removed.push(item);
+  }
+  const reordered = prev.length === next.length && prev.some((item, i) => item !== next[i]);
+  return { added, removed, changed: added.length > 0 || removed.length > 0 || reordered };
+}
+
+/** Compares Claude's original outline with the current one; null when identical, else what the user added or removed. */
+export function userEditsOf(original: HandoffOutline, current: HandoffOutline): UserHandoffEdits | null {
+  const added: { section: string; text: string }[] = [];
+  const removed: { section: string; text: string }[] = [];
+  let changed = false;
+
+  const textSections = [
+    ["goal", "Goal of the plan"],
+    ["done", "Done in this phase"],
+  ] as const;
+  for (const [key, section] of textSections) {
+    const before = normalizeText(original[key]);
+    const after = normalizeText(current[key]);
+    if (after === before) continue;
+    changed = true;
+    (after ? added : removed).push({ section, text: after || before });
+  }
+
+  for (const [key, section] of LIST_SECTIONS) {
+    const diff = diffList(original[key], current[key]);
+    changed ||= diff.changed;
+    added.push(...diff.added.map((text) => ({ section, text })));
+    removed.push(...diff.removed.map((text) => ({ section, text })));
+  }
+
+  return changed ? { added, removed } : null;
+}
+
+const formatEntries = (entries: readonly { section: string; text: string }[]) =>
+  entries.map(({ section, text }) => `- ${section}: ${text.replaceAll("\n", "\n  ")}`).join("\n");
+
+/** The first message of a session started from a handoff: where the handoff is, user edits if any, and the files to read first. */
+function handoffMessage(handoff: Handoff, file: string, cwd: string, edits: UserHandoffEdits | null): string {
+  const rel = relative(cwd, file);
   const files = handoff.outline.readFirst.map((f) => `- ${f}`).join("\n");
-  return files ? `${intro} Then read the files it names:\n\n${files}` : intro;
+  if (!edits) {
+    const intro = `Go on from the handoff the last phase wrote: read ${rel} first.`;
+    return files ? `${intro} Then read the files it names:\n\n${files}` : intro;
+  }
+  const parts = [
+    `Go on from the handoff at ${rel}, which the user edited before starting this session. Read ${rel} first. Wherever the user's edits differ from the plan or the rest of the handoff, follow the user's words — they override both.`,
+  ];
+  if (edits.added.length > 0) parts.push(`The user added or changed:\n\n${formatEntries(edits.added)}`);
+  if (edits.removed.length > 0) parts.push(`The user removed:\n\n${formatEntries(edits.removed)}`);
+  if (files) parts.push(`Then read the files it names:\n\n${files}`);
+  return parts.join("\n\n");
 }
 
 type SessionStarter = {
@@ -181,7 +265,12 @@ type SessionStarter = {
 export async function startFromHandoff(
   sessions: SessionStarter,
   file: string,
-  { cwd, from, item = null }: { cwd: string; from: string; item?: SessionItem | null },
+  {
+    cwd,
+    from,
+    item = null,
+    original,
+  }: { cwd: string; from: string; item?: SessionItem | null; original?: HandoffOutline },
   mode: PermissionMode | null,
   model: string | null,
 ): Promise<{ id: string; message: string }> {
@@ -189,7 +278,8 @@ export async function startFromHandoff(
   const handoff = readHandoff(text);
   const link = { file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() };
   const id = await sessions.start(cwd, mode, null, null, model, link, item);
-  return { id, message: handoffMessage(handoff, file, cwd) };
+  const edits = original ? userEditsOf(original, handoff.outline) : null;
+  return { id, message: handoffMessage(handoff, file, cwd, edits) };
 }
 
 /**

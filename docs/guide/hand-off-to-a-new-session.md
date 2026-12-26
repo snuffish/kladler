@@ -45,7 +45,8 @@ Under **Next session**, pick the model and mode the next session starts with. It
 
 Press **Start** (⌘↵). MoonVane saves your edits, then starts a fresh session: not a resumed or compacted one, so
 CLAUDE.md and your settings load again and the context holds little more than the handoff. Its first message tells
-Claude to read the handoff and the files under *read first*. The window shows the new session; the one that wrote the
+Claude to read the handoff and the files under *read first*; if you edited the handoff, it also names what you added or
+changed and says that your words override the plan. The window shows the new session; the one that wrote the
 handoff stays open and in History. If the new session can't start, the sheet says why and stays open.
 
 A strip over the new session's chat says which phase's handoff it started from, the file, about how many tokens it
