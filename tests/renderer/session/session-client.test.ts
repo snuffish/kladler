@@ -395,6 +395,65 @@ describe("SessionClient subagent notes", () => {
   });
 });
 
+describe("a turn MoonVane closed in the middle of", () => {
+  const turn = (id: string, end: "done" | "stopped", last: unknown) => [
+    {
+      id,
+      role: "user",
+      parts: [{ type: "text", content: "Fix it" }],
+      metadata: { mvTurn: { startedAt: 1, endedAt: 2, end } },
+    },
+    { id: `${id}-a`, role: "assistant", parts: [last] },
+  ];
+  const call = { type: "tool-call", id: "c", name: "Bash", arguments: "{}", state: "input-complete" };
+  const said = { type: "text", content: "Fixed." };
+  const open = (messages: unknown[], by: "quit" | "crash" | undefined) => {
+    const client = new SessionClient(() => makeSocket() as never);
+    client.cutOff(by);
+    client.handleInbound(hello("t", { messages }));
+    const info = () =>
+      client
+        .getSnapshot()
+        .messages.map((m) => m.metadata?.mvTurn)
+        .filter(Boolean);
+    return { client, info };
+  };
+
+  it("says so, also once another turn followed it", () => {
+    const { client, info } = open(turn("m1", "stopped", call), "quit");
+    expect([client.getSnapshot().cut, info()]).toEqual(["quit", [expect.objectContaining({ cut: "quit" })]]);
+    client.cutOff(undefined);
+    client.handleInbound(hello("t", { messages: [...turn("m1", "stopped", call), ...turn("m2", "done", said)] }));
+    expect(client.getSnapshot().cut).toBeNull();
+    expect(info()).toEqual([expect.objectContaining({ cut: "quit" }), { startedAt: 1, endedAt: 2, end: "done" }]);
+  });
+
+  it("isn't done after a crash, which Claude Code stores nothing of, unless Claude got to its end", () => {
+    const cut = open(turn("m1", "done", call), "crash");
+    expect(cut.info()).toEqual([expect.objectContaining({ end: "stopped", cut: "crash" })]);
+    const over = open(turn("m1", "done", said), "crash");
+    expect([over.client.getSnapshot().cut, over.info()]).toEqual([null, [{ startedAt: 1, endedAt: 2, end: "done" }]]);
+  });
+
+  it("still says so as the next turn starts, and not of that one", () => {
+    const messages = turn("m1", "stopped", call);
+    const { client, info } = open(messages, "quit");
+    const next = { id: "m2", role: "user", parts: [], metadata: { mvTurn: { startedAt: 3 } } };
+    const snapshot = { type: "MESSAGES_SNAPSHOT", messages: [...messages, next] };
+    client.handleInbound({ type: "chunk", chunk: snapshot } as never);
+    expect(info()).toEqual([expect.objectContaining({ cut: "quit" }), { startedAt: 3 }]);
+    expect(client.getSnapshot().cut).toBeNull();
+  });
+
+  it("leaves a turn that was over as it was when only what ran beside it was cut off", () => {
+    const client = new SessionClient(() => makeSocket() as never);
+    client.cutOff("quit", true);
+    client.handleInbound(hello("t", { messages: turn("m1", "done", said) }));
+    const { cut, messages } = client.getSnapshot();
+    expect([cut, messages[0]?.metadata?.mvTurn]).toEqual(["quit", { startedAt: 1, endedAt: 2, end: "done" }]);
+  });
+});
+
 describe("SessionClient chat queue", () => {
   it("a message sent during a turn waits, and goes out when the turn finishes or fails, one per turn", () => {
     const { client, sends } = connected();

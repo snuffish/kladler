@@ -9,12 +9,14 @@ import type {
   TrustAnswer,
   TrustCard,
 } from "@moonvane/core/protocol";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { approvalAsks } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
+import { Change, isLong } from "../../ui/components/Change.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
 import { isMac, modKey } from "../keys.js";
-import { useAnswerKey } from "./answer-key.js";
+import { useAnswerKey, useSingleKey } from "./answer-key.js";
 import { Proposal } from "./Proposal.js";
 
 /** An AskUserQuestion, or a question of a coordinator's own: its questions one at a time, sent together after the last. */
@@ -61,6 +63,15 @@ export function Question(props: {
   );
 }
 
+/** What an approval asks to do: a file's change, or the command, path or input whole. */
+function Asked({ card: { change, detail }, keys }: { card: ApprovalCard; keys: boolean }) {
+  const [all, setAll] = useState(false);
+  const showAll = useCallback(() => setAll(true), []);
+  useSingleKey(keys && change !== undefined && isLong(change) && !all, "e", showAll);
+  if (!change) return <pre className="kd-card-detail">{detail}</pre>;
+  return <Change change={change} all={all} onAll={showAll} {...(keys ? { kbd: "E" } : {})} />;
+}
+
 /**
  * A tool call waiting for the user's yes: Allow, Always (saves the rule for this session) or Deny with a note. In the
  * chat it also offers the session's Review tab on This turn, to look at what Claude changed before answering.
@@ -82,8 +93,8 @@ export function Approval(props: {
   // Not while the note is open: there ↵ denies.
   useAnswerKey(keys && !denying, mac, allow);
   return (
-    <Card label={band && denying ? `Deny ${card.tool}` : `Approve ${card.tool}?`} ring="waiting" band={band}>
-      <pre className="kd-card-detail">{card.detail}</pre>
+    <Card label={band && denying ? `Deny ${card.tool}` : approvalAsks(card)} ring="waiting" band={band}>
+      <Asked card={card} keys={keys} />
       {card.rule && (
         <p className="kd-card-note">
           Always saves <code className="kd-card-rule">{card.rule}</code> for this session only.

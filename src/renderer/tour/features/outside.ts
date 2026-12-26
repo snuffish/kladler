@@ -61,5 +61,12 @@ export const OUTSIDE: FeatureGroup = {
       wayIn: "moonvane and a folder, in a terminal.",
       noDemonstration: "It starts in your terminal, outside MoonVane's window, so the Tour can't play it here.",
     },
+    {
+      id: "quit-while-busy",
+      name: "Quit once they are done",
+      does: "Quitting while sessions are busy asks first. MoonVane can wait for them and then quit by itself.",
+      wayIn: "Quit MoonVane while a session works.",
+      noDemonstration: "It would quit the app you are reading this in.",
+    },
   ],
 };

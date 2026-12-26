@@ -172,7 +172,7 @@ const needsYou: Row[] = [
   ]),
   change("queue.skip", "Skip to the next card", ["queue"]),
   change("queue.log", "Open the log of the open failed build", ["queue"]),
-  change("briefs.edit", "Edit the briefs a coordinator proposes", ["queue"]),
+  change("briefs.edit", "Edit the briefs a coordinator proposes, or show all of a long change", ["queue"]),
   fixed("together", "1–9", "Pick a question's option", ["queue"]),
   change("question.recommended", "Pick the recommended option", ["queue"]),
   change("queue.undo", "Undo the last answer while it waits to send", ["queue"]),

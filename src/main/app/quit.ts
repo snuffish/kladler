@@ -40,6 +40,8 @@ export class HostRegistry {
 }
 
 export type QuitDeps = {
+  /** Whether quitting may go on: not while busy sessions have you asked first (`QuitAsk`). */
+  mayQuit(): boolean;
   /** Whether Needs you has held answers waiting to send or an in-flight flush still settling. */
   hasPendingAnswers(): boolean;
   /** Flushes held answers and any settings write they trigger, before stopping sessions. */
@@ -92,29 +94,6 @@ function bounded(work: () => Promise<unknown>, ms: number): Promise<void> {
   });
 }
 
-/** The question the Spark's Quit asks when quitting would stop `busy` sessions in their work; its first button quits. */
-export function quitQuestion(busy: number) {
-  return {
-    type: "question" as const,
-    message: busy === 1 ? "Quit while a session is busy?" : `Quit while ${busy} sessions are busy?`,
-    detail: `${busy === 1 ? "It is" : "They are"} working or waiting for your answer. Quitting stops ${busy === 1 ? "it" : "them"}, and what is open comes back the next time you start MoonVane.`,
-    buttons: ["Quit", "Cancel"],
-    defaultId: 0,
-    cancelId: 1,
-  };
-}
-
-/** Quits from the Spark's menu: at once when no session is busy, otherwise only when `ask` comes back with Quit. */
-export async function quitFromTray(deps: {
-  busySessions: () => number;
-  ask: (question: ReturnType<typeof quitQuestion>) => Promise<{ response: number }>;
-  quit: () => void;
-}): Promise<void> {
-  const busy = deps.busySessions();
-  if (busy > 0 && (await deps.ask(quitQuestion(busy))).response !== 0) return;
-  deps.quit();
-}
-
 /**
  * Coordinates Electron's `before-quit` and `will-quit` handlers so double-⌘Q never bypasses an in-flight outbox flush,
  * active sessions drain cleanly before the pool is killed, and pending workspace/settings/log writes land within
@@ -129,6 +108,10 @@ export class QuitSequence {
   onBeforeQuit(event: { preventDefault(): void }): void {
     if (this.state === "done") return;
     if (this.state === "flushing" || this.state === "draining") {
+      event.preventDefault();
+      return;
+    }
+    if (!this.deps.mayQuit()) {
       event.preventDefault();
       return;
     }

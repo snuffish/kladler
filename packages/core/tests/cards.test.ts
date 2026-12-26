@@ -24,6 +24,7 @@ function broker() {
       },
     },
     new Set([SHOW_SCREEN_TOOL, SUBMIT_CONTRACT_TOOL]),
+    "/repo",
     () => `id-${++n}`,
   );
   return { b, cards, closed, outcomes };
@@ -310,6 +311,7 @@ describe("cards.ts askTrust", () => {
     const b = new CardBroker(
       { onCard: () => {}, onClosed: (id) => said.push(`closed ${id}`) },
       new Set(),
+      "/repo",
       () => "id-1",
     );
     const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };

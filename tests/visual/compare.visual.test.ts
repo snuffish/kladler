@@ -19,6 +19,7 @@ import {
   scrolledHello,
   yoursHello,
 } from "../../src/renderer/example/cart.js";
+import { changeToAllow } from "../../src/renderer/example/change-data.js";
 import {
   CSV_BRIEF,
   CSV_COMMITS,
@@ -120,6 +121,7 @@ import {
   yourPull,
   yourThreads,
 } from "../../src/renderer/example/pull-review-data.js";
+import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { byNext } from "../../src/renderer/pulls/next.js";
@@ -281,6 +283,20 @@ const receipts = {
     },
   },
 };
+
+/** Writes two messages that wait for Cart total rounding's turn, and has ⌘Q ask or wait. */
+const quits = (phase: "asks" | "waits") => async (p: Page) => {
+  const box = p.getByRole("textbox", { name: "Message Claude" });
+  for (const text of WAITED) {
+    await box.fill(text);
+    await box.press("Enter");
+  }
+  await p.getByText("Then run the checkout tests.").waitFor();
+  await p.evaluate((q) => (window as unknown as { quits: (q: unknown) => void }).quits(q), { ...QUITTING, phase });
+  await p.getByRole("button", { name: "Quit now" }).waitFor();
+};
+
+const changes = (p: Page) => p.locator(".kd-needs-page .kd-change").waitFor();
 
 /** The CT boards' sessions: the one whose chat they draw first. */
 const cartSessions: SessionInfo[] = [
@@ -1347,6 +1363,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: [],
     open: openDateFilter,
     data: briefedSessions(),
+  },
+  { board: "AC-edit", keys: ["Meta+0"], open: changes, data: changeToAllow(now, false) },
+  { board: "AC-new", keys: ["Meta+0"], open: changes, data: changeToAllow(now, true) },
+  { board: "QA-asks", keys: ["Meta+1"], open: quits("asks"), data: quitWhileBusy(now) },
+  { board: "QA-waits", keys: ["Meta+1"], open: quits("waits"), data: quitWhileBusy(now) },
+  {
+    board: "QA-back",
+    keys: ["Meta+1"],
+    open: (p) => p.getByText("You quit MoonVane, 6 min in").waitFor(),
+    data: backAfterQuitNow(now),
   },
   {
     board: "CO-archive-asks",

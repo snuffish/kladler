@@ -25,13 +25,14 @@ const ACTION_CHARS = 40;
 /**
  * The buttons on a card's notification and over it in the menu bar; pressing button `i` sends `answerFor(card, i)`.
  * Only where one press is a whole answer: Allow and Deny on an approval whose command is all in `shown`, the words
- * beside the buttons, as its end can be a push (Always adds a rule, so it stays in the window), a surface with up to
+ * beside the buttons, as its end can be a push, and never on an edit, whose change only the window shows (Always adds a rule, so it stays in the window), a surface with up to
  * four choices of which you pick one, and the options of a card with one single-select question. The rest open the
  * window: a trust prompt, several questions, a question or surface that takes several picks, a proposal, whose briefs
  * are read before Start, and a held compact, whose Hand off opens a sheet.
  */
 function buttonsOf(card: Ask, shown: string): string[] {
-  if (card.kind === "approval") return oneLine(shown).includes(oneLine(card.detail)) ? ["Allow", "Deny"] : [];
+  if (card.kind === "approval")
+    return !card.change && oneLine(shown).includes(oneLine(card.detail)) ? ["Allow", "Deny"] : [];
   if (card.kind === "surface") {
     const oneTap = !card.multi && card.choices.length <= MAX_NOTICE_ACTIONS;
     return oneTap ? card.choices.map((c) => cut(c.title, ACTION_CHARS)) : [];
@@ -190,7 +191,12 @@ export class Alerts {
 
   constructor(private host: AlertsHost) {}
 
-  /** How many sessions quitting would stop in their work: those in a turn, with background work, or with a card that waits. */
+  /** The sessions quitting would cut off: those in a turn, which one that asks you is too, or with background work. */
+  get atWork(): string[] {
+    return [...new Set([...this.working, ...this.background])];
+  }
+
+  /** How many sessions are busy: those in a turn, with background work, or with a card that waits. */
   get busySessions(): number {
     const asking = this.entries.flatMap((e) => ("sessionId" in e ? [e.sessionId] : []));
     return new Set([...this.working, ...this.background, ...asking]).size;

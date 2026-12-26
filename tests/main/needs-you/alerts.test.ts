@@ -336,6 +336,10 @@ describe("Alerts notifications and card actions", () => {
     const lines: Card = { ...approval, id: "lines", detail: `npm test${"\n".repeat(20)}git push` };
     h.entries.onCards([waiting("1", lines)], [waiting("1", lines)], []);
     expect(h.notices[3]?.spec).toMatchObject({ body: "npm test git push", actions: both });
+    // Nor does it show what an edit would change.
+    const edit: Card = { ...approval, id: "edit", detail: "a.ts", change: { path: "a.ts", isNew: false, lines: [] } };
+    h.entries.onCards([waiting("1", edit)], [waiting("1", edit)], []);
+    expect(h.notices[4]?.spec.actions).toEqual([]);
     // A click still opens the card, which shows the whole command.
     h.notices[2]?.spec.onClick();
     expect(h.jumps).toEqual([long]);

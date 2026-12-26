@@ -188,8 +188,10 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   keys: () => KeyMap;
   jumpChannel: string;
   isQuitting: () => boolean;
+  /** Whether closing the last window may quit the app; asks in the window when it may not. */
+  mayQuit: () => boolean;
   /** Quits from the Spark's menu, or asks first when that would stop a session's work. */
-  quitFromTray: () => void;
+  quit: () => void;
   /** Shows MoonVane in the macOS Dock, or takes it out while only the Spark is left. */
   setInDock: (shown: boolean) => void;
   statusRingEnabled: () => boolean;
@@ -730,6 +732,9 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
           w.once("leave-full-screen", hide);
           w.setFullScreen(false);
         } else hide();
+      } else if (!this.deps.isQuitting() && !this.deps.mayQuit()) {
+        // Closed first, there would be no window left to ask in.
+        e.preventDefault();
       }
     });
     w.on("closed", () => {
@@ -799,7 +804,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
         answerFromOutside: (sessionId, cardId, index) => this.deps.alerts.answerFromOutside(sessionId, cardId, index),
         showPanel: () => this.showPanel(),
         showWindow: () => this.showWindow(),
-        quit: () => this.deps.quitFromTray(),
+        quit: () => this.deps.quit(),
       }),
     );
     // On macOS a click opens the panel and a right-click the menu; Linux panels only ever show the menu.

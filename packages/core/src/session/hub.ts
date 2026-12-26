@@ -232,6 +232,7 @@ export class SessionHub {
         onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, ...(outcome ? { outcome } : {}) }),
       },
       MOONVANE_AUTO_ALLOWED_TOOLS,
+      this.opts.context.cwd,
     );
     const core: HubCore<SessionServerMsg, SessionHubOptions, SessionAgent> = {
       opts: this.opts,

@@ -111,7 +111,7 @@ more than one press. The keys of Needs you, PRs, Session, Coordinator, Surface, 
 | J / K | Open the next or previous card, or move through the quiet rows when no card is open | |
 | S | Skip to the next card | |
 | O | Open the log of the open failed build | |
-| E | Edit the briefs a coordinator proposes | |
+| E | Edit the briefs a coordinator proposes, or show all of a long change | |
 | 1–9 | Pick a question's option | |
 | ⇧R | Pick the recommended option | |
 | U | Undo the last answer while it waits to send | |

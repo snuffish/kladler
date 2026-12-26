@@ -1,6 +1,7 @@
 import type { Card, ImageInput, UsageInfo } from "@moonvane/core/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
+import type { UnsentMessage } from "../../shared/ipc.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
@@ -137,6 +138,7 @@ export class SessionViews {
         view.session.close();
         view.session.open();
       }
+      view.session.cutOff(info.cut, info.cutBeside);
       view.snap = this.snapOf(view, info);
       if (info.folderGone && !known?.snap.info.folderGone) void this.readPast(view, info.id);
     }
@@ -209,7 +211,13 @@ export class SessionViews {
     return new Promise((sent, failed) => {
       this.firsts.push({ id, text, images, sent, failed });
       this.sendFirsts();
+      this.emit();
     });
+  }
+
+  /** What session `id` is sent once it runs. */
+  firstsOf(id: string): UnsentMessage[] {
+    return this.firsts.filter((f) => f.id === id).map(({ text, images = [] }) => ({ text, images }));
   }
 
   /** Sends `text` to session `id` as `sendChat` does, or as its first message once it runs when it is starting. */
@@ -368,11 +376,11 @@ export class SessionViews {
   }
 
   private snapOf(view: View, info: SessionInfo): SessionSnapshot {
-    const state = view.session.getSnapshot().state;
-    const { ring, status } = rowStatus(info, state);
+    const { state, cut, unsent, taken } = view.session.getSnapshot();
+    const { ring, status } = rowStatus(info, state, { cut, drafted: unsent.length > 0 || taken !== null });
     const changed = status === view.snap.status ? view.snap.since : Date.now();
     // Idle since its last turn, which main keeps across launches, not since the window opened.
-    const before = (status === "Idle" && info.activeAt) || changed;
+    const before = ((status.startsWith("Idle") || cut !== null) && info.activeAt) || changed;
     // Also after a relaunch, and for one question right after another.
     const since = status === ASKED_YOU && asksYou(info) ? info.asked.at : before;
     const approval = state.cards.find((c) => c.kind === "approval");

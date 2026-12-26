@@ -52,7 +52,8 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
         listeners.add(fn);
         return () => listeners.delete(fn);
       },
-      getSnapshot: () => ({ state }),
+      cutOff: () => undefined,
+      getSnapshot: () => ({ state, cut: null, unsent: [], taken: null }),
     };
   },
 }));

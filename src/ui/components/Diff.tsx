@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { CutName, fileNameCut } from "./CutName.js";
+import { FileCounts } from "./FileCounts.js";
 import { Spark } from "./Spark.js";
 import { StatusRing } from "./StatusRing.js";
 
@@ -160,14 +161,6 @@ export function FileMarks(marks: Marks) {
     </span>
   );
 }
-
-/** How many lines a file, or all in a folder, adds and takes away; a 0 isn't shown. */
-export const FileCounts = ({ adds, dels }: { adds: number; dels: number }) => (
-  <span className="kd-file-counts">
-    {adds > 0 && <span data-kind="add">+{adds}</span>}
-    {dels > 0 && <span data-kind="del">−{dels}</span>}
-  </span>
-);
 
 /** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {

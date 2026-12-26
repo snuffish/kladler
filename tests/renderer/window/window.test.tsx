@@ -2373,6 +2373,18 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
   });
 
+  it("says that MoonVane cut a session off until it works again, not where a coordinator hears of it", () => {
+    const running = { state: "running" as const };
+    const cut = { cut: "quit" as const, drafted: true };
+    expect(rowStatus(running, idle, cut)).toEqual({ ring: "idle", status: "Stopped by quit · draft" });
+    expect(rowStatus(running, idle, { cut: "crash", drafted: false }).status).toBe("Stopped with MoonVane");
+    expect(rowStatus(running, { ...idle, busy: true }, cut).status).toBe("Working");
+    expect(rowStatus({ ...running, done: true }, idle, cut).status).toBe("Done");
+    // What waited is a draft wherever it came back, also after a turn that got to its end.
+    expect(rowStatus({ ...running, startedBy: "1" }, idle, cut).status).toBe("Idle · draft");
+    expect(rowStatus(running, idle, { cut: null, drafted: true }).status).toBe("Idle · draft");
+  });
+
   it("says that a coordinator's session asked you, while it only waits for your reply", () => {
     const asks = { state: "running", startedBy: "1", asked: { question: "Should I add it?", at: 1 } } as const;
     expect(rowStatus(asks, idle)).toEqual({ ring: "waiting", status: "Asked you" });

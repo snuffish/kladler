@@ -53,6 +53,16 @@ it("puts what needs you on top in Needs you's order, and lists its session once"
   expect(sessions.map((s) => s.id)).toEqual(["3"]);
 });
 
+it("says which sessions MoonVane cut off, and leaves a coordinator's to the coordinator, as the sidebar does", () => {
+  const all = [
+    session("a", { cut: "quit" }),
+    session("b", { cut: "crash" }),
+    session("c", { cut: "quit", startedBy: "a" }),
+  ];
+  const lines = from(all).sessions.map((s) => [s.id, s.line]);
+  expect(Object.fromEntries(lines)).toEqual({ a: "Stopped by quit", b: "Stopped with MoonVane", c: "Idle" });
+});
+
 it("says what each session does, the latest first", () => {
   const all = [
     session("idle", { activeAt: 3 }),
@@ -128,6 +138,14 @@ it("shows an open card with all it asks and its session's last words, and none o
   expect(phoneShownOf({ session: "link-2", card: "c1" }, all).card).toBeNull();
   const answered = [{ item: entries[0], msg: { type: "answer", id: "c1", answer: {} }, until: 99 } as Answered];
   expect(phoneShownOf({ session: "link-1", card: "c1" }, { ...all, answered }).card).toBeNull();
+});
+
+it("shows a phone what an edit would change", () => {
+  const change = { path: "src/vat.ts", isNew: false, lines: [{ kind: "add", text: "a", n: 1 }] };
+  const card = { id: "e", kind: "approval", tool: "Edit", detail: "/work/src/vat.ts", change };
+  const all = sources([session("1")], [{ sessionId: "1", card, since: 1 }] as unknown as Entry[]);
+  const shown = phoneShownOf({ session: "link-1", card: "e" }, all).card;
+  expect(shown).toMatchObject({ title: "Edit vat.ts?", ask: { change } });
 });
 
 it("leaves to the computer what isn't one answer, or comes from no session", () => {
