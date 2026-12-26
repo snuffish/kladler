@@ -169,7 +169,7 @@ function What({
             )}
           </div>
         </>
-      ) : (
+      ) : change.from === change.to && unassigns(change) ? null : (
         <span className="kd-move-state">
           , <del>{named(change, change.from)}</del> to <strong>{named(change, change.to)}</strong>
         </span>
