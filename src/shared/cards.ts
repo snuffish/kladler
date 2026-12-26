@@ -11,7 +11,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
 import type { Ended, Pull, Said } from "../main/cloud/cloud-pull.js";
-import type { CloudSession } from "../main/cloud/cloud-sessions.js";
+import type { CloudRow, CloudSession } from "../main/cloud/cloud-sessions.js";
 import { firstWords } from "./cloud-words.js";
 import { plainText } from "./plain-text.js";
 
@@ -324,6 +324,13 @@ export function cloudEnded({ pushed, pull }: Pick<CloudSession, "pushed" | "pull
   const { ended, said } = pull;
   return pushed.at > ended.at || (said?.what === "asks" && said.at > ended.at) ? null : ended;
 }
+
+/**
+ * The commits a cloud session's branch got after it was brought home, which its worktree lacks, by their first lines;
+ * none once its work is merged, or you got them or left the newest one where it is.
+ */
+export const pushedSince = (row: Pick<CloudRow, "pushed" | "pull" | "home" | "lacks">): string[] =>
+  row.pushed?.sha === row.home?.left || cloudEnded(row)?.how === "merged" ? [] : (row.lacks ?? []);
 
 /** What Claude said, when, and the pull request it is a comment on; null for a commit's message. */
 export type CloudSaid = Said & { pull: Pull | null };

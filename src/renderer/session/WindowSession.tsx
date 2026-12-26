@@ -1,9 +1,10 @@
 // A session's view as the window fills it: its chat, or a coordinator's with its overview on the stage, what they read
 // from main, and what they ask of the window. Loaded with the first session that is shown (SessionBoxes.tsx).
 
-import { memo, type RefObject, useMemo, useSyncExternalStore } from "react";
+import { memo, type RefObject, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import { cardsOf, type Waiting } from "../../shared/cards.js";
+import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
@@ -11,6 +12,7 @@ import { CoordinatorChat, type Decisions } from "../coordinator/CoordinatorChat.
 import { CoordinatorOverview } from "../coordinator/Overview.js";
 import { Queued } from "../coordinator/Queued.js";
 import type { FollowSource } from "../devops/FollowCard.js";
+import { lazyView } from "../lazy-view.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
 import { chatOf, type Go, type Land, reviewOf } from "../window/route.js";
 import { Starting } from "../window/Starting.js";
@@ -19,6 +21,8 @@ import { ArchiveAsk } from "./ArchiveAsk.js";
 import { infoOf, SessionChat } from "./SessionChat.js";
 import { SessionView } from "./SessionView.js";
 import type { SessionViews } from "./session-views.js";
+
+const FromCloud = lazyView(async () => (await import("../cloud/FromCloud.js")).FromCloud);
 
 /** What a session's view asks of the window. */
 export interface SessionActs {
@@ -101,6 +105,17 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
   };
 }
 
+/** The cloud session that was brought home to `cwd` and has pushed since; null while there is none. */
+function usePushedSince(cwd: string): CloudRow | null {
+  const [row, setRow] = useState<CloudRow | null>(null);
+  useEffect(
+    () =>
+      bridge().cloud.on((rows) => setRow(rows.find((r) => r.home?.cwd === cwd && pushedSince(r).length > 0) ?? null)),
+    [cwd],
+  );
+  return row;
+}
+
 /** Its props stay the same while only the window changes, which then doesn't draw every chat that was opened. */
 export const WindowSession = memo(function WindowSession(props: {
   views: SessionViews;
@@ -114,6 +129,7 @@ export const WindowSession = memo(function WindowSession(props: {
   const { views, info, visible, acts, land } = props;
   const { id, cwd, handoff } = info;
   const links = useMemo(() => linksOf(id, cwd, acts), [id, cwd, acts]);
+  const since = usePushedSince(cwd);
   const archiving = useSyncExternalStore(views.subscribe, () => views.archivingOf(id));
   return (
     <SessionView
@@ -154,6 +170,14 @@ export const WindowSession = memo(function WindowSession(props: {
               onArchive={archiving === "asks" ? links.onArchiveNow : links.onArchive}
             />
           ),
+          fromCloud: since && {
+            key: `cloud ${since.id} ${since.pushed?.sha}`,
+            card: (
+              <Suspense fallback={null}>
+                <FromCloud session={since} here={id} onShow={() => acts.current.go({ view: "cloud", id: since.id })} />
+              </Suspense>
+            ),
+          },
           onKeep: archiving === "asks" ? () => views.setArchiving(id) : undefined,
         };
         return info.coordinator ? (

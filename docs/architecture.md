@@ -1004,6 +1004,14 @@ merge `origin`'s branch first, or to leave both, as you chose. `src/renderer/clo
 view, also when you pressed Bring home in the row's menu. A question Claude had is answered in the session here from
 then on: the row saves when Claude asked it (`took`), and `cloudSaid` leaves that one out.
 
+**What the cloud pushed since.** For a row that was brought home, each read also lists the commits that the local branch
+lacks (`lacks`, of this launch only). `pushedSince` in `src/shared/cards.ts` says whether to offer them: not when the
+newest is the one you know of (`left` on the saved row), nor once the work is merged. `cloud:get` moves the worktree
+forward with `Worktrees.makeOn`. Where `Worktrees.apart` finds that both sides moved on, it answers with what each has
+and does nothing until it is asked again to merge; then it has the session there merge them, with a message of
+MoonVane's marked *from the cloud*. It refuses while Claude works in that worktree. `cloud:leave` is Not now.
+`src/renderer/cloud/FromCloud.tsx` is the band in the session here.
+
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, `PATH`, then Homebrew's folders, which an app started from the Dock doesn't have on its `PATH`;
 sessions find it the same way, by `claudePath` in `packages/core/src/env.ts`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.

@@ -1,6 +1,7 @@
 // The CSV export of the boards CL-*: a cloud session from its first push to where its work goes on.
 
 import type { FileDiff } from "@moonvane/core";
+import type { UIMessage } from "@tanstack/ai";
 import type { BridgeData } from "./bridge.js";
 import { cloudAsks, cloudPull, cloudRow, csvPushed, linterDone, pushedAt } from "./cloud-data.js";
 import { beforeCoordinator, clockAt } from "./coordinator-data.js";
@@ -103,6 +104,68 @@ export const csvHome: BridgeData = {
     ...(csvDone.sessions ?? []),
   ],
   said: { ...csvDone.said, "2": csvDone.said?.["1"] ?? [] },
+};
+
+/** What two more commits change in those files. */
+const SINCE_LINES: Record<string, { added?: number; removed?: number }> = {
+  ...{ "csv.ts": { added: 60 }, "csv.test.ts": { added: 80 }, "list.tsx": { removed: 10 } },
+};
+
+/** A turn of the session there, after it was brought home. */
+const [HOME_HELLO] = csvHome.said?.["2"] ?? [];
+const DATES: UIMessage[] = [
+  {
+    ...{ id: "u1", role: "user" as const },
+    parts: [{ type: "text", content: "Use the same date format as the PDF export." }],
+    metadata: { mvTurn: { startedAt: clockAt(9, 55), endedAt: clockAt(9, 58), end: "done" } },
+  },
+  {
+    ...{ id: "a1", role: "assistant" as const },
+    parts: [
+      {
+        type: "text",
+        content:
+          "The CSV export writes its dates as the PDF export does.\n\nBoth now go through `formatDate`, so they can’t drift apart again. The tests pass.",
+      },
+    ],
+  },
+];
+
+/** The same half an hour later, when the cloud session pushed twice more (boards CL-since and CL-since-open). */
+export const csvPushedSince: BridgeData = {
+  ...csvHome,
+  cloud: [
+    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+      pushed: {
+        ...pushedAt(clockAt(10, 4), 5, { added: 231, removed: 19 }),
+        ...{ sha: "e27d810", subject: "Quote the header row too" },
+      },
+      pull: {
+        ...cloudPull(482),
+        said: {
+          what: "done",
+          text: "The CSV export quotes its header row, and a test covers it.",
+          at: clockAt(10, 5),
+        },
+      },
+      home: { cwd: CSV_HOME, at: clockAt(9, 40), left: "9a40c57" },
+      ...{ readAt: clockAt(10, 9), lacks: ["Escape line breaks in names", "Quote the header row too"] },
+    }),
+  ],
+  cloudWork: {
+    "cloud-csv": {
+      files: CSV_FILES.map((f) => ({ ...f, ...SINCE_LINES[f.path] })),
+      commits: [
+        ...CSV_COMMITS,
+        { sha: "c51f0aa", subject: "Escape line breaks in names" },
+        { sha: "e27d810", subject: "Quote the header row too" },
+      ],
+    },
+  },
+  said: {
+    ...csvHome.said,
+    "2": [{ ...(HOME_HELLO as object), threadId: "2", messages: DATES }],
+  },
 };
 
 /** What main has the session there told first (`homeBrief` in `src/main/cloud/cloud-home.ts`). */
