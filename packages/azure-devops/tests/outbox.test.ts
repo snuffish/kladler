@@ -77,7 +77,7 @@ it("sends two changes to one item in order, the second from what the first made 
   expect(items[9012]).toEqual({ rev: 8, state: "Resolved" });
 });
 
-it("holds a change whose item someone changed, with those after it, and sends it once you say so", async () => {
+it("holds a change whose item someone changed, with those after it, and sends both once you say so", async () => {
   const outbox = await opened(newFile());
   await outbox.add("me", waits("a", move("New", "Resolved")));
   await outbox.add("me", waits("b", reply("Done")));
@@ -99,10 +99,86 @@ it("holds a change whose item someone changed, with those after it, and sends it
   expect(heldIn(outbox)[0]).toEqual(["a", { why: "changed", rev: 8, now: null }]);
   await outbox.release("a");
   await goOut(outbox);
-  expect(sent).toEqual(["c", "a"]);
-  expect(items[9012]).toEqual({ rev: 9, state: "Resolved" });
-  // The one after it was approved for the item as it was before all that.
-  expect(heldIn(outbox)).toEqual([["b", { why: "changed", rev: 9, now: null }]]);
+  // One answer releases both the move and the comment behind it on the same item.
+  expect(sent).toEqual(["c", "a", "b"]);
+  expect(items[9012]).toEqual({ rev: 10, state: "Resolved" });
+  expect(outbox.waiting()).toEqual([]);
+});
+
+it("records specifically what a teammate changed and holds a conflicting follower instead of auto-releasing it", async () => {
+  const outbox = await opened(newFile());
+  const seen = {
+    title: "Retry declined cards",
+    state: "New",
+    sprint: "Payments\\Sprint 50",
+    assigned: "You",
+    description: "<p>Old</p>",
+    criteria: "",
+    comments: 1,
+  };
+  await outbox.add("me", { ...waits("a", move("New", "Active")), seen });
+  await outbox.add("me", { ...waits("b", reply("Done")), seen });
+  await outbox.add("me", {
+    ...waits("c", {
+      change: {
+        what: "description",
+        rev: 5,
+        from: "<p>Old</p>",
+        to: "<p>Mine</p>",
+        markdown: false,
+        comment: null,
+        filled: [],
+      },
+    }),
+    seen,
+  });
+  let rev = 7;
+  const sent: string[] = [];
+  const read = async (): Promise<WorkItemDetails> =>
+    ({
+      organization: "shop",
+      id: 9012,
+      rev,
+      title: "Retry card once",
+      state: "New",
+      sprint: "Payments\\Sprint 50",
+      assigned: { name: "You" },
+      changedBy: "Sara Holm",
+      description: { format: "html", text: "<p>Theirs</p>" },
+      criteria: null,
+      comments: [{ id: 1 }, { id: 2 }],
+    }) as unknown as WorkItemDetails;
+  const send = async (one: Unsent): Promise<Sent | Moved> => {
+    rev++;
+    sent.push(one.key);
+    return { state: "sent" };
+  };
+  await outbox.goOut("me", read, send);
+  expect(heldIn(outbox)[0]).toEqual([
+    "a",
+    {
+      why: "changed",
+      rev: 7,
+      now: null,
+      who: "Sara Holm",
+      what: ['the title to "Retry card once"', "the description", "1 new comment"],
+      fields: ["title", "description", "comments"],
+    },
+  ]);
+  await outbox.release("a");
+  await outbox.goOut("me", read, send);
+  // Move and reply go out; description edit stays held because Sara also edited the description.
+  expect(sent).toEqual(["a", "b"]);
+  expect(heldIn(outbox)).toEqual([
+    [
+      "c",
+      expect.objectContaining({
+        why: "changed",
+        rev: 9,
+        now: "<p>Theirs</p>",
+      }),
+    ],
+  ]);
 });
 
 it("holds the next change when someone's own came in right after the first", async () => {

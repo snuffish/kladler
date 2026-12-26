@@ -58,6 +58,7 @@ const details = parts<WorkItemDetails>({
   rev: count,
   sprint: text,
   createdBy: person,
+  changedBy: optional(text),
   description: orNull(rich),
   criteria: orNull(rich),
   steps: orNull(rich),

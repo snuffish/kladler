@@ -71,6 +71,8 @@ export type WorkItemDetails = NearItem & {
   /** The sprint's path, such as `Payments\\Sprint 51`; the project's own name when it is in none. */
   sprint: string;
   createdBy: WorkItemPerson;
+  /** Who made the last change on the item, when Azure DevOps gave it. */
+  changedBy?: string;
   description: RichText | null;
   criteria: RichText | null;
   /** How to see a bug. */
@@ -426,12 +428,14 @@ export async function readItem(
   const severity = fields["Microsoft.VSTS.Common.Severity"];
   const foundIn = fields["Microsoft.VSTS.Build.FoundIn"];
   const remaining = fields["Microsoft.VSTS.Scheduling.RemainingWork"];
+  const changedBy = personOf(r, fields["System.ChangedBy"])?.name;
   return {
     ...near,
     project,
     rev: item.rev,
     sprint: textOf(fields, "System.IterationPath"),
     createdBy: personOf(r, fields["System.CreatedBy"]) ?? { name: "Someone" },
+    ...(changedBy && { changedBy }),
     description: richTextOf(item, "System.Description"),
     criteria: richTextOf(item, CRITERIA),
     steps: richTextOf(item, "Microsoft.VSTS.TCM.ReproSteps"),

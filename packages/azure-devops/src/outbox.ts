@@ -13,10 +13,44 @@ export type Approved = { comment: ReplyTo } | { change: Move | Edit };
 /** There was no network, so it wasn't sent, and goes out once there is. */
 export type Waits = { state: "waits" };
 
+/** What the item looked like when you approved a change, so a later edit can say what changed. */
+export type SeenItem = {
+  title: string;
+  state: string;
+  sprint: string;
+  assigned: string | null;
+  description: string;
+  criteria: string;
+  comments: number;
+};
+
+/** Captures the fields of an item needed to explain what changed if someone edits it while your change waits. */
+export function seenOf(item: WorkItemDetails): SeenItem {
+  return {
+    title: item.title,
+    state: item.state,
+    sprint: item.sprint,
+    assigned: item.assigned?.name ?? null,
+    description: item.description?.text ?? "",
+    criteria: item.criteria?.text ?? "",
+    comments: "error" in item.comments ? 0 : item.comments.length,
+  };
+}
+
 /** Why one that waited didn't go out, so that you are asked. */
 export type Held =
   /** Someone changed the item, which is at `rev`. `now`: what the change sets, when that is what they changed. */
-  | { why: "changed"; rev: number; now: string | null }
+  | {
+      why: "changed";
+      rev: number;
+      now: string | null;
+      /** Specific changes since you approved this, when known. */
+      what?: string[];
+      /** Who made the last change on the item, when Azure DevOps gave it. */
+      who?: string;
+      /** Field names that changed, used to tell whether later waiting changes on the same item are safe to release together. */
+      fields?: string[];
+    }
   | { why: "refused"; error: string }
   /** An earlier try that was not the same did arrive after all, so this one wasn't sent. */
   | { why: "arrived" }
@@ -33,15 +67,48 @@ export type Unsent = WorkItemKey & {
   rev: number;
   approved: Approved;
   held: Held | null;
+  /** Snapshot of the item when approved, to describe what a teammate changed. */
+  seen?: SeenItem;
 };
 
 type Kept = { account: string; waiting: Unsent[] };
 
+const stringListOf = (value: unknown): string[] | undefined =>
+  Array.isArray(value) && value.every((s): s is string => typeof s === "string") && value.length > 0
+    ? value
+    : undefined;
+
+function seenFrom(value: unknown): SeenItem | undefined {
+  if (!isObject(value)) return undefined;
+  const { title, state, sprint, assigned, description, criteria, comments } = value;
+  if (
+    typeof title !== "string" ||
+    typeof state !== "string" ||
+    typeof sprint !== "string" ||
+    (assigned !== null && typeof assigned !== "string") ||
+    typeof description !== "string" ||
+    typeof criteria !== "string" ||
+    typeof comments !== "number"
+  )
+    return undefined;
+  return { title, state, sprint, assigned, description, criteria, comments };
+}
+
 function heldOf(value: unknown): Held | null {
   if (value === null) return null;
-  const { why, rev, now, error } = isObject(value) ? value : {};
-  if (why === "changed" && typeof rev === "number" && (now === null || typeof now === "string"))
-    return { why, rev, now };
+  const { why, rev, now, error, what, who, fields } = isObject(value) ? value : {};
+  if (why === "changed" && typeof rev === "number" && (now === null || typeof now === "string")) {
+    const whatList = stringListOf(what);
+    const fieldList = stringListOf(fields);
+    return {
+      why,
+      rev,
+      now,
+      ...(whatList && { what: whatList }),
+      ...(typeof who === "string" && who && { who }),
+      ...(fieldList && { fields: fieldList }),
+    };
+  }
   if (why === "refused" && typeof error === "string") return { why, error };
   if (why === "arrived") return { why };
   // One that was on its way when MoonVane quit got no answer.
@@ -57,10 +124,19 @@ function approvedOf(value: unknown): Approved {
 }
 
 function waitingOf(value: unknown): Unsent {
-  const { key, title, rev, approved, held } = isObject(value) ? value : {};
+  const { key, title, rev, approved, held, seen } = isObject(value) ? value : {};
   if (typeof key !== "string" || typeof title !== "string" || typeof rev !== "number")
     throw new Error("one of its changes has no key, title or revision");
-  return { ...workItemKeyOf(value), key, title, rev, approved: approvedOf(approved), held: heldOf(held) };
+  const snapshot = seenFrom(seen);
+  return {
+    ...workItemKeyOf(value),
+    key,
+    title,
+    rev,
+    approved: approvedOf(approved),
+    held: heldOf(held),
+    ...(snapshot && { seen: snapshot }),
+  };
 }
 
 function keptOf(data: unknown): Kept {
@@ -77,10 +153,55 @@ function hasNow(item: WorkItemDetails, { what }: Move | Edit): string {
   return item[what];
 }
 
-function changedTo(item: WorkItemDetails, approved: Approved): Held {
+function diffSeen(item: WorkItemDetails, seen: SeenItem): { what: string[]; fields: string[] } {
+  const sprint = typeof item.sprint === "string" ? item.sprint.split("\\").at(-1) || item.sprint : "";
+  const assigned = item.assigned?.name ?? null;
+  const newComments =
+    item.comments && !("error" in item.comments) ? Math.max(0, item.comments.length - seen.comments) : 0;
+  const checks: [boolean, string, string][] = [
+    [typeof item.title === "string" && item.title !== seen.title, `the title to "${item.title}"`, "title"],
+    [
+      typeof item.state === "string" && item.state !== seen.state,
+      `the state from ${seen.state} to ${item.state}`,
+      "state",
+    ],
+    [typeof item.sprint === "string" && item.sprint !== seen.sprint, `the sprint to ${sprint}`, "sprint"],
+    [assigned !== seen.assigned, `assignee to ${assigned ?? "nobody"}`, "assigned"],
+    [(item.description?.text ?? "") !== seen.description, "the description", "description"],
+    [(item.criteria?.text ?? "") !== seen.criteria, "the acceptance criteria", "criteria"],
+    [newComments > 0, `${newComments} new ${newComments === 1 ? "comment" : "comments"}`, "comments"],
+  ];
+  const hit = checks.filter(([changed]) => changed);
+  return { what: hit.map(([, label]) => label), fields: hit.map(([, , field]) => field) };
+}
+
+function changedTo(item: WorkItemDetails, one: Unsent): Held {
+  const { approved } = one;
   const now = "change" in approved ? hasNow(item, approved.change) : null;
   const same = "change" in approved && now === approved.change.from;
-  return { why: "changed", rev: item.rev, now: same ? null : now };
+  const { what, fields } = one.seen
+    ? diffSeen(item, one.seen)
+    : typeof item.title === "string" && item.title !== one.title
+      ? { what: [`the title to "${item.title}"`], fields: ["title"] }
+      : { what: [], fields: [] };
+  const who = item.changedBy;
+  return {
+    why: "changed",
+    rev: item.rev,
+    now: same ? null : now,
+    ...(what.length > 0 && { what }),
+    ...(who && { who }),
+    ...(fields.length > 0 && { fields }),
+  };
+}
+
+/** Whether a waiting change behind a held one on the same item is safe to release with it at the new revision. */
+export function followsHeld(one: Unsent, held: Extract<Held, { why: "changed" }>, baseRev: number): boolean {
+  if (one.held !== null || one.rev !== baseRev) return false;
+  if ("comment" in one.approved) return true;
+  const { change } = one.approved;
+  if ("unassign" in change && change.unassign === true) return false;
+  return !(held.fields ?? []).includes(change.what);
 }
 
 /** One after your own change to the same item, which is at `rev` with it. */
@@ -212,18 +333,30 @@ export class Outbox {
     });
   }
 
-  /** Lets one that is held go out: to the item as you were told it is now, or once more when it was refused. */
+  /** Lets one that is held go out, advancing safe waiting changes behind it on the same item to the same revision. */
   async release(key: string): Promise<void> {
     const one = this.waiting().find((w) => w.key === key);
     if (one?.held?.why === "refused") return this.#update({ ...one, held: null });
     if (one?.held?.why !== "changed")
       throw new Error("This can't be sent as it is. Look at the item, and send it anew");
-    const { rev, now } = one.held;
+    const held = one.held;
+    const { rev, now } = held;
     const { approved } = one;
-    if ("comment" in approved) return this.#update({ ...one, rev, held: null });
-    const change = { ...approved.change, rev, from: now ?? approved.change.from };
-    if (change.from === change.to) throw new Error("The item already has this change");
-    await this.#update({ ...one, rev, approved: { change }, held: null });
+    let nextOne: Unsent;
+    if ("comment" in approved) {
+      nextOne = { ...one, rev, held: null };
+    } else {
+      const change = { ...approved.change, rev, from: now ?? approved.change.from };
+      if (change.from === change.to) throw new Error("The item already has this change");
+      nextOne = { ...one, rev, approved: { change }, held: null };
+    }
+    const baseRev = one.rev;
+    await this.#each((w) => {
+      if (w.key === one.key) return [nextOne];
+      if (!isSameItem(w, one) || !followsHeld(w, held, baseRev)) return [w];
+      if ("comment" in w.approved) return [{ ...w, rev }];
+      return [{ ...w, rev, approved: { change: { ...w.approved.change, rev } } }];
+    });
   }
 
   /** Drops what anyone else than `account` approved; all of it for null. */
@@ -273,7 +406,7 @@ export class Outbox {
 
   async #goes(one: Unsent, read: Read, send: Send): Promise<void> {
     const item = await read(one);
-    if (item.rev !== one.rev) return this.#update({ ...one, held: changedTo(item, one.approved) });
+    if (item.rev !== one.rev) return this.#update({ ...one, held: changedTo(item, one) });
     // On disk first, so a quit before the answer doesn't send it twice.
     await this.#update({ ...one, held: { why: "going" } });
     // Dropped while its item was read.

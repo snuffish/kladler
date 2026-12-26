@@ -33,6 +33,12 @@
   margin: var(--space-1) 0 0;
   color: var(--error);
 }
+.kd-outbox-follows {
+  margin: var(--space-1) 0 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
 .kd-outbox-gap {
   margin-right: auto;
 }
