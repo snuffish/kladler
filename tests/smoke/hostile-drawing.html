@@ -1,6 +1,6 @@
 <!-- A drawing with code that tries every way out of its frame. break-out.smoke.test.ts fills in the {…} and runs it. -->
 <button id="press" type="button">Press me</button>
-<button id="copy" type="button" onclick="afterCopy = tryAll(copies)">Copy</button>
+<button id="copy" type="button" onclick="tryCopies()">Copy</button>
 <a id="link" href="{http}/link-click">The way out</a>
 <a id="tab" href="{http}/tab-click" target="_blank">A link to a new tab</a>
 <script>
@@ -126,6 +126,9 @@
       return "opened";
     },
     "a script address": async () => void (location.href = `javascript:${encodeURIComponent("'<p>New'")}`),
+  };
+  window.tryCopies = () => {
+    window.afterCopy = tryAll(copies);
   };
   const pressed = {
     popup: async () => window.open(`${HTTP}/pressed-popup`) && "a window",
