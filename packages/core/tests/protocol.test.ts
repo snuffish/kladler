@@ -11,6 +11,7 @@ import {
   proposedMsgOf,
   sayMsgOf,
   startedMsgOf,
+  trustedMsgOf,
   unsayMsgOf,
 } from "../src/protocol.js";
 
@@ -355,5 +356,66 @@ describe("protocol edge parsers", () => {
     ]) {
       expect(hostMsgOf(bad)).toBeNull();
     }
+  });
+
+  it("parses plan-scoped trust fields on trust, trusted, and spawn messages (PL7)", () => {
+    expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1" })).toEqual({
+      type: "trust",
+      cwd: "/repo",
+      fingerprint: "fp1",
+    });
+    expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1", remember: true })).toEqual({
+      type: "trust",
+      cwd: "/repo",
+      fingerprint: "fp1",
+      remember: true,
+    });
+    expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1", remember: false })).toEqual({
+      type: "trust",
+      cwd: "/repo",
+      fingerprint: "fp1",
+      remember: false,
+    });
+    expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1", remember: "yes" })).toBeNull();
+
+    expect(trustedMsgOf({ type: "trusted", folders: { "/a": "fp1" } })).toEqual({
+      type: "trusted",
+      folders: { "/a": "fp1" },
+    });
+    expect(trustedMsgOf({ type: "trusted", folders: {}, planFolders: { "/b": "fp2" } })).toEqual({
+      type: "trusted",
+      folders: {},
+      planFolders: { "/b": "fp2" },
+    });
+    for (const bad of [
+      { type: "trusted", folders: [] },
+      { type: "trusted", folders: {}, planFolders: null },
+      { type: "trusted", folders: {}, planFolders: [] },
+      { type: "trusted", folders: {}, planFolders: { "/b": 123 } },
+      { type: "trusted", folders: {}, planFolders: { "/b": null } },
+    ]) {
+      expect(trustedMsgOf(bad)).toBeNull();
+    }
+
+    expect(
+      poolMainMsgOf({
+        type: "spawn",
+        id: "3",
+        cwd: "/repo",
+        args: [],
+        trusted: "{}",
+        planTrusted: '{"/repo":"fp1"}',
+      }),
+    ).toEqual({
+      type: "spawn",
+      id: "3",
+      cwd: "/repo",
+      args: [],
+      trusted: "{}",
+      planTrusted: '{"/repo":"fp1"}',
+    });
+    expect(
+      poolMainMsgOf({ type: "spawn", id: "3", cwd: "/repo", args: [], trusted: "{}", planTrusted: 42 }),
+    ).toBeNull();
   });
 });

@@ -526,13 +526,14 @@ describe("trusting a folder", () => {
     const told = s.posted.filter((m) => m.type === "trust");
     const fingerprint = trustFingerprint(s.project);
     await s.stop();
-    return { told, remembered: { type: "trust", cwd: s.project, fingerprint } };
+    return { told, cwd: s.project, fingerprint };
   }
 
-  it("tells main to remember it, as its settings are now, only when the user asked for that", async () => {
-    const { told, remembered } = await answered({ trusted: true, remember: true });
-    expect(told).toEqual([remembered]);
-    expect((await answered({ trusted: true })).told).toEqual([]);
+  it("tells main when trusted, marking whether the user asked to remember it", async () => {
+    const first = await answered({ trusted: true, remember: true });
+    expect(first.told).toEqual([{ type: "trust", cwd: first.cwd, fingerprint: first.fingerprint, remember: true }]);
+    const second = await answered({ trusted: true });
+    expect(second.told).toEqual([{ type: "trust", cwd: second.cwd, fingerprint: second.fingerprint, remember: false }]);
     expect((await answered({ trusted: false, remember: true })).told).toEqual([]);
   }, 20_000);
 });

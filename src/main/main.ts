@@ -469,6 +469,9 @@ const plans = new Plans({
   phaseEnd: () => settingsStore.current.phaseEnd,
   onPlanChanged: (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
   onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
+  onPlanTrusted: (id) => {
+    if (sessions) sendTrusted(sessions, id);
+  },
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
@@ -554,19 +557,35 @@ function tellAlerts(id: string, msg: HostMsg): void {
   keepAwake.look();
 }
 
+/** Sends globally remembered folders and any folders trusted for session `to`'s current plan run (PL7). */
+function sendTrusted(all: Sessions, to: string): void {
+  const planFolders = plans.trustedFoldersFor(to);
+  all.send(to, {
+    type: "trusted",
+    folders: settingsStore.current.trustedFolders,
+    ...(Object.keys(planFolders).length > 0 ? { planFolders } : {}),
+  });
+}
+
+function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type: "trust" }>): void {
+  if (msg.remember === false) {
+    for (const other of plans.trustFolder(id, msg.cwd, msg.fingerprint)) sendTrusted(all, other);
+    return;
+  }
+  settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
+    for (const other of all.list()) sendTrusted(all, other.id);
+  });
+}
+
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "turn") void reviews.turnStarted(id);
   forwardPlanHostMsg(all, id, msg);
   tellAlerts(id, msg);
-  const trust = (to: string) => all.send(to, { type: "trusted", folders: settingsStore.current.trustedFolders });
-  // Another session's card may ask about the same settings, such as in a worktree of this repository.
-  if (msg.type === "trust")
-    settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
-      for (const other of all.list()) trust(other.id);
-    });
+  // Another session's card may ask about the same settings, such as in a worktree or later phase of this plan.
+  if (msg.type === "trust") handleTrustMsg(all, id, msg);
   // It may have been starting as you trusted one, with the folders from before.
-  if (msg.type === "ready") trust(id);
+  if (msg.type === "ready") sendTrusted(all, id);
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") {
@@ -676,8 +695,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
   });
   const pool = sessionPool;
   const all: Sessions = new Sessions(
-    (cwd, start, id) =>
-      pool.spawn(
+    (cwd, start, id) => {
+      const planTrusted = plans.trustedFoldersForSpawn(id, start.handoffFile);
+      return pool.spawn(
         id,
         cwd,
         [
@@ -691,7 +711,9 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         ],
         JSON.stringify(settingsStore.current.trustedFolders),
         claudeAccount.token(),
-      ),
+        Object.keys(planTrusted).length > 0 ? JSON.stringify(planTrusted) : undefined,
+      );
+    },
     {
       forked(id, child) {
         // Any lingering cards from a replaced run leave before the new host posts its list.

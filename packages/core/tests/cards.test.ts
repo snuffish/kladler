@@ -317,6 +317,39 @@ describe("cards.ts askTrust", () => {
     b.answer("id-1", { trusted: true, remember: true });
     expect(said).toEqual(["remembered", "closed id-1"]);
   });
+
+  it("calls onSessionTrust when trusted without Remember, onRemember alone with Remember, and neither when declined (PL7)", async () => {
+    const { b } = broker();
+    const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
+    const events: string[] = [];
+    const yes = b.askTrust(
+      "/repo",
+      settings,
+      () => events.push("remember"),
+      () => events.push("session"),
+    );
+    b.answer("id-1", { trusted: true });
+    expect(await yes).toBe(true);
+
+    const remembered = b.askTrust(
+      "/repo",
+      settings,
+      () => events.push("remember"),
+      () => events.push("session"),
+    );
+    b.answer("id-2", { trusted: true, remember: true });
+    expect(await remembered).toBe(true);
+
+    const no = b.askTrust(
+      "/repo",
+      settings,
+      () => events.push("remember"),
+      () => events.push("session"),
+    );
+    b.answer("id-3", { trusted: false });
+    expect(await no).toBe(false);
+    expect(events).toEqual(["session", "remember"]);
+  });
 });
 
 describe("cards.ts proposals", () => {

@@ -268,6 +268,7 @@ export function ChatColumn(props: ChatColumnProps) {
         keys={props.visible}
         held={held}
         childId={last.key}
+        inPlan={Boolean(props.plan)}
         onHandOff={(id) => {
           props.answer(id, { compact: false });
           props.onWriteHandoff();

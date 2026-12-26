@@ -274,6 +274,8 @@ export type SessionStart = {
   coordinator: boolean;
   /** A coordinator started it and may write to it. */
   startedByCoordinator: boolean;
+  /** The handoff file this session starts from, when any, so main can pass the plan's trusted folders at spawn time. */
+  handoffFile?: string;
 };
 
 /** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
@@ -1540,6 +1542,7 @@ export class Sessions {
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
+          ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },
         id,
       );

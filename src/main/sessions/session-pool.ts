@@ -109,16 +109,32 @@ export class SessionPool {
 
   constructor(private opts: SessionPoolOptions) {}
 
-  spawn(sessionId: string, cwd: string, args: string[], trusted: string, token?: string): SessionProcess {
+  spawn(
+    sessionId: string,
+    cwd: string,
+    args: string[],
+    trusted: string,
+    token?: string,
+    planTrusted?: string,
+  ): SessionProcess {
     const proc = this.ensurePool();
     // Monotonic per spawn so a restarted session's late log or exit never collides with the new run.
     const runId = String(this.nextRunId++);
     const { port1, port2 } = this.opts.makeChannel();
     const handle = new SessionHandle(runId, sessionId, proc, port1, (h) => this.stopSession(h));
     this.active.set(runId, handle);
-    proc.postMessage({ type: "spawn", id: runId, cwd, args, trusted, ...(token !== undefined ? { token } : {}) }, [
-      port2,
-    ]);
+    proc.postMessage(
+      {
+        type: "spawn",
+        id: runId,
+        cwd,
+        args,
+        trusted,
+        ...(planTrusted !== undefined ? { planTrusted } : {}),
+        ...(token !== undefined ? { token } : {}),
+      },
+      [port2],
+    );
     return handle;
   }
 

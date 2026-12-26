@@ -91,6 +91,10 @@ plan's row as **Plan paused** and shows a band over the chat offering **Write ha
 paused**. Choosing **Run as phases…** when an earlier finished phase has no handoff yet also warns so you can open that
 session and write its handoff first.
 
+If the folder has its own Claude Code settings, pressing **Trust and load** on the first phase carries across all later
+phases of that plan without ticking **Remember for this folder**. Unrelated sessions in the same folder still ask, and
+if the folder's settings change mid-plan MoonVane asks again.
+
 ## Write the plan file yourself
 
 A plan is a Markdown file, so you can write one in your editor or have Claude write it in a session. Each heading with
