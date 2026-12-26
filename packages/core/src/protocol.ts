@@ -37,7 +37,7 @@ export type FolderSettings = {
   unreadable: string[];
 };
 export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
-/** A plan session's first automatic compact, held (plan HO4d): hand off, or let the compact go on. */
+/** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
 export type CompactCard = { id: string; kind: "compact" };
 /**
  * A session a coordinator proposes, for the repository of `folder`, one of the coordinator's. `owns` says in a line which
@@ -79,7 +79,7 @@ export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: str
 export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
 /** `remember` (only with `trusted`): don't ask again for this folder while its settings stay the same. */
 export type TrustAnswer = { trusted: boolean; remember?: boolean };
-/** `compact`: let the next automatic compact go through; false hands off instead (the window opens the sheet). */
+/** `compact`: true lets Claude compact and continue now; false blocks compact and stops the turn for a handoff. */
 export type CompactAnswer = { compact: boolean };
 /** `start`: the brief each proposed session starts with, in the card's order, as the user left it. */
 export type StartAnswer = { start: string[] };

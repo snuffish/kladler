@@ -199,7 +199,7 @@ describe("ChatColumn", () => {
     expect(document.querySelector("[data-line]")).toBeNull();
     cleanup();
     const compact = column({ cards: [{ id: "c", kind: "compact" }] });
-    fireEvent.click(screen.getByRole("button", { name: "Hand off" }));
+    fireEvent.click(screen.getByRole("button", { name: "Write handoff" }));
     expect(compact.answer).toHaveBeenCalledWith("c", { compact: false });
     expect(compact.onWriteHandoff).toHaveBeenCalled();
   });

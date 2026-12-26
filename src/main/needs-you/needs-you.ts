@@ -297,7 +297,10 @@ export class NeedsYou {
     );
     const key = heldKey(sessionId, msg.id);
     if (!item || this.held.has(key)) return null;
-    const wait = this.rules().outboxMs;
+    // Write handoff opens the handoff sheet right away, so holding { compact: false } in the outbox would leave
+    // PreCompact paused while the user is already in the sheet.
+    const immediate = msg.type === "answer" && "compact" in msg.answer && !msg.answer.compact;
+    const wait = immediate ? 0 : this.rules().outboxMs;
     this.held.set(key, { item, msg, until: Date.now() + wait, timer: setTimeout(() => this.send(key), wait) });
     this.changed();
     return wait;

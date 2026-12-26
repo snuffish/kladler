@@ -387,7 +387,7 @@ describe("cards.ts proposals", () => {
 });
 
 describe("cards.ts askCompact", () => {
-  it("resolves with whether to compact, refuses another shape, and lets the compact go on when cancelled", async () => {
+  it("resolves with whether to compact, refuses another shape, and resolves null when cancelled", async () => {
     const { b } = broker();
     const handOff = b.askCompact();
     expect(b.cards()).toEqual([{ id: "id-1", kind: "compact" }]);
@@ -396,12 +396,12 @@ describe("cards.ts askCompact", () => {
     expect(await handOff).toBe(false);
     const gone = b.askCompact();
     b.cancelAll("gone");
-    expect(await gone).toBe(true);
-    // A question gone moot closes its card, as a compact.
+    expect(await gone).toBe(null);
+    // A question gone moot closes its card as cancelled.
     const moot = new AbortController();
     const asked = b.askCompact(moot.signal);
     moot.abort();
-    expect(await asked).toBe(true);
+    expect(await asked).toBe(null);
     expect(b.cards()).toEqual([]);
   });
 });

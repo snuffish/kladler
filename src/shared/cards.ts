@@ -186,7 +186,7 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     row: "Hand off or compact?",
     menu: "Hand off or compact?",
     title: "Hand off or compact?",
-    body: "Claude Code held its automatic compact.",
+    body: "Claude is paused before compacting.",
   }),
   proposal: (card) => ({
     kind: "Proposal",

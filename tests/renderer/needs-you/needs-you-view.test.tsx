@@ -125,7 +125,7 @@ describe("Needs you", () => {
       />,
     );
     expect(screen.getByText("Hand off or compact?")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Hand off/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Write handoff/ }));
     expect(answer).toHaveBeenCalledWith(held, { compact: false });
     expect(onHandOff).toHaveBeenCalledWith("4");
   });
@@ -1125,7 +1125,7 @@ describe("the cards' keys", () => {
     vi.useFakeTimers({ now: NOW });
     const compact: Waiting = { sessionId: "6", since: NOW, card: { id: "c", kind: "compact" } };
     const { answer, onHandOff } = show([compact]);
-    expect(screen.getByRole("button", { name: /^Hand off/ }).textContent).toBe("Hand off⌘↵");
+    expect(screen.getByRole("button", { name: /^Write handoff/ }).textContent).toBe("Write handoff⌘↵");
     vi.advanceTimersByTime(1000);
     press("Enter", { metaKey: true });
     vi.useRealTimers();

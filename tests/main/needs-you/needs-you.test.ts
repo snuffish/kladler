@@ -909,4 +909,20 @@ describe("NeedsYou DSL surfaces", () => {
     });
     expect(answerFor(ask, 5)).toBeNull();
   });
+
+  it("delivers Write handoff ({ compact: false }) immediately while Compact & continue keeps the outbox delay (PL12)", () => {
+    vi.useFakeTimers();
+    const h = needsYou(3000);
+    h.q.onHostMessage("s1", { type: "card", card: { id: "c1", kind: "compact" } });
+    h.q.onHostMessage("s2", { type: "card", card: { id: "c2", kind: "compact" } });
+    expect(h.q.hold("s1", { type: "answer", id: "c1", answer: { compact: false } })).toBe(0);
+    expect(h.q.hold("s2", { type: "answer", id: "c2", answer: { compact: true } })).toBe(3000);
+    vi.advanceTimersByTime(0);
+    expect(h.sent).toEqual([["s1", { type: "answer", id: "c1", answer: { compact: false } }]]);
+    vi.advanceTimersByTime(3000);
+    expect(h.sent).toEqual([
+      ["s1", { type: "answer", id: "c1", answer: { compact: false } }],
+      ["s2", { type: "answer", id: "c2", answer: { compact: true } }],
+    ]);
+  });
 });

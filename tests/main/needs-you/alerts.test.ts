@@ -316,7 +316,7 @@ describe("Alerts notifications and card actions", () => {
     expect(h.notices[5]?.spec).toMatchObject({ title: "Trust this folder?", body: "/repo", actions: [] });
     expect(h.notices[6]?.spec).toMatchObject({
       title: "Hand off or compact?",
-      body: "Claude Code held its automatic compact.",
+      body: "Claude is paused before compacting.",
       actions: [],
     });
   });

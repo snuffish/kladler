@@ -241,4 +241,33 @@ describe("PlanStrip", () => {
     );
     expect(screen.getByText("Handoff waits for queued message")).toBeTruthy();
   });
+
+  it("shows Paused before compact when the session is paused in PreCompact (PL12)", () => {
+    const plan = {
+      file: "docs/plan.md",
+      path: "/shop-web/docs/plan.md",
+      title: "Checkout rewrite",
+      phases: [
+        { number: 1, name: "Payment API", done: true },
+        { number: 2, name: "Checkout screens", done: false },
+      ],
+      current: 2,
+      handoffs: [],
+      error: null,
+    };
+    render(
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac
+        plan={plan}
+        onHandOff={vi.fn()}
+        context={null}
+        pane={false}
+        onPane={vi.fn()}
+        pausedCompact
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Paused before compact");
+  });
 });

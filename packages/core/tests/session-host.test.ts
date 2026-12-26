@@ -315,49 +315,77 @@ function sessionOn(
 }
 
 describe("a plan session's automatic compact", () => {
-  const held = expect.objectContaining({ decision: "block" });
-
-  it("is held once with a card, and the next one goes through and closes the card", async () => {
+  it("pauses Claude in PreCompact until the user picks Compact & continue or Write handoff (PL12)", async () => {
     const s = sessionOn(OBEDIENT_CLI);
     s.fromMain({ type: "plan" });
-    expect(await s.turn("auto")).toEqual(held);
-    expect(s.openCompactCards()).toHaveLength(1);
+    let settled = false;
+    const first = s.turn("auto").then((res) => {
+      settled = true;
+      return res;
+    });
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 80));
+    expect(settled).toBe(false);
 
-    expect(await s.turn("auto")).toEqual({});
-    expect(s.compactCards()).toHaveLength(1);
+    // Compact & continue: lets Claude Code compact right now and continue.
+    const firstCard = s.openCompactCards()[0];
+    s.fromMain({ type: "answer", id: firstCard, answer: { compact: true } });
+    expect(await first).toEqual({});
     expect(s.openCompactCards()).toEqual([]);
     expect(s.posted).toContainEqual({
       type: "card-closed",
-      id: s.compactCards()[0],
-      outcome: { cancelled: "Claude Code compacted by itself" },
+      id: firstCard,
+      outcome: { answer: { compact: true } },
+    });
+
+    // A later automatic compact pauses again; Write handoff blocks the compact and stops the turn cleanly.
+    const second = s.turn("auto");
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    const secondCard = s.openCompactCards()[0];
+    s.fromMain({ type: "answer", id: secondCard, answer: { compact: false } });
+    expect(await second).toEqual(
+      expect.objectContaining({
+        decision: "block",
+        continue: false,
+      }),
+    );
+    expect(s.posted).toContainEqual({
+      type: "card-closed",
+      id: secondCard,
+      outcome: { answer: { compact: false } },
     });
     await s.stop();
   }, 20_000);
 
-  it("closes its card when Claude Code compacts anyway, distinguishing auto vs manual compact", async () => {
+  it("closes its card as cancelled when the session stops while paused in PreCompact", async () => {
     const s = sessionOn(OBEDIENT_CLI);
     s.fromMain({ type: "plan" });
-    await s.turn("auto");
-    await s.turn("compacted");
-    expect(s.openCompactCards()).toEqual([]);
-    expect(s.posted).toContainEqual({
-      type: "card-closed",
-      id: s.compactCards()[0],
-      outcome: { cancelled: "Claude Code compacted by itself" },
-    });
+    s.fromTab(JSON.stringify({ type: "send", text: "auto" }));
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    const cardId = s.openCompactCards()[0];
     await s.stop();
+    expect(s.openCompactCards()).toEqual([]);
+    const closed = s.posted.find((m) => m.type === "card-closed" && m.id === cardId);
+    expect(closed).toBeDefined();
+    expect(closed?.type === "card-closed" && "cancelled" in closed.outcome).toBe(true);
+  }, 20_000);
 
-    const m = sessionOn(OBEDIENT_CLI);
-    m.fromMain({ type: "plan" });
-    await m.turn("auto");
-    await m.turn("compacted-manual");
-    expect(m.openCompactCards()).toEqual([]);
-    expect(m.posted).toContainEqual({
-      type: "card-closed",
-      id: m.compactCards()[0],
-      outcome: { cancelled: "Compacted manually" },
-    });
-    await m.stop();
+  it("blocks compacting instead of compacting when the turn is interrupted while paused in PreCompact", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    s.fromMain({ type: "plan" });
+    const turn = s.turn("auto");
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    const cardId = s.openCompactCards()[0];
+    s.fromTab(JSON.stringify({ type: "interrupt" }));
+    expect(await turn).toEqual(
+      expect.objectContaining({
+        decision: "block",
+        continue: false,
+      }),
+    );
+    const closed = s.posted.find((m) => m.type === "card-closed" && m.id === cardId);
+    expect(closed?.type === "card-closed" && "cancelled" in closed.outcome).toBe(true);
+    await s.stop();
   }, 20_000);
 
   it("is never held when the user asked for it, nor in a session that runs no plan", async () => {
@@ -366,8 +394,11 @@ describe("a plan session's automatic compact", () => {
     s.fromMain({ type: "plan" });
     expect(await s.turn("manual")).toEqual({});
     expect(s.compactCards()).toEqual([]);
-    // Neither used up the one hold.
-    expect(await s.turn("auto")).toEqual(held);
+    // Manual compact did not disable pausing on a later automatic compact.
+    const auto = s.turn("auto");
+    await vi.waitFor(() => expect(s.openCompactCards()).toHaveLength(1));
+    s.fromMain({ type: "answer", id: s.openCompactCards()[0], answer: { compact: true } });
+    expect(await auto).toEqual({});
     await s.stop();
   }, 20_000);
 });
