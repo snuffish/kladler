@@ -634,7 +634,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
   it("posts a review only for a pull request in the inbox", async () => {
     const page = await app.firstWindow();
     const pull = `{ organization: "shop", repositoryId: "r1", id: 7 }`;
-    await expect(page.evaluate(`moonvane.pulls.post(${pull}, [], [], "approve")`)).rejects.toThrow(
+    await expect(page.evaluate(`moonvane.pulls.post(${pull}, [], [], "approve", {})`)).rejects.toThrow(
       /isn't in the inbox/,
     );
   });

@@ -195,6 +195,10 @@ names its features had when the boards were drawn.
 of *D2* that Snuffish picked: *List and panel*, as the pull requests ([#1743](https://github.com/snuffish-labs/moonvane/issues/1743)), and once more that day with
 underlined tabs ([decision 1852](../../decisions/1852-top-level-lists-have-underlined-tabs.md)).
 
+`FR-pushed` is the Finish review sheet alone, 560px wide at twice the pixels, after someone pushed while you reviewed. It was
+drawn on 2026-12-26, after direction 3, *Show and choose*, that Snuffish picked from three
+([#1854](https://github.com/snuffish-labs/moonvane/issues/1854)).
+
 The `LK-*` boards are direction *A · Go there, Esc comes back* of
 [the three ways to follow a link](https://claude.ai/artifact/5GcdDAqUbWUwA7n6sYnkqq), picked on 2026-12-26
 ([#1805](https://github.com/snuffish-labs/moonvane/issues/1805)). They were drawn over the build and show the view without

@@ -34,13 +34,14 @@ export type {
 export type { ReplyDraft, Summary } from "./item-words.js";
 export type { PullIteration } from "./iterations.js";
 export type { KnownItem } from "./known-items.js";
+export type { Newer } from "./landing.js";
 export type { Link, LinkAsk, Linkable } from "./links.js";
 export { type Mention, mentionsIn, type Person, type Reference, referencesIn } from "./mentions.js";
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { AskedField, StateChoice } from "./moves.js";
 export type { InboxRepo, NamedRepo } from "./never-read.js";
 export type { Held, Unsent, Waits } from "./outbox.js";
-export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
+export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type { SentReview } from "./posting.js";
 export type {
   AskThread,

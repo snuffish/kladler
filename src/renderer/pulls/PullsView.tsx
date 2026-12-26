@@ -4,6 +4,7 @@ import type {
   InboxPull,
   MergeAsk,
   MergeState,
+  PostAt,
   PostComment,
   PostOutcome,
   PostSettle,
@@ -592,6 +593,7 @@ export function PullsView({
     comments: PostComment[],
     settles: PostSettle[],
     vote: PostVote,
+    at: PostAt,
   ) => Promise<PostOutcome>;
   merge: Merge;
   /** Why a merge failed, when this view was left before Azure DevOps answered. */

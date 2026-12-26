@@ -26,7 +26,8 @@ A read-only session has one tool of MoonVane's, `suggest_comment`, allowed witho
 
 - The one-shot reads keep only Read, Grep and Glob. Their suggestions stay in their structured output.
 - A push can move the line a suggestion is on, so the tool answers with the commit it was made on. After a push the
-  suggestion waits above the files, and a draft made of it isn't posted, as for a draft you wrote on an earlier push.
+  suggestion waits above the files, as a draft you wrote on an earlier push does. Finish review says where either one's
+  line is now before Post sends it.
 - The tool doesn't know which files the pull request changes. A suggestion on another file has no place in the review, so
   it shows only in the conversation, in words.
 - A long conversation keeps only its newest messages when it is brought back, and the suggestions in older ones go with

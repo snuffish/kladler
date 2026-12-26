@@ -21,7 +21,13 @@ export function rangeOf(value: unknown): PushRange | null {
 }
 
 /** One changed file: where it was and is, and its blob on each side (absent where it was added or deleted). */
-type Change = { path: string; oldPath: string; blob: string | null; oldBlob: string | null };
+type Change = {
+  path: string;
+  oldPath: string;
+  blob: string | null;
+  oldBlob: string | null;
+  trackingId: number | null;
+};
 
 /**
  * The changes from one push to another, every page of them: by default the latest iteration's against the target
@@ -45,6 +51,7 @@ async function changesOf(
       // Azure DevOps can send an object id in capitals; git names objects in lower case, and the hash check compares them.
       blob: !deleted && e.objectId ? e.objectId.toLowerCase() : null,
       oldBlob: !added && e.originalObjectId ? e.originalObjectId.toLowerCase() : null,
+      trackingId: e.trackingId,
     };
   });
 }
@@ -85,26 +92,41 @@ export async function pullDiff(
 }
 
 /**
- * `comments` with where each new thread's last line ends in the latest push, which Azure DevOps needs to mark that line
- * whole. A line a newer push took away gets none: its thread still goes on its lines, with the last one unmarked.
+ * `comments` written on the push `iteration`, with what a new thread needs there: where its last line ends, for Azure
+ * DevOps to mark that line whole, and the push itself, for it to move the thread along when a newer one moves its line.
  */
-export async function withLineEnds(
+export async function placedOn(
   ref: PullRef,
+  iteration: number,
   comments: readonly PostComment[],
   auth: string,
   fetcher: typeof fetch,
   repo: string,
 ): Promise<PostComment[]> {
   if (comments.every((c) => c.thread !== undefined)) return [...comments];
-  const changes = await changesOf(ref, null, auth, fetcher);
-  const ended: PostComment[] = [];
+  const changes = await changesOf(ref, { from: 0, to: iteration }, auth, fetcher);
+  const placed: PostComment[] = [];
   for (const c of comments) {
     const change = c.thread === undefined ? changes.find((x) => x.path === c.path) : undefined;
     const blob = c.removed ? change?.oldBlob : change?.blob;
     if (blob) await fetchBlob(repoUrl(ref), blob, auth, fetcher, repo);
-    const last = blob ? (await blobLines(repo, blob))[(c.end ?? c.line) - 1] : undefined;
-    // The \r of a Windows line end isn't part of the line.
-    ended.push(last === undefined ? c : { ...c, endOffset: last.replace(/\r$/, "").length + 1 });
+    const endOffset = blob ? await endOf(repo, blob, c.end ?? c.line) : null;
+    placed.push({
+      ...c,
+      ...(endOffset === null ? {} : { endOffset }),
+      ...tieOf(iteration, change),
+    });
   }
-  return ended;
+  return placed;
+}
+
+/** The push a comment on `change` is tied to; nothing for a file that push doesn't change. */
+const tieOf = (iteration: number, change: Change | undefined): Pick<PostComment, "on"> =>
+  change?.trackingId == null ? {} : { on: { iteration, trackingId: change.trackingId } };
+
+/** The position after a line's last character; null when the blob has no such line. */
+async function endOf(repo: string, blob: string, line: number): Promise<number | null> {
+  const text = (await blobLines(repo, blob))[line - 1];
+  // The \r of a Windows line end isn't part of the line.
+  return text === undefined ? null : text.replace(/\r$/, "").length + 1;
 }
