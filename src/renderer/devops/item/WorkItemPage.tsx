@@ -624,20 +624,28 @@ function foldKey(e: KeyboardEvent, page: HTMLElement | null): boolean {
 }
 
 /** What of the item couldn't be read, if anything. `keyed`: ⌘R reads it again here. */
-export function ReadFailed(props: { shown: ReturnType<typeof useItem>; now: number; keyed: boolean }) {
+export function ReadFailed(props: {
+  shown: ReturnType<typeof useItem>;
+  now: number;
+  keyed: boolean;
+  offline?: boolean | undefined;
+  id?: number;
+}) {
   const { item, at, error, again } = props.shown;
   const tryAgain = (
     <Button variant="secondary" {...(props.keyed && { kbd: modKey(mac, "R") })} onClick={again}>
       Try again
     </Button>
   );
+  const unopenedOffline = error !== null && !item && props.offline === true && props.id !== undefined;
   return (
     <>
       {error !== null && (
         <div className="kd-item-failed" role="alert">
           <p>
-            {at && `This is the item as it was read ${when(at, props.now)}. `}Couldn't read it from Azure DevOps:{" "}
-            {error}
+            {unopenedOffline
+              ? `You haven't opened #${props.id} before, so its description and discussion aren't on disk. Replies and moves need a connection once to read it first.`
+              : `${at ? `This is the item as it was read ${when(at, props.now)}. ` : ""}Couldn't read it from Azure DevOps: ${error}`}
           </p>
           {tryAgain}
         </div>
@@ -694,6 +702,8 @@ function ItemBody(
     here?: Here;
     /** A band over it says why the last read failed. */
     said?: boolean;
+    /** Whether Azure DevOps is offline. */
+    offline?: boolean;
     /** The pull request you came back from. */
     linked?: number | null;
   } & Shown,
@@ -705,7 +715,13 @@ function ItemBody(
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
   return (
     <>
-      <ReadFailed shown={props.said ? { ...shown, error: null } : shown} now={props.now} keyed={main !== undefined} />
+      <ReadFailed
+        shown={props.said ? { ...shown, error: null } : shown}
+        now={props.now}
+        keyed={main !== undefined}
+        offline={props.offline}
+        id={id}
+      />
       <ReadPicture value={readPicture}>
         <div className="kd-item-body">
           <div className="kd-item-scroll">
@@ -1035,6 +1051,7 @@ export function WorkItemPage(
           {...{ shown, items, now, onOpen, details, main, edits, history, onHistory }}
           id={props.item}
           said={(offline ?? expired) !== null}
+          offline={props.offline}
           linked={props.linked ?? null}
           onDetails={() => setDetails(!details)}
           reply={!answers && reply}
