@@ -73,6 +73,7 @@ import {
   postReview,
   VOTES,
 } from "./post.js";
+import { PostingReviews, type SentReview } from "./posting.js";
 import type {
   BuildCause,
   Builds,
@@ -300,11 +301,13 @@ export class AzureDevOps {
   private endsKept: Promise<void> = Promise.resolve();
   /** The files you marked viewed in each pull request. */
   private readonly viewed: ViewedFiles;
+  /** How far each review you posted has come, until the window has put its drafts away. */
+  private readonly posting: PostingReviews;
 
   constructor(
     private readonly deps: {
       /**
-       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-list.json,
+       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-posting.json, pull-list.json,
        * first-reads.json, devops-mentions.json, devops-outbox.json, pull-blobs and pull-clones are kept.
        */
       profile: string;
@@ -336,6 +339,9 @@ export class AzureDevOps {
       for (const fn of this.outboxListeners) fn(this.outbox.waiting());
     });
     this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
+    this.posting = new PostingReviews(join(deps.profile, "pull-posting.json"), (what, err) =>
+      deps.log.error(what, err),
+    );
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
       (pull) =>
@@ -457,7 +463,7 @@ export class AzureDevOps {
       // A new token for the same person keeps their work items and what they opened, with the time they were read.
       if (this.person.work.state !== "synced") await this.workCopy.clear();
       // With nothing that waits, what a broken file left may be anyone's.
-      if (this.outbox.waiting().length === 0) await this.outbox.only(null);
+      if (this.outbox.waiting().length === 0 && !this.outbox.isSending()) await this.outbox.only(null);
       await this.deps.signIns.write(signIn);
       // An item asked for before it was kept was read with the sign-in before.
       this.become(next.account.id);
@@ -1060,23 +1066,52 @@ export class AzureDevOps {
       this.sendWaiting(id);
       return waits;
     }
+    if (this.sending.has(itemAt(key)) || this.outbox.isSending(key))
+      throw new Error(`A change is already on its way to #${key.id}`);
+    const going = id !== null && this.person.item(key) ? await this.startGoing(key, approved, id) : null;
     try {
-      return await send();
+      const sent = await send();
+      if (going) await this.outbox.finishGoing(going);
+      return sent;
     } catch (err) {
-      const account = this.person.id;
-      if (!(err instanceof Unreachable) || account === null || !this.person.item(key)) throw err;
-      const waits = await this.wait(key, approved, account);
-      // It shows that you are offline, or sends it when that is over already.
-      this.readWorkNow();
-      return waits;
+      return this.waitIfUnreachable(key, approved, going, err);
     }
   }
 
-  private async wait(key: WorkItemKey, approved: Approved, account: string): Promise<Waits> {
+  private async waitIfUnreachable(
+    key: WorkItemKey,
+    approved: Approved,
+    going: string | null,
+    err: unknown,
+  ): Promise<Waits> {
+    const account = this.person.id;
+    if (!(err instanceof Unreachable) || account === null || !this.person.item(key)) {
+      if (going) await this.outbox.finishGoing(going);
+      throw err;
+    }
+    if (going) await this.outbox.keepWaiting(going);
+    else await this.outbox.add(account, this.entryOf(key, approved));
+    this.deps.log.info(`azure devops: a change to ${key.organization} #${key.id} waits to go out`);
+    // It shows that you are offline, or sends it when that is over already.
+    this.readWorkNow();
+    return { state: "waits" };
+  }
+
+  private entryOf(key: WorkItemKey, approved: Approved): Omit<Unsent, "held"> {
     const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const rev = "change" in approved ? approved.change.rev : item.rev;
-    await this.outbox.add(account, { ...key, key: randomUUID(), title: item.title, rev, approved });
+    return { ...key, key: randomUUID(), title: item.title, rev, approved };
+  }
+
+  private async startGoing(key: WorkItemKey, approved: Approved, account: string): Promise<string> {
+    const one = this.entryOf(key, approved);
+    await this.outbox.addGoing(account, one);
+    return one.key;
+  }
+
+  private async wait(key: WorkItemKey, approved: Approved, account: string): Promise<Waits> {
+    await this.outbox.add(account, this.entryOf(key, approved));
     this.deps.log.info(`azure devops: a change to ${key.organization} #${key.id} waits to go out`);
     return { state: "waits" };
   }
@@ -1441,9 +1476,11 @@ export class AzureDevOps {
     const { pull, auth } = await this.stillYou(this.signed(key));
     const { settles, vote } = review;
     const comments = await withLineEnds(pull, review.comments, auth, this.deps.fetch, await this.blobs());
+    const progress = await this.posting.start(key, review.comments, settles);
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.
-      await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch);
+      await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch, progress.sent);
+      await progress.ended(comments.length, settles.length, null);
       this.deps.log.info(
         `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
       );
@@ -1455,11 +1492,22 @@ export class AzureDevOps {
     } catch (err) {
       if (!(err instanceof PostError)) throw err;
       const error = this.deps.log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
+      await progress.ended(err.posted, err.settled, err.unsure ? error : null);
       return { posted: err.posted, settled: err.settled, error, unsure: err.unsure };
     } finally {
       // The vote moves the pull request in the inbox; the next sync shows it.
       void this.sync.sync("sync");
     }
+  }
+
+  /** What of the reviews you posted the window may still have as drafts, after a quit or a crash. */
+  postedReviews(): Promise<SentReview[]> {
+    return this.posting.left();
+  }
+
+  /** The window has kept its drafts without what went out. */
+  postedPutAway(): Promise<void> {
+    return this.posting.putAway();
   }
 
   // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.

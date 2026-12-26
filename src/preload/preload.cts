@@ -342,6 +342,8 @@ const bridge: MoonVaneBridge = {
     pushRead: (pull, range) => ipcRenderer.invoke("pulls:push-read", { ...pullKey(pull), range }),
     post: (pull, comments, settles, vote) =>
       ipcRenderer.invoke("pulls:post", { ...pullKey(pull), comments, settles, vote }),
+    posted: () => ipcRenderer.invoke("pulls:posted"),
+    postedPutAway: () => ipcRenderer.invoke("pulls:posted-put-away"),
     viewed: (pull) => ipcRenderer.invoke("pulls:viewed", pullKey(pull)),
     markViewed: (pull, files, on) =>
       ipcRenderer.invoke("pulls:mark-viewed", {

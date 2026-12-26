@@ -4,7 +4,7 @@
 import type { PullEnd } from "@moonvane/azure-devops/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
-import { draftsKey, readDrafts, readSettles, writeChecks, writeDrafts, writeSettles } from "./drafts.js";
+import { draftsKey, readDrafts, readSettles, writeChecks, writeDrafts, writeSettles, writeUnsure } from "./drafts.js";
 
 type Pull = Parameters<typeof draftsKey>[0];
 
@@ -40,6 +40,7 @@ export function forget(pull: Pull): void {
   writeDrafts(key, []);
   writeSettles(key, []);
   writeChecks(key, []);
+  writeUnsure(key, null);
 }
 
 /**

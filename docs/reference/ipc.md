@@ -208,6 +208,8 @@ sending to the page, which listens with `on`.
 | `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |
 | `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote; once all of it is out, the review's session is marked done. |
+| `pulls:posted` | ask | `pulls.posted()` | What of the reviews you posted is in Azure DevOps while the window may still have it as drafts, and what is unsure, after a quit or a crash; the window drops those drafts before it first shows. |
+| `pulls:posted-put-away` | ask | `pulls.postedPutAway()` | Your drafts are kept without what went out: writes the page's storage to disk and forgets the reviews that `pulls:posted` tells of. |
 | `pulls:viewed` | ask | `pulls.viewed(pull)` | The files you marked viewed in a pull request, each with the version you saw. |
 | `pulls:mark-viewed` | ask | `pulls.markViewed(pull, files, on)` | Marks files of it viewed, or not any more; the inbox's count follows. Rejects when it couldn't be kept for the next launch. |
 | `pulls:open-file` | ask | `pulls.openFile(repoKey, path, line)` | Opens a file in a repository's local checkout in Antigravity, at a line; refused when no checkout is set or the path leads outside it. |

@@ -1,7 +1,7 @@
 // Your draft comments on teammates' pull requests (plan M3 T2), kept in the page's own storage (../review/kept.ts).
 // Only you see them until Post sends them.
 
-import type { PostSettle } from "@moonvane/azure-devops/protocol";
+import type { PostComment, PostSettle, SentReview } from "@moonvane/azure-devops/protocol";
 import { type DraftComment, isDraftComment } from "../review/comments.js";
 import { readLists, writeList } from "../review/kept.js";
 
@@ -78,4 +78,45 @@ export function readChecks(key: string): string[] {
 /** Keeps the checks ticked on one pull request. Throws when the page's storage refuses them. */
 export function writeChecks(key: string, checks: string[]): void {
   write(CHECKS, isText, key, checks);
+}
+
+/** Why a post that was cut off may have sent more than was put away, by pull request; Finish review says it. */
+const UNSURE = "moonvane.pullUnsure";
+
+/** What Finish review has to say before you post again, or null; throws when it can't be read. */
+export function readUnsure(key: string): string | null {
+  return readLists(UNSURE, isText)[key]?.[0] ?? null;
+}
+
+/** Keeps what Finish review has to say, or forgets it. Throws when the page's storage refuses it. */
+export function writeUnsure(key: string, text: string | null): void {
+  write(UNSURE, isText, key, text === null ? [] : [text]);
+}
+
+const isSame = (d: PullDraft, c: PostComment) =>
+  d.path === c.path &&
+  d.line === c.line &&
+  d.end === c.end &&
+  d.removed === c.removed &&
+  d.text === c.text &&
+  d.thread === c.thread &&
+  d.part?.from === c.part?.from &&
+  d.part?.to === c.part?.to;
+
+/** Drops the drafts and thread states that a post sent before MoonVane closed. Throws when they can't be kept without. */
+export function putAway(reviews: readonly SentReview[]): void {
+  for (const { pull, comments, settles, unsure } of reviews) {
+    const key = draftsKey(pull);
+    const drafts = readDrafts(key);
+    for (const c of comments) {
+      const at = drafts.findIndex((d) => isSame(d, c));
+      if (at >= 0) drafts.splice(at, 1);
+    }
+    writeDrafts(key, drafts);
+    writeSettles(
+      key,
+      readSettles(key).filter((s) => !settles.some((gone) => gone.thread === s.thread)),
+    );
+    writeUnsure(key, unsure);
+  }
 }
