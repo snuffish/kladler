@@ -104,8 +104,14 @@ function show(
   sessions: SessionEntry[] = [],
   check: CriteriaCheck | null = null,
   over: Partial<ComponentProps<typeof WorkItemPage>> = {},
+  readDiscussions?: boolean,
 ) {
-  const claude = { sessions, onStart: vi.fn(), onSession: vi.fn() };
+  const claude = {
+    sessions,
+    onStart: vi.fn(),
+    onSession: vi.fn(),
+    ...(readDiscussions !== undefined && { readDiscussions }),
+  };
   const onBack = vi.fn();
   const onOpen = vi.fn();
   const items = {
@@ -746,5 +752,14 @@ describe("what of it waits for you", () => {
     } finally {
       sheet.remove();
     }
+  });
+
+  it("says S go to the session in the footer when a session is open, and hides Draft with Claude when Discussions is off", async () => {
+    show(async () => full, null, [session("s1", "Fix retry")], null, {}, false);
+    await screen.findByRole("heading", { name: "Details" });
+    const foot = screen.getByText("all keys").closest("footer");
+    expect(foot?.textContent).toContain("Sgo to the session");
+    expect(foot?.textContent).not.toContain("start with Claude");
+    expect(screen.queryByRole("button", { name: /Draft with Claude/ })).toBeNull();
   });
 });

@@ -2,7 +2,7 @@
 // the sheet's Send sends it.
 
 import type { ItemComment, Link, Mention, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
@@ -13,6 +13,7 @@ import { isMac, modKey, typing } from "../../keys.js";
 import { SendFrame, sendKey } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { isOurs } from "../ours.js";
+import { Claude } from "../with-claude.js";
 import { Linked, type LinkSearch, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
 import "./reply.css";
@@ -298,6 +299,7 @@ export function Reply(
     postShown = false,
     draftKey = false,
   } = props;
+  const claude = useContext(Claude);
   const field = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState(false);
   const { asking, setAsking, onClose } = useSheet(field, onLeave);
@@ -315,7 +317,15 @@ export function Reply(
     setEditing(false);
     onLeave();
   };
-  const { askClaude, draftAnyway } = claudeAsks({ off, empty, comments, draft, items, item, onDraft });
+  const { askClaude, draftAnyway } = claudeAsks({
+    off: off || claude?.readDiscussions === false,
+    empty,
+    comments,
+    draft,
+    items,
+    item,
+    onDraft,
+  });
   // Claude's draft stands as text until you edit it.
   const reads = shows === "draft";
   useKeys(root, {
