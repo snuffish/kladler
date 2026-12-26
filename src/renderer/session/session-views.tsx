@@ -187,12 +187,12 @@ export class SessionViews {
     return this.views.has(id);
   }
 
-  /** Whether session `id` is running and currently mid-turn. */
+  /** Whether session `id` is running and currently mid-turn or draining queued messages. */
   isBusy(id: string): boolean {
     const view = this.views.get(id);
     if (view?.snap.info.state !== "running") return false;
-    const state = view.session.getSnapshot().state;
-    return state.busy && !state.stopped;
+    const snap = view.session.getSnapshot();
+    return !snap.state.stopped && (snap.state.busy || snap.queue.length > 0);
   }
 
   /** Sends `text` to session `id` as the message box does: while a turn runs, it waits in the box's queue. */

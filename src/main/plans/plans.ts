@@ -195,15 +195,16 @@ async function planFiles(cwd: string): Promise<string[]> {
 /** Latest finished phase of `run` before `nextNumber` if it has no handoff saved yet; undefined if a later phase already ran or it has a handoff. */
 function missingHandoffFor(run: PlanRun | undefined, phases: readonly PlanPhase[], nextNumber: number) {
   if (!run) return undefined;
-  const latest = run.phases
+  const located = run.phases
     .map((p) => {
       const hit = locatePhase({ phase: p.phase, name: p.name ?? null }, null, phases);
-      if (!hit || hit.number >= nextNumber) return null;
+      if (!hit) return null;
       return { phase: hit.number, name: hit.name, done: hit.done || p.ended === true, handoff: p.handoff };
     })
-    .filter((c): c is { phase: number; name: string; done: boolean; handoff: string | undefined } => c !== null)
-    .sort((a, b) => b.phase - a.phase)[0];
-  if (!latest || !latest.done || latest.handoff !== undefined) return undefined;
+    .filter((c): c is { phase: number; name: string; done: boolean; handoff: string | undefined } => c !== null);
+  if (located.some((c) => c.phase >= nextNumber)) return undefined;
+  const latest = located.sort((a, b) => b.phase - a.phase)[0];
+  if (!latest?.done || latest.handoff !== undefined) return undefined;
   return { phase: latest.phase, name: latest.name };
 }
 
@@ -1576,22 +1577,28 @@ export class Plans {
 
   #reconcilePaused(file: string, plan: Plan | null): void {
     if (!plan) return;
-    for (const [, running] of this.#running) {
-      if (running.run.file !== file || !running.paused) continue;
-      const ran = this.#ranOf(running);
-      const paused = ran ? this.#pausedFor(running, ran, plan) : undefined;
-      if (paused) {
-        running.paused = paused;
-      } else {
-        delete running.paused;
-        const own = locatePhase(running, null, plan.phases);
-        if (own && !own.done) {
-          const state = this.#phaseState(file, running.phase, running.name);
-          state.ended = false;
-          state.ticked = false;
-        }
-      }
+    for (const running of this.#running.values()) {
+      if (running.run.file === file && running.paused) this.#reconcilePausedOne(file, running, plan);
     }
+  }
+
+  #reconcilePausedOne(file: string, running: Running, plan: Plan): void {
+    const ran = this.#ranOf(running);
+    const own = locatePhase(running, null, plan.phases);
+    if (ran?.ended && own && !own.done) {
+      delete ran.ended;
+      void this.#save();
+    }
+    const paused = ran ? this.#pausedFor(running, ran, plan) : undefined;
+    if (paused) {
+      running.paused = paused;
+      return;
+    }
+    delete running.paused;
+    if (!own || own.done) return;
+    const state = this.#phaseState(file, running.phase, running.name);
+    state.ended = false;
+    state.ticked = false;
   }
 
   /**

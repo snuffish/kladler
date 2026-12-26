@@ -2449,12 +2449,15 @@ describe("Plans", () => {
       expect((await reloaded.open(h.cwd))[0]?.missingHandoff).toBeUndefined();
       h.setFailStart(null);
 
-      // Unticking a paused phase clears paused and resets phase state so re-ticking fires #edited again.
+      // Unticking a paused phase (even when ran.ended was persisted before quit) clears paused and resets phase state so re-ticking fires #edited again.
       const h2 = makeHarness({ phaseEnd: "ask" });
       await h2.plans.run({ cwd: h2.cwd });
       await h2.learn("1", CLAUDE);
-      await h2.plans.sync([]);
+      h2.plans.turnStarted("1");
       writeFileSync(h2.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h2.plans.calledDone("1");
+      // Quit while turn is still busy so ran.ended = true was persisted before any handoff was written.
+      await h2.plans.sync([]);
       const r2 = h2.makePlans();
       await r2.load();
       await r2.sync([{ id: "1", claude: CLAUDE }]);
@@ -2468,19 +2471,17 @@ describe("Plans", () => {
       await vi.waitFor(() => expect(h2.phaseNexts).toEqual([{ from: "1", step: "ask" }]));
       await r2.sync([]);
 
-      // When phase 1 had no handoff but phase 2 ran and wrote a handoff, open() must NOT warn about phase 1.
+      // When phase 1 had no handoff and phase 2 already started (even before finishing), open() must NOT warn about phase 1.
       const h3 = makeHarness();
       const threePhases = `# Checkout rewrite\n\n## 1. Setup\n- [ ] Init\n\n## 2. Build\n- [ ] Code\n\n## 3. Ship\n- [ ] Release\n`;
       writeFileSync(h3.plan, threePhases);
       await h3.plans.run({ cwd: h3.cwd });
       await h3.learn("1", CLAUDE);
-      // Finish phase 1 without handoff, then run phase 2 in a new session and write phase 2's handoff.
+      // Finish phase 1 without handoff, then start phase 2 in a new session.
       writeFileSync(h3.plan, threePhases.replace("[ ] Init", "[x] Init"));
       const p2 = await h3.plans.run({ cwd: h3.cwd });
       expect(p2).not.toBeNull();
       await h3.learn(p2?.id ?? "2", OTHER);
-      writeFileSync(h3.plan, threePhases.replace("[ ] Init", "[x] Init").replace("[ ] Code", "[x] Code"));
-      await h3.plans.writeHandoff(p2?.id ?? "2");
       expect((await h3.plans.open(h3.cwd))[0]?.missingHandoff).toBeUndefined();
 
       await reloaded.sync([]);
