@@ -177,8 +177,8 @@ sandbox label="Another" "<p>Beside it</p>"`,
       const frames = main?.webContents.mainFrame.framesInSubtree ?? [];
       return frames.map((f) => f.osProcessId);
     });
-    // The window's own, and one for each of the surface's two drawings.
-    expect(new Set(processes).size).toBe(3);
+    // The window's own, and one for each of two drawings on two surfaces: the first stays in the page, unseen.
+    expect(new Set(processes).size).toBe(5);
     await flip();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');
     // Neither a surface nor its frames were ever the session's, so they leave with the page.
