@@ -58,7 +58,7 @@ function View({
 }
 
 /** The view with these waiting. `opened`: item 9012's page shows. Azure DevOps can't be reached while `offline`. */
-function show(first: Unsent[], { opened = false, offline = true, item = details(9012) } = {}) {
+function show(first: Unsent[], { opened = false, offline = true, signInRefused = false, item = details(9012) } = {}) {
   let waiting: readonly Unsent[] = first;
   let tell: (waiting: readonly Unsent[]) => void = () => {};
   const becomes = (next: readonly Unsent[]) => {
@@ -76,6 +76,7 @@ function show(first: Unsent[], { opened = false, offline = true, item = details(
   };
   const read = vi.fn(async (): Promise<WorkItemDetails> => {
     if (offline) throw new Error("MoonVane can't reach Azure DevOps");
+    if (signInRefused) throw new Error("Azure DevOps refused the sign-in");
     return item;
   });
   const items = {
@@ -104,9 +105,11 @@ function show(first: Unsent[], { opened = false, offline = true, item = details(
       history: vi.fn(),
     },
   };
-  const trouble = offline
-    ? { error: "MoonVane can't reach Azure DevOps", signInRefused: false, offline, next: null }
-    : { error: null, signInRefused: false, offline, next: null };
+  const trouble = signInRefused
+    ? { error: "Azure DevOps refused the sign-in.", signInRefused: true, offline: false, next: null }
+    : offline
+      ? { error: "MoonVane can't reach Azure DevOps", signInRefused: false, offline, next: null }
+      : { error: null, signInRefused: false, offline, next: null };
   const work = { state: "synced", at: READ, items: [], failures: [], ...trouble } as Work;
   const onError = vi.fn();
   render(<View {...{ opened, work, items, outbox, onError }} />);
@@ -118,6 +121,13 @@ const list = async () => {
   return screen.findByRole("dialog", { name: "Waits to go out" });
 };
 const lines = (sheet: HTMLElement) => [...sheet.querySelectorAll("li")].map((li) => li.textContent);
+
+it("says a waiting change goes out once you sign in again when the sign-in is refused", async () => {
+  show([unsent("a", reply("Later"))], { offline: false, signInRefused: true });
+  expect(screen.getByText(/goes out once you sign in again/)).toBeTruthy();
+  const sheet = await list();
+  expect(sheet.textContent).toContain("It goes out in this order once you sign in again.");
+});
 
 it("says over an item that you are offline and what waits, and lists it as it was approved", async () => {
   show([unsent("a", reply("In the customer's")), unsent("b", move), unsent("c", edit)], { opened: true });

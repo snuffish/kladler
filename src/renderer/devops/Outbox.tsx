@@ -128,10 +128,11 @@ function followsEarlier(one: Unsent, waiting: readonly Unsent[]): boolean {
 export function OutboxBand(props: {
   waiting: readonly Unsent[];
   offline?: { readAt: string; onRetry: () => void } | undefined;
+  signInRefused?: boolean;
   now: number;
   onList: () => void;
 }) {
-  const { waiting, offline, now, onList } = props;
+  const { waiting, offline, signInRefused = false, now, onList } = props;
   const held = heldOf(waiting);
   const [first] = held;
   const button = (says: string) => (
@@ -171,7 +172,9 @@ export function OutboxBand(props: {
   if (count === 0) return null;
   return (
     <Band tone="plain" title={count === 1 ? "A change waits." : `${count} changes wait.`} action={button(waits)}>
-      What you sent while offline goes out when you are back.
+      {signInRefused
+        ? "It goes out once you sign in again."
+        : "What you sent while offline goes out when you are back."}
     </Band>
   );
 }
@@ -248,6 +251,7 @@ const kindOf = (one: Unsent) => {
 /** Mounted while open (board offline-outbox). J and K go through what waits, and the buttons act on the one picked. */
 function OutboxSheet(props: {
   waiting: readonly Unsent[];
+  signInRefused: boolean;
   picture: (organization: string, src: string) => Promise<string>;
   onRemove: (one: Unsent) => void;
   onEdit: (one: Unsent) => void;
@@ -255,7 +259,7 @@ function OutboxSheet(props: {
   onOpen: (one: Unsent) => void;
   onClose: () => void;
 }) {
-  const { waiting, picture, onRemove, onEdit, onSend, onOpen, onClose } = props;
+  const { waiting, signInRefused, picture, onRemove, onEdit, onSend, onOpen, onClose } = props;
   const [key, setKey] = useState<string | null>(null);
   const [first] = waiting;
   const picked = waiting.find((w) => w.key === key) ?? heldOf(waiting)[0] ?? first;
@@ -309,8 +313,9 @@ function OutboxSheet(props: {
         </header>
         <div className="kd-sheet-body" ref={body} tabIndex={-1}>
           <p className="kd-outbox-lead">
-            It goes out in this order when you are back online. If someone changed the item meanwhile, MoonVane asks you
-            first.
+            {signInRefused
+              ? "It goes out in this order once you sign in again. If someone changed the item meanwhile, MoonVane asks you first."
+              : "It goes out in this order when you are back online. If someone changed the item meanwhile, MoonVane asks you first."}
           </p>
           <ul className="kd-outbox-list">
             {waiting.map((one) => {
@@ -406,11 +411,12 @@ export function useOutbox(props: {
   bridge: OutboxBridge;
   items: Pick<ItemsBridge, "known" | "picture">;
   at: DevOpsAt;
+  signInRefused?: boolean;
   onAt: (change: (was: DevOpsAt) => DevOpsAt) => void;
   onOpen: (item: OpenItem) => void;
   onError: (message: string) => void;
 }): { waiting: readonly Unsent[]; list: () => void; sheet: ReactNode } {
-  const { bridge, items, at, onAt, onOpen, onError } = props;
+  const { bridge, items, at, signInRefused = false, onAt, onOpen, onError } = props;
   const [waiting, setWaiting] = useState<readonly Unsent[]>([]);
   const [open, setOpen] = useState(false);
   useEffect(
@@ -434,6 +440,7 @@ export function useOutbox(props: {
   const sheet = open && (
     <OutboxSheet
       waiting={waiting}
+      signInRefused={signInRefused}
       picture={picture}
       onRemove={(one) => void bridge.drop(one.key).catch(failed)}
       onEdit={(one) => void edit(one).catch(failed)}
