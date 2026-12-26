@@ -163,7 +163,9 @@ describe("who the sign-in is", () => {
   it("explains a refused sign-in, which Azure DevOps answers with a sign-in page", async () => {
     const page = (async () =>
       new Response("<html>Sign in</html>", { headers: { "content-type": "text/html" } })) as unknown as typeof fetch;
-    await expect(whoAmI(one, "Basic x", page)).rejects.toThrow(/refused the sign-in.*made for shop/);
+    await expect(whoAmI(one, "Basic x", page)).rejects.toThrow(
+      /refused the sign-in.*made for shop.*Work Items \(Read & write\)/,
+    );
     await expect(whoAmI(everywhere, "Basic x", page)).rejects.toThrow(/refused the sign-in.*27 January 2027/);
     await expect(whoAmI({ kind: "cli" }, "Basic x", page)).rejects.toThrow(/refused the sign-in.*az login/);
     const denied = (async () => new Response("", { status: 401 })) as unknown as typeof fetch;
