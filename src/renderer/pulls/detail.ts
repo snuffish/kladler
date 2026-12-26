@@ -2,12 +2,9 @@
 // what it does, what stands in the way or is new, and how its checks and votes stand.
 
 import type { InboxPull, Remark, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
-import { plainText } from "../plain-text.js";
+import { firstSentence, plainText } from "../../shared/plain-text.js";
 import { inTime, minutesOf, riskOf } from "./found.js";
 import { count, type NextPull, shortName, unansweredOf, voters, type Why } from "./next.js";
-
-const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-const firstSentence = (text: string) => [...sentences.segment(text)][0]?.segment.trim() ?? text;
 
 const LIST_MARK = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
 const HEADING = /^\s*#/;

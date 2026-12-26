@@ -760,6 +760,16 @@ describe("a cloud session that asks you on its pull request", () => {
     expect(h.notices).toHaveLength(2);
   });
 
+  it("says the question without Markdown's marks, in the tray and in the notice (plan CF13)", () => {
+    const h = harness();
+    h.entries.onCloud([]);
+    const csv = cloudRow("cloud-csv", "CSV export for reports");
+    const text = "**Include `archived` reports?** They are 40% of the rows.";
+    h.entries.onCloud([{ ...csv, pull: { ...csv.pull, said: { ...SAID, text } } }]);
+    expect(h.trays.at(-1)?.entries.map((e) => e.label)).toEqual(["CSV export for reports · Include archived reports?"]);
+    expect(h.notices[0]?.spec.body).toBe("Include archived reports? They are 40% of the rows.");
+  });
+
   it("goes when the pull request is merged or closed, until Claude asks after that", () => {
     const h = harness();
     const csv = cloudRow("cloud-csv", "CSV export for reports");

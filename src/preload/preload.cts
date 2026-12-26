@@ -158,6 +158,7 @@ const bridge: MoonVaneBridge = {
     show: (id) => ipcRenderer.invoke("cloud:show", id),
     remove: (id) => ipcRenderer.invoke("cloud:remove", id),
     check: () => ipcRenderer.invoke("cloud:check"),
+    findFolder: (id) => ipcRenderer.invoke("cloud:folder", id),
     work: (id) => ipcRenderer.invoke("cloud:work", id),
     pull: (id) => ipcRenderer.invoke("cloud:pull", id),
     draftPull: (id, change) => ipcRenderer.invoke("cloud:pull-draft", id, change),

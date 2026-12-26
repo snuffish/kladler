@@ -5,13 +5,6 @@
   gap: var(--space-2);
   margin-left: auto;
 }
-/* The rest of Claude's comment, under its first paragraph. */
-.kd-cloud-more {
-  max-width: var(--chat-text);
-  margin: 0;
-  color: var(--fg-2);
-  white-space: pre-wrap;
-}
 /* In the message box's place, at the column's own width. */
 .kd-under-caption.kd-cloud-foot {
   max-width: none;

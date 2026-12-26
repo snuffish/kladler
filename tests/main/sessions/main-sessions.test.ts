@@ -17,7 +17,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { KnownFolders } from "../../../src/main/app/shell.js";
-import { CloudSessions } from "../../../src/main/cloud/cloud-sessions.js";
+import { type CloudRow, CloudSessions } from "../../../src/main/cloud/cloud-sessions.js";
 import {
   foldersOf,
   idOf,
@@ -188,6 +188,10 @@ function createHarness(
     pin: vi.fn(),
   };
   let cloudIds = 0;
+  const pickFolder = vi.fn(
+    async (_title: string): Promise<string | null> =>
+      overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder,
+  );
   const cloudSessions = new CloudSessions({
     file: join(root, "cloud-sessions.json"),
     newId: () => `cloud-${++cloudIds}`,
@@ -339,7 +343,7 @@ function createHarness(
     savedPlans,
     drafts,
     flushNeedsYou,
-    pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
+    pickFolder,
     controlWindow,
     openExternal,
     settings,
@@ -396,6 +400,7 @@ function createHarness(
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    pickFolder,
     originBranches,
     cloudPulls,
     knownFolders,
@@ -739,6 +744,38 @@ describe("serveSessions IPC handlers", () => {
       "A cloud session clones from GitHub or Azure DevOps, and its origin is gitlab.com/acme/shop-api.",
     );
     expect(h.openExternal).toHaveBeenCalledTimes(1);
+  });
+
+  it("points a cloud session at its folder's new place, once it is the same repository (plan CF14)", async () => {
+    const h = createHarness();
+    const origin = (folder: string, address: string) => {
+      execFileSync("git", ["-C", folder, "init", "-q", "-b", "main"]);
+      execFileSync("git", ["-C", folder, "remote", "add", "origin", address]);
+    };
+    origin(h.repoA, "git@github.com:acme/shop-web.git");
+    await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export" });
+    const folder = async () => ((await h.invoke("cloud:list")) as CloudRow[])[0]?.folder;
+    h.cloudWatch.look.mockClear();
+
+    h.pickFolder.mockResolvedValueOnce(null);
+    await h.invoke("cloud:folder", "cloud-1");
+    expect(h.pickFolder).toHaveBeenLastCalledWith("Find repo-a");
+    h.pickFolder.mockResolvedValueOnce(h.repoB);
+    await expect(h.invoke("cloud:folder", "cloud-1")).rejects.toThrow("this folder isn't a git repository");
+    origin(h.repoB, "https://github.com/acme/shop-api.git");
+    h.pickFolder.mockResolvedValueOnce(h.repoB);
+    await expect(h.invoke("cloud:folder", "cloud-1")).rejects.toThrow(
+      `${h.repoB} has acme/shop-api, and this session works on acme/shop-web. Pick the folder that has that one.`,
+    );
+    expect(await folder()).toBe(h.repoA);
+    expect(h.cloudWatch.look).not.toHaveBeenCalled();
+
+    // GitHub takes a name in either case.
+    execFileSync("git", ["-C", h.repoB, "remote", "set-url", "origin", "https://github.com/Acme/Shop-Web.git"]);
+    h.pickFolder.mockResolvedValueOnce(h.repoB);
+    await h.invoke("cloud:folder", "cloud-1");
+    expect(await folder()).toBe(h.repoB);
+    expect(h.cloudWatch.look).toHaveBeenCalledOnce();
   });
 
   it("opens a cloud session's pull request with the sheet's words, and has it on the row at once", async () => {

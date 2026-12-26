@@ -1,11 +1,12 @@
 // What origin, on GitHub or Azure DevOps, has of each cloud session's branch (decision 1546), read with git and the sign-in the folder's clone
 // has, on a timer while a cloud session has a row. No Electron import, so tests read a real remote in a temp folder.
 
+import { existsSync } from "node:fs";
 import { diffTrees, type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { repositoryIn } from "../sessions/repository.js";
 import { type PullRead, pageInCommits, readPull, saidInCommit } from "./cloud-pull.js";
-import type { CloudSession, Pushed, Seen } from "./cloud-sessions.js";
+import { type CloudSession, FolderGone, type Pushed, type Seen } from "./cloud-sessions.js";
 
 /** How long after one look at GitHub the next starts. */
 export const CLOUD_WATCH_MS = 60_000;
@@ -95,7 +96,7 @@ export async function readPushed(
   const listed = (await gitOnline(folder, ["ls-remote", "origin", ...asked])).split("\n").map((l) => l.split("\t"));
   const sha = listed.find(([, name]) => name === ref)?.[0];
   // A branch that is gone after its push, as when its pull request merged: what it had stays the row's last news.
-  if (!sha || sha === pushed?.sha) return pushed;
+  if (!sha || (sha === pushed?.sha && (await has(folder, sha)))) return pushed;
   // The start branch too: the cloud started from GitHub's, which this clone may not have yet. Once it is renamed or
   // gone there, a fetch that names it fails, and the clone's copy is what the session left.
   const refs = [...kept]
@@ -127,6 +128,13 @@ export async function readPushed(
     ...(page && { page }),
   };
 }
+
+/** Whether the clone has commit `sha`: a row pointed at another clone names one that this may never have fetched. */
+const has = (folder: string, sha: string) =>
+  git(folder, ["cat-file", "-e", `${sha}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
 
 /**
  * What to compare `sha` with to see the session's own work: the start branch, or where that has the work since a merge
@@ -196,11 +204,9 @@ export async function readBefore(
   const { pushed, home } = session;
   if (!pushed || !home?.sha) return null;
   const { sha } = home;
-  const has = await git(session.folder, ["cat-file", "-e", `${sha}^{commit}`]).then(
-    () => true,
-    () => false,
-  );
-  return has ? ((await readWork({ ...session, pushed: { ...pushed, sha } }))?.commits ?? null) : null;
+  return (await has(session.folder, sha))
+    ? ((await readWork({ ...session, pushed: { ...pushed, sha } }))?.commits ?? null)
+    : null;
 }
 
 /**
@@ -224,6 +230,7 @@ export async function readOrigin(
   onAzure: ReadPull,
   onGitHub: ReadPull = readPull,
 ): Promise<Seen> {
+  if (!existsSync(session.folder)) throw new FolderGone(session.folder);
   const gitHub = cloudHost(session.repository) === "GitHub";
   const pushed = await readPushed(session);
   if (pushed) return { pushed, pull: await (gitHub ? onGitHub : onAzure)(session) };

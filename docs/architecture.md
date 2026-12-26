@@ -905,7 +905,8 @@ which commit. Only when that commit is new does it fetch the branch and the star
 the commits the start branch lacks. A branch pushed before its first commit has none, and counts as not pushed yet: its
 newest commit is the start branch's. It touches no branch of yours and no file. `CloudSessions` saves what the branch
 had in the row, so the next launch shows it before GitHub answers, and keeps beside it, in memory only, when GitHub
-last answered and why the last read failed. A commit is yours when the clone's `user.email` committed it, or GitHub's
+last answered and why the last read failed. A folder that is gone is told apart (`FolderGone`), and `cloud:folder` asks for its new
+place: the folder there must have the same repository as `origin`, and all rows of the old one move to it. A commit is yours when the clone's `user.email` committed it, or GitHub's
 own pages did, and it doesn't name a session on claude.ai (`newestOwn`). The row also saves when the session made its own
 newest commit, when yours are newer or you rebased it, so a push from here isn't taken for its work. A branch that is gone from GitHub keeps what it had. The row says
 **Pushed** with its commits and how long ago, after an hour the time of the last push instead, and **Can't read

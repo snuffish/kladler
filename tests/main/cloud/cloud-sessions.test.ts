@@ -9,6 +9,7 @@ import {
   cloudBranch,
   cloudPullLink,
   cloudSessionLink,
+  FolderGone,
 } from "../../../src/main/cloud/cloud-sessions.js";
 
 let dir: string;
@@ -87,7 +88,7 @@ describe("the saved cloud sessions", () => {
     const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead, said: inCommit };
     await sessions.saw(one.id, { pushed, pull: { pull: null } });
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, pushed }] });
-    sessions.failed(one.id, "git ls-remote failed");
+    sessions.failed(one.id, new Error("git ls-remote failed"));
     expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, ...read, failed: "git ls-remote failed" }]);
     // A read that succeeds takes the failure off, also when it has nothing new.
     await sessions.saw(one.id, { pushed, pull: { pull: null } });
@@ -109,9 +110,36 @@ describe("the saved cloud sessions", () => {
     // A row removed while GitHub was read gets nothing.
     await sessions.remove(one.id);
     await sessions.saw(one.id, { pushed, pull: { pull } });
-    sessions.failed(one.id, "git ls-remote failed");
+    sessions.failed(one.id, new Error("git ls-remote failed"));
     expect(sessions.list()).toEqual([]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [] });
+  });
+
+  it("moves every row of a folder that is gone, and leaves the rest (plan CF14)", async () => {
+    const { sessions, file, onChange } = store();
+    const start = { repository: "acme/shop-web", folder: "/work/shop-web", from: "main" };
+    const one = await sessions.add(start, TASK, []);
+    const two = await sessions.add(start, "Fix the header", []);
+    const other = await sessions.add({ ...start, folder: "/work/other" }, "Fix the footer", []);
+    await sessions.saw(one.id, { pushed: null, pull: { pull: null } });
+    for (const { id } of [one, two]) sessions.failed(id, new FolderGone("/work/shop-web"));
+    expect(sessions.list().map((r) => [r.id, r.gone])).toEqual([
+      [other.id, undefined],
+      [two.id, true],
+      [one.id, true],
+    ]);
+    expect(sessions.list()[2]?.readAt).not.toBeNull();
+    await sessions.moved(one.id, "/code/shop-web");
+    // Nothing was read there yet.
+    expect(sessions.list()[2]?.readAt).toBeNull();
+    expect(sessions.list().map((r) => [r.id, r.folder, r.failed, r.gone])).toEqual([
+      [other.id, "/work/other", null, undefined],
+      [two.id, "/code/shop-web", null, undefined],
+      [one.id, "/code/shop-web", null, undefined],
+    ]);
+    expect(onChange).toHaveBeenLastCalledWith(sessions.list());
+    expect(JSON.parse(readFileSync(file, "utf8")).sessions[2]).toEqual({ ...one, folder: "/code/shop-web" });
+    await expect(sessions.moved("cloud-9", "/code")).rejects.toThrow("No cloud session cloud-9");
   });
 
   it("removes a row, and says when there is none to remove", async () => {

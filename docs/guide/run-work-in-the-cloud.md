@@ -44,7 +44,7 @@ with `cloud`, then the repository and the branch Claude is asked to push to.
 | **Done** and the pull request, with the done ring | Its comment says it is done. A line under it has the lines and commits it pushed. |
 | **Merged** or **Closed** and the pull request | The pull request is merged, or closed without that. The work is over. |
 | **Pushed · gh is missing**, or isn't signed in | MoonVane can't read the pull request, so the row stops at Pushed. [Fix it](when-something-goes-wrong.md#a-cloud-sessions-row-says-gh-is-missing). |
-| **Can't read GitHub** | Git couldn't read the branch. The row's view has git's reason and **Check again**. |
+| **Can't read GitHub** | Git couldn't read the branch. The row's view has git's reason and **Check again**. When the folder you started from is gone, [show MoonVane where it is](when-something-goes-wrong.md#moonvane-cant-find-a-cloud-sessions-folder). |
 | **Brought home** and a time, on a line of its own | You [brought the work home](#bring-it-home) then. |
 
 MoonVane reads GitHub every minute, with git in the folder you started from and with `gh`, so it can't see whether the

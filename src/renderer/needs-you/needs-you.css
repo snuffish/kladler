@@ -281,16 +281,13 @@ button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
   white-space: nowrap;
 }
 
-/* A cloud session's question (board CL-asks): the rest of Claude's comment, and where the answer goes. */
-.kd-needs-cloud-more {
-  margin: 0;
-  color: var(--fg-2);
-  white-space: pre-wrap;
-}
-/* Set off from the comment over it and from the buttons under it. */
+/* Where a cloud session's question comes from (board CL-asks), set off from the comment over it and from the buttons under it. */
 .kd-needs-cloud-from {
   max-width: none;
   margin: var(--space-1) 0 var(--space-3);
+}
+.kd-cloud-words:has(+ .kd-needs-cloud-from) > .kd-md > :last-child {
+  margin-bottom: 0;
 }
 .kd-needs-cloud-where {
   align-self: center;

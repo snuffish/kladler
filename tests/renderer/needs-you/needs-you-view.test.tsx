@@ -610,7 +610,7 @@ function Queue(props: {
 describe("a cloud session that asks you (plan CL7)", () => {
   const said = {
     what: "asks" as const,
-    text: "Should the export include archived reports?\n\nThey are 40% of the rows, and the PDF export leaves them out.",
+    text: "**Should the export include archived reports?** They are 40% of the rows, and the PDF export leaves them out.\n\n- `state` is a new column",
     at: NOW - 6 * 60_000,
   };
   const asks = cloudEntries([
@@ -638,6 +638,7 @@ describe("a cloud session that asks you (plan CL7)", () => {
     // The card's body loads when the first one opens.
     expect(await screen.findByRole("heading", { name: "Should the export include archived reports?" })).toBeTruthy();
     expect(screen.getByText("They are 40% of the rows, and the PDF export leaves them out.")).toBeTruthy();
+    expect(screen.getByText("state").tagName).toBe("CODE");
     expect(
       screen.getByText(
         "Claude’s comment on draft pull request 482 · acme/shop-web @ claude/csv-export · 2 commits pushed",

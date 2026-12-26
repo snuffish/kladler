@@ -198,6 +198,17 @@ export const csvOpen: BridgeData = {
   cloudWork: { "cloud-csv": { files: CSV_FILES.slice(0, 3), commits: CSV_COMMITS.slice(0, 2) } },
 };
 
+/** The same after its folder was moved (board CL-moved). */
+export const csvMoved: BridgeData = {
+  ...beforeCoordinator,
+  cloud: [
+    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+      ...{ pushed: csvPushed, pull: cloudPull(482), readAt: clockAt(9, 16) },
+      ...{ failed: "/Users/me/code/shop-web isn't there", gone: true },
+    }),
+  ],
+};
+
 const saidDone = (number: number, text: string, at: number) => ({
   ...{ ...cloudPull(number), said: { what: "done" as const, text, at } },
 });

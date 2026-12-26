@@ -4,7 +4,7 @@ import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.js";
+import { type CloudSession, FolderGone, type Seen } from "../../../src/main/cloud/cloud-sessions.js";
 import {
   CLOUD_WATCH_MS,
   CloudWatch,
@@ -163,6 +163,18 @@ describe("readPushed", () => {
     expect(pushed).toMatchObject({ subject: "Add the CSV writer", ahead: { commits: 1, added: 2, removed: 1 } });
     expect((await readWork({ ...session, pushed }))?.commits).toHaveLength(1);
     expect((await readDiff({ ...session, pushed })).map((f) => f.path)).toEqual(["a.txt", "csv.ts"]);
+  });
+
+  it("fetches the branch it knows into another clone, which hasn't seen it (plan CF14)", async () => {
+    const { origin, cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const pushed = await readPushed(session);
+    const other = join(root, "other");
+    git(root, "clone", "-q", "--single-branch", "-b", "main", `file://${origin}`, other);
+    expect(await readPushed({ ...session, folder: other, pushed })).toEqual(pushed);
+    expect((await readWork({ ...session, folder: other, pushed }))?.commits).toHaveLength(1);
   });
 
   it("keeps what the branch had once it is gone from GitHub", async () => {
@@ -373,6 +385,15 @@ describe("readDiff", () => {
 });
 
 describe("readOrigin", () => {
+  it("says that the folder is gone, apart from a GitHub that can't be read (plan CF14)", async () => {
+    const { work, session } = repositories();
+    rmSync(work, { recursive: true });
+    const readPull = vi.fn();
+    const read = readOrigin({ ...session, pull: null } as CloudSession, readPull, readPull);
+    await expect(read).rejects.toThrow(FolderGone);
+    await expect(read).rejects.toThrow(`${work} isn't there`);
+  });
+
   it("has no pull request before the branch is pushed", async () => {
     const { cloud, session } = repositories();
     const row = {

@@ -45,7 +45,7 @@ import { stepTabs } from "../tabs.js";
 import { folderName, shortPath } from "../window/sessions.js";
 import "./history.css";
 import type { PastPlan } from "../../main/plans/plans.js";
-import { plainText } from "../plain-text.js";
+import { plainText } from "../../shared/plain-text.js";
 import { decisionRecord } from "./decision-record.js";
 import { decisionText } from "./decision-text.js";
 import { HistoryList, rowTime } from "./HistoryList.js";

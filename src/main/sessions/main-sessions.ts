@@ -106,6 +106,7 @@ const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
 const CLOUD_REMOVE = "cloud:remove";
 const CLOUD_CHECK = "cloud:check";
+const CLOUD_FOLDER = "cloud:folder";
 const CLOUD_WORK = "cloud:work";
 const CLOUD_PULL = "cloud:pull";
 const CLOUD_PULL_DRAFT = "cloud:pull-draft";
@@ -315,7 +316,7 @@ export interface MainSessionsDeps<
   workedIn: () => Promise<string[]>;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
-  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull">;
+  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull" | "moved">;
   /** Reads GitHub for the cloud sessions' rows. */
   cloudWatch: Pick<CloudWatch, "look">;
   originBranches: typeof originBranches;
@@ -752,6 +753,21 @@ export function serveSessions<
   handle(CLOUD_SHOW, (id) => openExternal(cloudSessionLink(cloudSessions.get(idOf(id)))));
   handle(CLOUD_REMOVE, (id) => cloudSessions.remove(idOf(id)));
   handle(CLOUD_CHECK, () => cloudWatch.look());
+  handle(CLOUD_FOLDER, async (arg) => {
+    const { id, folder, repository } = cloudSessions.get(idOf(arg));
+    const picked = await pickFolder(`Find ${basename(folder)}`);
+    if (picked === null) return;
+    const cloud = await readCloudStart(picked);
+    if ("refused" in cloud) throw new Error(cloud.refused);
+    // GitHub and Azure DevOps take a name in either case, and a clone keeps the one it was given.
+    if (cloud.repository.toLowerCase() !== repository.toLowerCase())
+      throw new Error(
+        `${picked} has ${cloud.repository}, and this session works on ${repository}. Pick the folder that has that one.`,
+      );
+    await cloudSessions.moved(id, picked);
+    knownFolders.hand([picked]);
+    await cloudWatch.look();
+  });
   handle(CLOUD_WORK, (id) => readWork(cloudSessions.get(idOf(id))));
   handle(CLOUD_PULL, (id) => openExternal(cloudPullLink(cloudSessions.get(idOf(id)))));
   handle(CLOUD_PULL_DRAFT, (id, change) => {
