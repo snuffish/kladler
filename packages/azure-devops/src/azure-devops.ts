@@ -659,6 +659,13 @@ export class AzureDevOps {
     this.readNow("work", this.person.work.state === "signed-out");
   }
 
+  /** You pressed ⌘R or Try again on My work: work items, discussions and failed builds are all read now. */
+  readMyWorkNow(): void {
+    this.readWorkNow();
+    this.readDiscussionsNow();
+    this.readBuildsNow();
+  }
+
   /** The same for your pull requests. */
   readPullsNow(): void {
     if (this.inbox.state === "failed") this.set({ state: "syncing" }, false);
