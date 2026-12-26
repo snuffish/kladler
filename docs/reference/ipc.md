@@ -131,7 +131,7 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `work:get` | ask | `work.onChange(fn, onError)` | Your open work items in Azure DevOps, once. |
 | `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
-| `work:read` | ask | `work.readNow()` | Reads them now, unless a read is on its way. |
+| `work:read` | ask | `work.readNow()` | Reads your work items, discussions and failed builds now, unless a read is on its way. |
 | `work:stand-up` | ask | `work.standUp()` | Your stand-up since the last workday, written by Claude; its text is null when nothing is there. |
 | `work:kept` | ask | `work.onKept(fn, onError)` | The old items you said are still yours, with when each had last changed, once. |
 | `work:kept-changed` | push | `work.onKept(fn, onError)` | Them again after a change. |

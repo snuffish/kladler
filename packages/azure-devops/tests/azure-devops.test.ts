@@ -3970,4 +3970,42 @@ describe("your failed builds", () => {
     child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     await vi.waitFor(() => expect(d.buildsState()).toEqual({ state: "syncing" }));
   });
+
+  it("reads work items, discussions and builds together when My work is read now", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "discussed", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "built", items: [build(20)], failures: [], answered: true, wait: 0 });
+    expect(ids(d.buildsState())).toEqual([20]);
+    const before = {
+      work: child.work.length,
+      discussions: child.discussions.length,
+      builds: child.builds.length,
+    };
+    d.readMyWorkNow();
+    await vi.waitFor(() => {
+      expect(child.work.length).toBeGreaterThan(before.work);
+      expect(child.discussions.length).toBeGreaterThan(before.discussions);
+      expect(child.builds.length).toBeGreaterThan(before.builds);
+    });
+    const answer = {
+      organization: "shop",
+      project: "Payments",
+      id: 9012,
+      type: "Bug",
+      title: "Double charge",
+      state: "Active",
+      category: "inProgress" as const,
+      changed: "2026-01-20T09:15:00Z",
+      url: "https://dev.azure.com/shop/Payments/_workitems/edit/9012",
+      mention: { id: 9, author: "Sara", created: "2026-01-20T09:15:00Z", text: "@Sam does this fix it?" },
+      others: 1,
+      waiting: true,
+    };
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "discussed", items: [answer], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "built", items: [], failures: [], answered: true, wait: 0 });
+    expect(d.discussionsState()).toMatchObject({ state: "synced", items: [expect.objectContaining({ id: 9012 })] });
+    expect(ids(d.buildsState())).toEqual([]);
+  });
 });
