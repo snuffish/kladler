@@ -54,7 +54,7 @@ export const NEEDS_YOU: FeatureGroup = {
           {
             says: "/ goes to the chips, and → picks the next one. Approvals leaves only what a session wants to do.",
             does: [{ press: "/ → →" }],
-            shows: "npm test -- refund-email",
+            shows: { gone: "How long should a failed webhook be retried?" },
           },
         ],
       },
@@ -84,7 +84,7 @@ export const NEEDS_YOU: FeatureGroup = {
           {
             says: "J opens the next card, and K the one before.",
             does: [{ press: "J" }],
-            shows: "npm test -- refund-email",
+            shows: "Deny",
           },
           {
             says: "Back on the question, 2 picks its second answer.",
@@ -146,7 +146,7 @@ export const NEEDS_YOU: FeatureGroup = {
             does: [{ press: "⌘J" }],
             shows: "One day (Recommended)",
           },
-          { says: "⌘J again takes you to the next one.", does: [{ press: "⌘J" }], shows: "npm test -- refund-email" },
+          { says: "⌘J again takes you to the next one.", does: [{ press: "⌘J" }], shows: "Deny" },
         ],
       },
     },
