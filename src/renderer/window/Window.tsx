@@ -966,7 +966,7 @@ export function Window(props: WindowProps) {
     pulls,
     work,
     route,
-    go,
+    go: goRoute,
     onPick,
     onNext,
     onNew,
@@ -997,6 +997,15 @@ export function Window(props: WindowProps) {
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, vim.keys.command);
   const [listing, openMessages, toggleMessages] = useMessagesList();
   const { view } = route;
+  const [visit, setVisit] = useState(0);
+  const go: Go = useCallback(
+    (to) => {
+      const next = typeof to === "function" ? to(route) : to;
+      if (next && next.view === route.view && next.view !== "session") setVisit((n) => n + 1);
+      goRoute(to);
+    },
+    [goRoute, route],
+  );
   const session = sessionOf(route);
   const cloud = route.view === "cloud" ? route.cloud.id : null;
   const onRemoveCloud = useMemo(() => (cloud === null ? null : () => rowActions.archive(cloud)), [cloud, rowActions]);
@@ -1052,7 +1061,7 @@ export function Window(props: WindowProps) {
     vim.keys.leader,
   );
   const typedKeys = leaderTyped.toLowerCase();
-  useRouteFocus(main, `${view}:${rowOf(route)}:${over}`, route.session.page.tab);
+  useRouteFocus(main, `${view}:${rowOf(route)}:${over}:${visit}`, route.session.page.tab);
   useEffect(keepFocus, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
