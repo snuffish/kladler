@@ -572,7 +572,32 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   // It may have been starting as you trusted one, with the folders from before.
   if (msg.type === "ready") trust(id);
   if (msg.type === "sent") plans.messageSent(id, msg.text);
-  if (msg.type === "phase-done") plans.calledDone(id);
+  if (msg.type === "phase-done") {
+    const ask = msg.ask;
+    void plans
+      .calledDone(id)
+      .then((outcome) => {
+        if (ask === undefined) return;
+        all.send(
+          id,
+          outcome.ok
+            ? { type: "phase-done-reply", ask, ok: true }
+            : {
+                type: "phase-done-reply",
+                ask,
+                ok: false,
+                phase: outcome.phase,
+                name: outcome.name,
+                file: outcome.file,
+                open: outcome.open,
+              },
+        );
+      })
+      .catch((err: unknown) => {
+        log.error(`checking phase_done for session ${id}`, err);
+        if (ask !== undefined) all.send(id, { type: "phase-done-reply", ask, ok: true });
+      });
+  }
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") {

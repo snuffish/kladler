@@ -27,7 +27,14 @@ import {
 } from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
-import { type ContextMsg, PERMISSION_MODES, type PermissionMode, SAID_FLAG } from "../protocol.js";
+import {
+  type ContextMsg,
+  type HostMsg,
+  PERMISSION_MODES,
+  type PermissionMode,
+  type PhaseDoneReplyMsg,
+  SAID_FLAG,
+} from "../protocol.js";
 import { keepSaid, keepSaidOfCopy, unattributed } from "../said.js";
 import { askBeforeSending } from "../sends.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
@@ -146,13 +153,78 @@ function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
   };
 }
 
+type PhaseDoneResult = { isError?: true; content: { type: "text"; text: string }[] };
+
+const PHASE_DONE_OK: PhaseDoneResult = { content: [{ type: "text", text: "Phase completion noted by MoonVane." }] };
+/** Safety cap so a missing reply from main can never wedge Claude's phase_done tool forever. */
+const PHASE_DONE_TIMEOUT_MS = 15_000;
+
+/** Formats main's refusal of an early `phase_done` call, naming the checkboxes still open in the plan file. */
+function phaseDoneRefusal(reply: Extract<PhaseDoneReplyMsg, { ok: false }>): PhaseDoneResult {
+  const label = reply.name ? `Phase ${reply.phase} (${reply.name})` : `Phase ${reply.phase}`;
+  const items = reply.open.map((step) => `- ${step}`).join("\n");
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text",
+        text: `${label} isn't done yet — these checkboxes in ${reply.file} are still open:\n${items}\nFinish and tick them in ${reply.file} before calling phase_done.`,
+      },
+    ],
+  };
+}
+
+/** Coordinates `phase_done` with main when the session runs a plan, so open checkboxes are refused before advancing. */
+function createPhaseDoneCheck(post: (msg: HostMsg) => void) {
+  let inPlan = false;
+  let nextAsk = 1;
+  const pending = new Map<
+    number,
+    { resolve: (reply: PhaseDoneReplyMsg) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  const settle = (ask: number, reply: PhaseDoneReplyMsg) => {
+    const entry = pending.get(ask);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pending.delete(ask);
+    entry.resolve(reply);
+  };
+  return {
+    plan: () => {
+      inPlan = true;
+    },
+    answer: (reply: PhaseDoneReplyMsg) => settle(reply.ask, reply),
+    reset: () => {
+      for (const ask of [...pending.keys()]) settle(ask, { type: "phase-done-reply", ask, ok: true });
+    },
+    check: async (): Promise<PhaseDoneResult> => {
+      if (!inPlan) {
+        post({ type: "phase-done" });
+        return PHASE_DONE_OK;
+      }
+      const ask = nextAsk++;
+      const reply = await new Promise<PhaseDoneReplyMsg>((resolve) => {
+        const timer = setTimeout(() => settle(ask, { type: "phase-done-reply", ask, ok: true }), PHASE_DONE_TIMEOUT_MS);
+        timer.unref();
+        pending.set(ask, { resolve, timer });
+        try {
+          post({ type: "phase-done", ask });
+        } catch {
+          settle(ask, { type: "phase-done-reply", ask, ok: true });
+        }
+      });
+      return reply.ok ? PHASE_DONE_OK : phaseDoneRefusal(reply);
+    },
+  };
+}
+
 /** When Claude calls work_done. Its result asks nothing of Claude, so it never commits or pushes for the mark's sake. */
 const WORK_DONE_PROMPT = `## When the work is finished
 MoonVane marks a session done once you say its work is finished. Call \`work_done\` when everything the user asked for in this session is done and checked, and nothing is left to do, to ask or to wait for. Call it once, as the last thing in the turn, before your closing words. Don't call it after only answering a question or making a plan, for one phase of a plan with more to go (that is \`phase_done\`), or while something is unfinished or failing. It doesn't ask you to commit or push: do that only when the user wants it. Don't mention the call to the user.`;
 
 function buildCombinedFeature(
   surfaceFeature: Feature,
-  onPhaseDone: () => void,
+  onPhaseDone: () => Promise<PhaseDoneResult>,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
   /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
@@ -166,10 +238,7 @@ function buildCombinedFeature(
         "phase_done",
         "Signal MoonVane that the current plan phase is finished so MoonVane can run its phase checks.",
         {},
-        async () => {
-          onPhaseDone();
-          return { content: [{ type: "text", text: "Phase completion noted by MoonVane." }] };
-        },
+        async () => onPhaseDone(),
       ),
       tool(
         "work_done",
@@ -445,6 +514,7 @@ type Launcher = {
   trusted: boolean;
   feature: () => Feature;
   compact: ReturnType<typeof createCompactHold>;
+  phaseDone: ReturnType<typeof createPhaseDoneCheck>;
   host: HostPort;
   stopping: () => boolean;
   /** The agent the session now runs, and what rewinds it. */
@@ -494,6 +564,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     const inEffect = running.agent.mode ?? started.permissionMode ?? mode;
     running.retire();
     l.compact.reset();
+    l.phaseDone.reset();
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
     hub.surfaces.broker.rewindTo(messageId, next.idOf);
     keepShown(hub, next.sessionId);
@@ -587,10 +658,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   });
 
   const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
+  const phaseDone = createPhaseDoneCheck((msg) => opts.host.postMessage(msg));
   const stop = async (_reason: string, exitCode = 0) => {
     if (stopping) return;
     stopping = true;
     compact.reset();
+    phaseDone.reset();
     hub.sayNoMore();
     if (agent) {
       await agent.interrupt().catch(() => undefined);
@@ -617,7 +690,11 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     else told(id);
   };
   connectHostPort(hub, opts.host, {
-    plan: () => compact.plan(),
+    plan: () => {
+      compact.plan();
+      phaseDone.plan();
+    },
+    phaseDoneReply: (reply) => phaseDone.answer(reply),
     context: (msg) => {
       if (agent && !agent.isClosed) tell(agent, msg);
       else untold.push(msg);
@@ -656,7 +733,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
             ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
             askerFor: (toolUseId) => hub.askerFor(toolUseId),
           }),
-          () => opts.host.postMessage({ type: "phase-done" }),
+          () => phaseDone.check(),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
           args.startedByCoordinator
@@ -677,6 +754,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     trusted,
     feature: featureFor,
     compact,
+    phaseDone,
     host: opts.host,
     stopping: () => stopping,
     onCurrent: (running, onRewind) => {

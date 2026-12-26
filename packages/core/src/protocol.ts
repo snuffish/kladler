@@ -120,8 +120,8 @@ export type HostMsg =
   | { type: "doing"; call: Doing | null }
   /** The last turn, soon after each change to it, while main follows the session (`FollowMsg`). */
   | { type: "latest"; turn: LatestTurn }
-  /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
-  | { type: "phase-done" }
+  /** Claude called phase_done: main checks the phase the session runs, and answers `ask` when given. */
+  | { type: "phase-done"; ask?: number }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
   | { type: "work" }
   /** A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. */
@@ -246,8 +246,21 @@ export type MainMsg =
   | WriteMsg
   | FollowMsg
   | TrustedMsg
+  | PhaseDoneReplyMsg
   | { type: "tab" }
   | { type: "plan" };
+/** Main's answer to a plan session's `phase_done` call: accepted, or refused with the checkboxes still open in the plan. */
+export type PhaseDoneReplyMsg =
+  | { type: "phase-done-reply"; ask: number; ok: true }
+  | {
+      type: "phase-done-reply";
+      ask: number;
+      ok: false;
+      phase: number;
+      name: string;
+      file: string;
+      open: string[];
+    };
 /**
  * What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. With
  * `by` the chat and Claude read who wrote it, as with a `SayMsg`.
@@ -549,16 +562,20 @@ function doingOf(call: unknown): HostMsg | null {
   return { type: "doing", call: { name, ...(isText(description) && { description }) } };
 }
 
-type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "phase-done" | "work" | "work-done";
+type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
   "turn",
   "idle",
   "interrupted",
-  "phase-done",
   "work",
   "work-done",
 ] satisfies SimpleHostType[]);
+
+function phaseDoneOf(ask: unknown): HostMsg | null {
+  if (ask === undefined) return { type: "phase-done" };
+  return typeof ask === "number" && Number.isFinite(ask) ? { type: "phase-done", ask } : null;
+}
 
 /** The messages of one type each, by that type. */
 function latestOf(turn: unknown): HostMsg | null {
@@ -586,6 +603,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["background", (m) => backgroundOf(m.running)],
   ["doing", (m) => doingOf(m.call)],
   ["latest", (m) => latestOf(m.turn)],
+  ["phase-done", (m) => phaseDoneOf(m.ask)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
   ["report", reportMsgOf],
@@ -652,6 +670,26 @@ export function feedMsgOf(data: unknown): FeedMsg | null {
   if (type !== "feed" || typeof ask !== "number") return null;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   return { type, ask, value: value as FeedMsg["value"] };
+}
+
+/** Main's answer to a plan session's `phase_done` call, checked where it enters the host; null for anything else. */
+export function phaseDoneReplyMsgOf(data: unknown): PhaseDoneReplyMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, ask, ok, phase, name, file, open } = data as Record<string, unknown>;
+  if (type !== "phase-done-reply" || typeof ask !== "number" || !Number.isFinite(ask)) return null;
+  if (ok === true) return { type, ask, ok: true };
+  if (
+    ok === false &&
+    typeof phase === "number" &&
+    Number.isFinite(phase) &&
+    typeof name === "string" &&
+    typeof file === "string" &&
+    Array.isArray(open) &&
+    open.every((item): item is string => typeof item === "string")
+  ) {
+    return { type, ask, ok: false, phase, name, file, open };
+  }
+  return null;
 }
 
 /** Main's answer to a coordinator, checked where it enters the host; null for anything else. */

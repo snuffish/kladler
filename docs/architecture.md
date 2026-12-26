@@ -1163,13 +1163,8 @@ file is really in ([decision 0069](decisions/0069-where-written-plans-are-kept.m
 saved that file itself since launch. `plan.run` starts phase 1 from it. `moonvane.plan.ending(cwd)` tells the sheet what
 `phaseEnd` is and whether the folder is in git, without which no handoff can be kept.
 
-**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls `@moonvane/core`'s `phase_done` tool. `Plans` then
-runs two things concurrently so slow checks never hold up the next step: it checks the phase rather than taking
-Claude's word (the last test run in the transcript, the uncommitted paths, the context tokens and the pull request open
-from the branch, via Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub) to fill
-the Phase done card, and it acts on Settings › Sessions' `phaseEnd` once per phase (nothing, the handoff sheet, or the
-handoff written and the next phase started). A phase where `phase_done` arrives before the file ticks re-runs its
-checks when the tick lands so the card catches up, while next-step progression still runs once.
+**Checking a phase.** A phase ends when an edit ticks its last box or Claude calls `@moonvane/core`'s `phase_done` tool once its boxes are ticked.
+In a plan session, `phase_done` sends `phase-done` with an `ask` id to main and waits for `phase-done-reply`: `Plans` reads the plan file through its serialized queue, and if the phase still has open checkboxes it refuses the call without ending the phase, returning those open checkboxes so Claude finishes and ticks them first. Once the phase ends and Claude's turn finishes, `Plans` runs two things concurrently so slow checks never hold up the next step: it checks the phase rather than taking Claude's word (the last test run in the transcript, the uncommitted paths, the context tokens and the pull request open from the branch, via Azure DevOps when `origin` is there and you're signed in, else `gh pr view` for GitHub) to fill the Phase done card, and it acts on Settings › Sessions' `phaseEnd` once per phase (nothing, the handoff sheet, or the handoff written and the next phase started).
 
 **Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
