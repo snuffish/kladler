@@ -103,6 +103,7 @@ export class Outbox {
   readonly #file: string;
   readonly #changed: () => void;
   #kept: Kept | null = null;
+  #online = new Map<string, WorkItemKey>();
   #last: Promise<void> = Promise.resolve();
   #going = false;
   #lost: Error | null = null;
@@ -134,7 +135,14 @@ export class Outbox {
 
   /** What waits, in the order it goes out. */
   waiting(): readonly Unsent[] {
-    return this.#kept?.waiting ?? [];
+    return this.#kept?.waiting.filter((w) => !this.#online.has(w.key)) ?? [];
+  }
+
+  /** Whether an online change (or one to `item`) is currently recorded on disk as on its way. */
+  isSending(item?: WorkItemKey): boolean {
+    if (!item) return this.#online.size > 0;
+    for (const one of this.#online.values()) if (isSameItem(one, item)) return true;
+    return false;
   }
 
   /** Adds what `account` approved, once it is on disk. */
@@ -143,6 +151,35 @@ export class Outbox {
       account,
       waiting: [...(kept?.account === account ? kept.waiting : []), { ...one, held: null }],
     }));
+  }
+
+  /** Records an online change on disk before sending, so a quit before the answer keeps it as unsure. */
+  async addGoing(account: string, one: Omit<Unsent, "held">): Promise<void> {
+    this.#online.set(one.key, one);
+    try {
+      await this.#change(
+        (kept) => ({
+          account,
+          waiting: [...(kept?.account === account ? kept.waiting : []), { ...one, held: { why: "going" } }],
+        }),
+        false,
+      );
+    } catch (err) {
+      this.#online.delete(one.key);
+      throw err;
+    }
+  }
+
+  /** Removes a finished online send from disk without disturbing what waits. */
+  async finishGoing(key: string): Promise<void> {
+    this.#online.delete(key);
+    await this.#each((w) => (w.key === key ? [] : [w]), false);
+  }
+
+  /** Turns an online send that couldn't reach Azure DevOps into one that waits to go out. */
+  async keepWaiting(key: string): Promise<void> {
+    this.#online.delete(key);
+    await this.#each((w) => [w.key === key ? { ...w, held: null } : w]);
   }
 
   /** Whether nothing waits that someone else than `account` approved. */
@@ -192,6 +229,7 @@ export class Outbox {
   /** Drops what anyone else than `account` approved; all of it for null. */
   async only(account: string | null): Promise<void> {
     await this.#change((kept) => (kept?.account === account ? kept : null));
+    if (this.#kept === null) this.#online.clear();
     // Also what writeJsonAtomic leaves when MoonVane is killed in the middle of a write.
     if (account !== null) return;
     this.#lost = null;
@@ -268,12 +306,12 @@ export class Outbox {
     return this.#each((w) => [w.key === one.key ? one : w]);
   }
 
-  #each(to: (one: Unsent) => Unsent[]): Promise<void> {
-    return this.#change((kept) => kept && { ...kept, waiting: kept.waiting.flatMap(to) });
+  #each(to: (one: Unsent) => Unsent[], notify = true): Promise<void> {
+    return this.#change((kept) => kept && { ...kept, waiting: kept.waiting.flatMap(to) }, notify);
   }
 
   /** One change at a time. What waits counts only once it is on disk; what is dropped goes at once. */
-  #change(to: (kept: Kept | null) => Kept | null): Promise<void> {
+  #change(to: (kept: Kept | null) => Kept | null, notify = true): Promise<void> {
     const done = this.#last.then(async () => {
       const next = to(this.#kept);
       if (next === this.#kept) return;
@@ -286,7 +324,7 @@ export class Outbox {
         this.#kept = null;
         await rm(this.#file, { force: true });
       }
-      this.#changed();
+      if (notify) this.#changed();
     });
     this.#last = done.catch(() => undefined);
     return done;

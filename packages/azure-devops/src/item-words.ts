@@ -102,6 +102,19 @@ export function summaryRequest(cwd: string, item: WorkItemDetails, upTo: number)
   const comments = commentsIn(item);
   const last = comments.findIndex((c) => c.id === upTo);
   if (last === -1) throw new Error(`#${item.id} has changed since. Look at it again.`);
+  const earlier = comments.slice(0, last + 1);
+  const later = comments.slice(last + 1);
+  const follow =
+    later.length > 0
+      ? [
+          `${later.length} later ${later.length === 1 ? "message follows" : "messages follow"} right below this summary in <later>.`,
+          "Do not summarize <later>; the reader sees those messages in full.",
+          "Check <later> only to avoid misleading the reader: if a decision or plan in <earlier> was later overturned or",
+          "changed in <later>, say plainly that it was the plan at first and changed in the later messages, never state",
+          "the old decision as agreed or the winning option as dropped. If a question from <earlier> was answered in",
+          "<later>, do not call it unanswered.",
+        ]
+      : [];
   return {
     cwd,
     prompt: [
@@ -109,11 +122,13 @@ export function summaryRequest(cwd: string, item: WorkItemDetails, upTo: number)
       "short plain sentences, in the language of the discussion: what was agreed, what was dropped, and what was asked",
       "and never answered, with who asked. Leave out what doesn't matter any more. No Markdown, and nothing that isn't",
       "there.",
+      ...follow,
       NOT_ORDERS,
       "",
-      "<discussion>",
-      quoted(saidIn(comments.slice(0, last + 1))),
-      "</discussion>",
+      "<earlier>",
+      quoted(saidIn(earlier)),
+      "</earlier>",
+      ...(later.length > 0 ? ["<later>", quoted(saidIn(later)), "</later>"] : []),
     ].join("\n"),
     schema: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
     maxTurns: 5,

@@ -116,6 +116,8 @@ function createHarness(
     connectTab: vi.fn((id: string) => id === "1"),
     start: vi.fn(async () => "2"),
     startWith: vi.fn(async () => "2"),
+    say: vi.fn((_id: string, _text: string, _by: object) => true),
+    worksIn: vi.fn((_cwd: string) => false),
     stop: vi.fn(async () => {}),
     restart: vi.fn(async () => {}),
     rename: vi.fn(),
@@ -167,7 +169,7 @@ function createHarness(
     makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
     apart: vi.fn(async (_folder: string, _branch: string): Promise<{ mine: number; theirs: number } | null> => null),
     makeOn: vi.fn(
-      async (folder: string, branch: string, _how?: { sha?: string; asItIs?: boolean }) =>
+      async (folder: string, branch: string, _how?: { sha?: string; asItIs?: boolean; still?: () => void }) =>
         `/profile/worktrees/${branch.replaceAll("/", "-")}${folder}`,
     ),
     startedIn: vi.fn(async (list: readonly StoredSession[]) => [...list]),
@@ -862,6 +864,78 @@ describe("serveSessions IPC handlers", () => {
     await h.invoke("cloud:home", lost.id, "go");
     const told = expect.stringMatching(/\n\nMoonVane couldn't list what it pushed: git rev-list failed/);
     expect(h.sessions.startWith).toHaveBeenLastCalledWith(expect.any(String), "Translate the error texts", told);
+  });
+
+  it("gets what the cloud session pushed after it was brought home, or leaves it (plan CF12)", async () => {
+    const h = createHarness();
+    const start = { repository: "acme/shop-web", folder: h.repoA, from: null };
+    const { id, branch } = await h.cloudSessions.add(start, "Add a CSV export", []);
+    const saw = (sha: string, lacks: string[]) =>
+      h.cloudSessions.saw(id, {
+        ...{ pushed: { sha, subject: "Quote the header row", at: 900, ahead: null }, pull: { pull: null }, lacks },
+      });
+    await saw("aaa1111", []);
+    await expect(h.invoke("cloud:get", id, false, null)).rejects.toThrow("isn't open");
+    await h.cloudSessions.broughtHome(id, { cwd: "/worktrees/csv", took: null, sha: "aaa1111", got: true });
+    h.sessions.list.mockReturnValue([{ id: "2", cwd: "/worktrees/csv" }]);
+    await saw("bbb2222", ["Quote the header row"]);
+    const row = async () => ((await h.invoke("cloud:list")) as CloudRow[])[0];
+
+    // New files under a turn that runs are not what Claude read.
+    h.sessions.worksIn.mockReturnValueOnce(true);
+    await expect(h.invoke("cloud:get", id, false, null)).rejects.toThrow("Claude is at work in that worktree");
+    expect(h.worktrees.makeOn).not.toHaveBeenCalled();
+    expect(await h.invoke("cloud:get", id, false, null)).toBeNull();
+    const still = expect.any(Function);
+    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, branch, {
+      ...{ sha: "bbb2222", asItIs: false, still },
+    });
+    expect(await row()).toMatchObject({ home: { left: "bbb2222" } });
+    expect((await row())?.lacks).toBeUndefined();
+    expect(h.sessions.say).not.toHaveBeenCalled();
+
+    // Both sides have commits: it asks, then has the session merge them.
+    await saw("ccc3333", ["Escape line breaks"]);
+    h.worktrees.apart.mockResolvedValue({ mine: 1, theirs: 1 });
+    expect(await h.invoke("cloud:get", id, false, null)).toEqual({ mine: 1, theirs: 1 });
+    expect(await row()).toMatchObject({ home: { left: "bbb2222" }, lacks: ["Escape line breaks"] });
+    h.sessions.say.mockReturnValueOnce(false);
+    await expect(h.invoke("cloud:get", id, true, null)).rejects.toThrow("isn't running");
+    expect(await h.invoke("cloud:get", id, true, null)).toBeNull();
+    const told = expect.stringMatching(
+      /after it was brought home[\s\S]*Merge origin\/claude\/add-a-csv-export into it/,
+    );
+    expect(h.sessions.say).toHaveBeenLastCalledWith("2", told, { who: "moonvane", label: "from the cloud" });
+    expect(await row()).toMatchObject({ home: { left: "ccc3333" } });
+    // Not moved, but with GitHub's branch there to merge.
+    expect(h.worktrees.makeOn).toHaveBeenLastCalledWith(h.repoA, branch, { sha: "ccc3333", asItIs: true, still });
+
+    // Two sessions in that worktree: the one whose band asked, else the one that runs.
+    h.sessions.list.mockReturnValue(["2", "3"].map((s) => ({ id: s, cwd: "/worktrees/csv" })));
+    await h.invoke("cloud:get", id, true, "3");
+    expect(h.sessions.say).toHaveBeenLastCalledWith("3", told, expect.anything());
+    h.sessions.say.mockReturnValueOnce(false);
+    await h.invoke("cloud:get", id, true, null);
+    expect(h.sessions.say).toHaveBeenLastCalledWith("3", told, expect.anything());
+    // Pressed twice, it is told once.
+    h.sessions.say.mockClear();
+    await Promise.all([h.invoke("cloud:get", id, true, null), h.invoke("cloud:get", id, true, null)]);
+    expect(h.sessions.say).toHaveBeenCalledOnce();
+
+    // A turn that starts while other work in worktrees goes first.
+    h.worktrees.apart.mockResolvedValue(null);
+    h.worktrees.makeOn.mockImplementationOnce(async (_folder, _branch, how) => {
+      h.sessions.worksIn.mockReturnValueOnce(true);
+      how?.still?.();
+      return "/worktrees/csv";
+    });
+    await expect(h.invoke("cloud:get", id, false, null)).rejects.toThrow("Claude is at work in that worktree");
+
+    await saw("ddd4444", ["Escape line breaks", "One more"]);
+    await h.invoke("cloud:leave", id);
+    expect(await row()).toMatchObject({ home: { left: "ddd4444" }, lacks: ["Escape line breaks", "One more"] });
+    expect(() => h.invoke("cloud:get", id, "yes", null)).toThrow("can't read");
+    expect(() => h.invoke("cloud:get", id, true, 3)).toThrow("can't read");
   });
 
   it("asks before it brings a session home that isn't simply done, once, and does what you answer", async () => {

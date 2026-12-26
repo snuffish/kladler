@@ -167,6 +167,8 @@ const bridge: MoonVaneBridge = {
     lines: (id, blob) => ipcRenderer.invoke("cloud:lines", id, blob),
     image: (id, blob) => ipcRenderer.invoke("cloud:image", id, blob),
     home: (id, answer) => ipcRenderer.invoke("cloud:home", id, answer),
+    get: (id, merge, into) => ipcRenderer.invoke("cloud:get", id, merge, into),
+    leave: (id) => ipcRenderer.invoke("cloud:leave", id),
   },
   workspaces: {
     on: (fn, onError) => subscribe("workspaces:changed", "workspaces:list", fn, onError),

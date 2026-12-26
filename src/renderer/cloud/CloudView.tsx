@@ -7,7 +7,8 @@ import type { HomeAnswer, HomeAsk } from "../../main/cloud/cloud-home.js";
 import type { Unread } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../main/cloud/cloud-watch.js";
-import { cloudEnded, cloudSaid, saidOnBranch } from "../../shared/cards.js";
+import type { Apart } from "../../main/coordinator/worktrees.js";
+import { cloudEnded, cloudSaid, pushedSince, saidOnBranch } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -24,8 +25,9 @@ import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
 import { counted, shortPath } from "../window/sessions.js";
 import "./cloud.css";
-import { HomeAsks, RemoveAsks } from "./CloudAsks.js";
+import { GetAsks, HomeAsks, RemoveAsks } from "./CloudAsks.js";
 import { CloudWords } from "./CloudWords.js";
+import { gotSince } from "./since-words.js";
 
 const MINUTE = 60_000;
 
@@ -73,6 +75,10 @@ type CloudViewProps = {
   bringing: boolean;
   /** Shows the session it was brought home to; null while none is open. */
   onShowLocal: (() => void) | null;
+  /** Gets what the branch got since into that session's worktree; with `merge`, where both sides moved on. */
+  onGet: (merge: boolean) => void;
+  /** What each side has, once that asks whether to merge. */
+  apart: Apart | null;
 };
 
 /** The rows a list shows before it says how many more there are. */
@@ -285,6 +291,22 @@ function HomeButton({ bringing, onHome, onShowLocal }: CloudViewProps) {
   );
 }
 
+/** The name of the button that gets what the worktree lacks; null where there is nothing to get, or no session to. */
+function getsOf({ session, onShowLocal }: CloudViewProps): string | null {
+  const { length } = session.lacks ?? [];
+  if (!onShowLocal || length === 0 || cloudEnded(session)?.how === "merged") return null;
+  return `Get ${counted(length, "commit")}`;
+}
+
+/** What the worktree lacks, and what getting it does. */
+function sinceWords(session: CloudRow, gets: string, now: number): string {
+  const n = session.lacks?.length ?? 0;
+  if (pushedSince(session).length === 0)
+    return `${cloudHost(session.repository)} has ${counted(n, "commit")} that the worktree lacks. ${gets} puts ${n === 1 ? "it" : "them"} there.`;
+  const at = session.home && clockTime(session.home.at, now);
+  return `${gotSince(session)} ${counted(n, "commit")} after you brought it home at ${at}. ${gets} puts ${n === 1 ? "it" : "them"} in the worktree.`;
+}
+
 /** What Bring home does or did, or why a session whose work was merged has none. */
 function homeWords({ session, now, onReview, onShowLocal }: CloudViewProps): string {
   const on = onReview ? "that branch" : session.branch;
@@ -302,6 +324,14 @@ const RemoveRowAsks = ({ session, keys, listed, onRemove, onNotNow }: ListedProp
   <RemoveAsks {...{ session, keys, listed }} onRemove={() => onRemove(true)} onKeep={onNotNow} />
 );
 
+/** Under Get N commits: what the worktree lacks, or what that asks first. */
+function UnderGet({ gets, ...props }: ListedProps & { gets: string }) {
+  const { session, apart, keys, listed, onGet, onNotNow } = props;
+  const asks = { session, name: gets, keys, listed, busy: props.bringing, onNotNow };
+  if (apart) return <GetAsks {...asks} apart={apart} onMerge={() => onGet(true)} />;
+  return <p className="kd-under-caption">{sinceWords(session, gets, props.now)}</p>;
+}
+
 /** Under the buttons: what Review compares, then Bring home, or what that asks first. */
 function UnderActions(props: ListedProps) {
   const { session, asks, onReview } = props;
@@ -311,6 +341,8 @@ function UnderActions(props: ListedProps) {
   const home = asks === "remove" ? null : asks;
   const stands = home?.said === (saidOnBranch(session)?.what ?? null) && how !== "merged" && (home.apart || !how);
   if (home && stands) return <HomeAsks {...props} asks={home} onAnswer={props.onHome} />;
+  const gets = getsOf(props);
+  if (gets) return <UnderGet {...props} gets={gets} />;
   return (
     <p className="kd-under-caption">
       {onReview && `Review compares ${session.branch} with ${session.from}. `}
@@ -327,6 +359,7 @@ function PushedActions(props: ListedProps) {
   const said = cloudSaid(session)?.what;
   const over = ended !== null || said === "done";
   const merged = ended?.how === "merged";
+  const gets = getsOf(props);
   return (
     <>
       <div className="kd-under-actions">
@@ -338,6 +371,11 @@ function PushedActions(props: ListedProps) {
         {onReview && (
           <Button variant={over ? "primary" : "secondary"} kbd={modKey(isMac(), "R", true)} onClick={onReview}>
             Review
+          </Button>
+        )}
+        {gets && (
+          <Button variant="secondary" disabled={props.bringing} onClick={() => props.onGet(false)}>
+            {gets}
           </Button>
         )}
         {(onShowLocal || !merged) && <HomeButton {...props} />}

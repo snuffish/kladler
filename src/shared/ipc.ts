@@ -83,7 +83,7 @@ import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../main/cloud/cloud-watch.js";
-import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
+import type { Apart, WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PhaseDone } from "../main/plans/phase-checks.js";
@@ -537,6 +537,14 @@ interface CloudBridge {
    * before you gave an `answer`, and resolves with what to ask. Rejects with why when the branch can't be brought home.
    */
   home(id: string, answer: HomeAnswer | null): Promise<{ session: string } | { asks: HomeAsk }>;
+  /**
+   * Gets what the session's branch got after it was brought home into the worktree there. Where both sides moved on it
+   * does nothing without `merge` and resolves with what each has; with it, main has the session there merge them:
+   * `into` when that is one that asked, else one that runs. Rejects while Claude works in the worktree, and when no session is open there.
+   */
+  get(id: string, merge: boolean, into: string | null): Promise<Apart | null>;
+  /** Leaves that on GitHub: the session there says no more of it until the branch gets another commit. */
+  leave(id: string): Promise<void>;
 }
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */
