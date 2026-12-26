@@ -52,8 +52,29 @@ describe("Run a phase", () => {
     expect(runButton().textContent).toMatch(/^Run phase 1/);
     expect(run).not.toHaveBeenCalled();
     fireEvent.click(runButton());
-    expect(run).toHaveBeenCalledWith(file("Node"), "this");
+    expect(run).toHaveBeenCalledWith(file("Node"), "this", true);
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("lets you pick Leave uncommitted and inherits a plan's recorded commit choice (PL9)", async () => {
+    const { run } = await open({
+      read: async () => [
+        {
+          file: file("Checkout"),
+          name: "Checkout",
+          phases: 5,
+          next: { number: 3, name: "Order emails" },
+          commitEachPhase: false,
+        },
+        { file: file("Node"), name: "Node", phases: 3, next: { number: 1, name: "Update the build" } },
+      ],
+    });
+    expect(checked(/^Leave uncommitted/)).toBe("true");
+    fireEvent.click(radio(/^Node/));
+    expect(checked(/^Commit each phase's work/)).toBe("true");
+    fireEvent.click(radio(/^Leave uncommitted/));
+    fireEvent.click(runButton());
+    expect(run).toHaveBeenCalledWith(file("Node"), "this", false);
   });
 
   it("works from the keyboard: a number picks a plan, Ctrl+Enter runs it and O runs any other file", async () => {
@@ -63,12 +84,12 @@ describe("Run a phase", () => {
     press("Enter");
     expect(run).not.toHaveBeenCalled();
     press("Enter", { ctrlKey: true });
-    expect(run).toHaveBeenLastCalledWith(file("Node"), "this");
+    expect(run).toHaveBeenLastCalledWith(file("Node"), "this", true);
     // Nothing was picked in the file picker, so the dialog stays and takes keys again.
     await waitFor(() => expect(runButton().disabled).toBe(false));
     fireEvent.click(radio(/^A new session/));
     press("o");
-    expect(run).toHaveBeenLastCalledWith(null, "new");
+    expect(run).toHaveBeenLastCalledWith(null, "new", undefined);
     await waitFor(() => expect(runButton().disabled).toBe(false));
   });
 
@@ -88,7 +109,7 @@ describe("Run a phase", () => {
     expect(screen.getByText("It isn't running.")).toBeTruthy();
     fireEvent.click(radio(/^This session/));
     fireEvent.click(runButton());
-    expect(run).toHaveBeenCalledWith(file("Checkout"), "new");
+    expect(run).toHaveBeenCalledWith(file("Checkout"), "new", true);
   });
 
   it("says when the folder has no plan, and still takes any other file", async () => {
@@ -99,7 +120,7 @@ describe("Run a phase", () => {
     press("Enter", { ctrlKey: true });
     expect(run).not.toHaveBeenCalled();
     press("o");
-    expect(run).toHaveBeenCalledWith(null, "this");
+    expect(run).toHaveBeenCalledWith(null, "this", undefined);
   });
 
   it("stays open and says why when the plans can't be read or one can't run", async () => {

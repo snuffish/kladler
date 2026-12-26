@@ -307,7 +307,7 @@ export const planChange = {
 
 /** The plans the PN boards' folder has left to do. */
 export const openPlans = [
-  { name: "Checkout rewrite", phases: 5, next: { number: 3, name: "Order emails" } },
+  { name: "Checkout rewrite", phases: 5, next: { number: 3, name: "Order emails" }, commitEachPhase: true },
   { name: "Move to Node 26", phases: 3, next: { number: 1, name: "Update the build" } },
 ].map((plan) => ({ ...plan, file: `/Users/me/work/shop-web/docs/plans/${plan.name}.md` }));
 

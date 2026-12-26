@@ -30,8 +30,12 @@ function testsLine(tests: PhaseDone["tests"], now: number): Line {
 }
 
 /** Uncommitted paths and the pull request. Clean and open share a line, as the board has them; a line that fails stands alone so its ✗ is clear. */
-function gitLines(uncommitted: number, pull: PhaseDone["pull"]): Line[] {
+function gitLines(uncommitted: number, pull: PhaseDone["pull"], commitEachPhase?: boolean): Line[] {
   const open = pull !== null && pull !== "none" ? `PR ${pull.number} open` : null;
+  if (commitEachPhase === false) {
+    if (pull === "none") return [{ ok: false, text: "No pull request open" }];
+    return open ? [{ ok: true, text: open }] : [];
+  }
   const lines: Line[] =
     uncommitted === 0
       ? [{ ok: true, text: `Nothing left uncommitted${open ? ` · ${open}` : ""}` }]
@@ -49,7 +53,7 @@ function checksOf(done: PhaseDone, now: number): Line[] {
   return [
     { ok: done.ticked, text: `${done.file} ${ticks}` },
     testsLine(done.tests, now),
-    ...gitLines(done.uncommitted, done.pull),
+    ...gitLines(done.uncommitted, done.pull, done.commitEachPhase),
   ];
 }
 

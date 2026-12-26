@@ -73,7 +73,7 @@ describe("NewPlanSheet", () => {
       { name: "Map the cart", steps: ["List"] },
     ];
     expect(vi.mocked(props.save).mock.calls).toEqual([[{ name: "Checkout rewrite", goal: null, phases }, null]]);
-    expect(vi.mocked(props.start).mock.calls).toEqual([[FILE, { model: "sonnet", mode: "plan" }, "new"]]);
+    expect(vi.mocked(props.start).mock.calls).toEqual([[FILE, { model: "sonnet", mode: "plan" }, "new", true]]);
     expect(screen.queryByRole("radiogroup", { name: "Run in" })).toBeNull();
     expect(props.onClose).toHaveBeenCalledOnce();
   });
@@ -90,7 +90,7 @@ describe("NewPlanSheet", () => {
     type("Plan name", "Checkout rewrite");
     type("Phase 1", "Map the cart");
     await act(async () => button(/^Start phase 1/).click());
-    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "this");
+    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "this", true);
   });
 
   it("starts a new session when the one it was opened from can't run the phase", async () => {
@@ -99,8 +99,9 @@ describe("NewPlanSheet", () => {
     expect(screen.getByRole("combobox", { name: "Model" })).toBeTruthy();
     type("Plan name", "Checkout rewrite");
     type("Phase 1", "Map the cart");
+    fireEvent.click(screen.getByRole("radio", { name: /^Leave uncommitted/ }));
     await act(async () => button(/^Start phase 1/).click());
-    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "new");
+    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "new", false);
   });
 
   it("takes an empty step out with ⌫, but not while the key is held down", async () => {

@@ -212,3 +212,7 @@ open. Both are taken from the build.
 `PL8-needs-you-plans` shows plan stops, Ask handoffs and finished plans with failed final tests in Needs you under the
 Plans chip, drawn in Mocha and Latte after direction A that Snuffish picked for
 [#1912](https://github.com/snuffish-labs/moonvane/issues/1912).
+
+`PL9-phase-commits` shows the **After each phase** choice (Commit each phase's work vs Leave uncommitted) when starting
+a plan, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1913](https://github.com/snuffish-labs/moonvane/issues/1913).

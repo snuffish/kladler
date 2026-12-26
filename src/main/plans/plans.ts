@@ -40,7 +40,7 @@ import {
 import type { PhaseDone } from "./phase-checks.js";
 
 /** A run as saved: the plan file, the folder its sessions run in, and the Claude Code session of each phase so far. */
-type PlanRun = { file: string; cwd: string; phases: RanPhase[] };
+type PlanRun = { file: string; cwd: string; phases: RanPhase[]; commitEachPhase?: boolean };
 /**
  * A phase that ran: its Claude Code session, and once it wrote one, its handoff and the tokens the phase used.
  * `name`: the phase's heading name, so it keeps its identity when earlier phases are added or removed (optional in
@@ -162,6 +162,8 @@ export type OpenPlan = {
   next: { number: number; name: string };
   /** Set when an earlier finished phase in a saved run of this plan has no handoff yet (PL4). */
   missingHandoff?: { phase: number; name: string | null };
+  /** Recorded phase-commit preference when a run of this plan has already chosen one (PL9). */
+  commitEachPhase?: boolean;
 };
 
 /** Null for a file or folder that isn't there, or whose parent is a file; any other failure is thrown on. */
@@ -229,6 +231,7 @@ async function openPlan(file: string, cwd: string, run?: PlanRun): Promise<OpenP
     phases: plan.phases.length,
     next: { number: next.number, name: next.name },
     ...(missingHandoff ? { missingHandoff } : {}),
+    ...(run?.commitEachPhase === undefined ? {} : { commitEachPhase: run.commitEachPhase }),
   };
 }
 
@@ -349,16 +352,30 @@ async function readRuns(file: string): Promise<PlanRun[]> {
       if (!ran) throw new Error(`${file}: a phase of ${run.file} has no number or session`);
       return ran;
     });
-    return { file: run.file, cwd: run.cwd, phases };
+    if (run.commitEachPhase !== undefined && typeof run.commitEachPhase !== "boolean")
+      throw new Error(`${file}: commitEachPhase of ${run.file} is not a boolean`);
+    return {
+      file: run.file,
+      cwd: run.cwd,
+      phases,
+      ...(run.commitEachPhase === undefined ? {} : { commitEachPhase: run.commitEachPhase }),
+    };
   });
 }
 
 /** What a session is called: the name you gave it, its work item's, its task's or its folder's. */
 const sessionName = (info: SessionInfo) => info.title ?? info.item?.title ?? info.task ?? basename(info.cwd);
 
-/** The first message's line that names a session's phase and asks for its checkboxes and phase_done. */
-const phaseMessage = (phase: { number: number; name: string }, file: string) =>
-  `Do phase ${phase.number} of ${file}: ${phase.name}. Tick its checkboxes in the file as you finish them, then call phase_done.`;
+/** The first message's line that names a session's phase and asks for its checkboxes, commit policy, and phase_done. */
+function phaseMessage(phase: { number: number; name: string }, file: string, commitEachPhase?: boolean): string {
+  const commit =
+    commitEachPhase === true
+      ? ", commit this phase's own changes locally"
+      : commitEachPhase === false
+        ? ", leave your changes uncommitted"
+        : "";
+  return `Do phase ${phase.number} of ${file}: ${phase.name}. Tick its checkboxes in the file as you finish them${commit}, then call phase_done.`;
+}
 
 /** The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message. */
 type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string };
@@ -521,7 +538,9 @@ export class Plans {
    * the phase in its own folder, on the model and in the mode it has, and the caller sends it the message.
    */
   async run(arg: unknown, item: SessionItem | null = null): Promise<{ id: string; message: string } | null> {
-    const { cwd, mode, model, file: asked, session } = isObject(arg) ? arg : {};
+    const { cwd, mode, model, file: asked, session, commitEachPhase } = isObject(arg) ? arg : {};
+    if (commitEachPhase !== undefined && typeof commitEachPhase !== "boolean")
+      throw new Error("A plan run's commitEachPhase must be a boolean");
     const joined = session === undefined ? null : this.#joinable(session);
     const folder = joined ? joined.cwd : this.#folder(cwd);
     const listed = asked === undefined ? await defaultPlanFile(folder) : asked;
@@ -530,13 +549,14 @@ export class Plans {
       throw new Error("MoonVane runs only a plan it listed or one you pick.");
     const file = listed === null ? await this.#deps.pickPlan(folder) : String(listed);
     if (!file) return null;
-    const { phase, name, message } = await this.#nextPhase(file, folder);
+    const effectiveCommit = commitEachPhase ?? this.#runs.find((r) => r.file === file)?.commitEachPhase;
+    const { phase, name, message } = await this.#nextPhase(file, folder, effectiveCommit);
     if (joined) {
-      await this.#join(joined.id, file, folder, phase, name, message);
+      await this.#join(joined.id, file, folder, phase, name, message, commitEachPhase);
       return { id: joined.id, message };
     }
     const start = () => this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model), null, item);
-    return { id: await this.#runInNew(start, file, folder, phase, name), message };
+    return { id: await this.#runInNew(start, file, folder, phase, name, commitEachPhase), message };
   }
 
   /** The folder's plans with a phase left to do (`plan:open`), its default ones first, then the last changed. */
@@ -1149,11 +1169,19 @@ export class Plans {
     };
   }
 
-  async #nextPhase(file: string, cwd: string): Promise<{ phase: number; name: string; message: string }> {
+  async #nextPhase(
+    file: string,
+    cwd: string,
+    commitEachPhase?: boolean,
+  ): Promise<{ phase: number; name: string; message: string }> {
     const plan = readPlan(await readFile(file, "utf8"));
     const phase = plan.phases.find((p) => !p.done);
     if (!phase) throw new Error(`Every phase of ${relative(cwd, file)} is done`);
-    return { phase: phase.number, name: phase.name, message: phaseMessage(phase, relative(cwd, file)) };
+    return {
+      phase: phase.number,
+      name: phase.name,
+      message: phaseMessage(phase, relative(cwd, file), commitEachPhase),
+    };
   }
 
   /** `#after`, or null with a line in the log when the plan file can't be read. */
@@ -1184,7 +1212,7 @@ export class Plans {
       cwd: run.cwd,
       phase: phase.number,
       name: phase.name,
-      message: phaseMessage(phase, relative(run.cwd, run.file)),
+      message: phaseMessage(phase, relative(run.cwd, run.file), run.commitEachPhase),
     };
   }
 
@@ -1277,7 +1305,15 @@ export class Plans {
   }
 
   /** Has open session `id` run `phase`, whatever it did before: the phases it ran keep their records. */
-  async #join(id: string, file: string, cwd: string, phase: number, name: string, message: string): Promise<void> {
+  async #join(
+    id: string,
+    file: string,
+    cwd: string,
+    phase: number,
+    name: string,
+    message: string,
+    commitEachPhase?: boolean,
+  ): Promise<void> {
     // Again: the file dialog can stay open while the session stops or is archived.
     this.#joinable(id);
     this.#refuseTaken(id, file, { phase, name });
@@ -1290,6 +1326,8 @@ export class Plans {
     const run = await this.#link(id, file, cwd, phase, name, {
       joined: { sent: false, waits: message },
       ...(claude === null ? {} : { claude }),
+      ...(commitEachPhase === undefined ? {} : { commitEachPhase }),
+      saveCommit: claude === null,
     });
     const running = this.#running.get(id);
     const current = { phase: running?.phase ?? phase, name: running?.name ?? nonEmpty(name) };
@@ -1313,6 +1351,7 @@ export class Plans {
     cwd: string,
     phase: number,
     name: string,
+    commitEachPhase?: boolean,
   ): Promise<string> {
     this.#refuseTaken(null, file, { phase, name });
     const pending: StartingPhase = { file, phase, name: nonEmpty(name) };
@@ -1327,7 +1366,14 @@ export class Plans {
         this.#spawningRun = prevSpawning;
       }
       const id = await started;
-      await this.#link(id, file, cwd, pending.phase, pending.name ?? name);
+      await this.#link(
+        id,
+        file,
+        cwd,
+        pending.phase,
+        pending.name ?? name,
+        commitEachPhase === undefined ? {} : { commitEachPhase },
+      );
       const running = this.#running.get(id);
       const current = { phase: running?.phase ?? pending.phase, name: running?.name ?? pending.name };
       // As in `#join`: a phase said done but never ticked runs again, so it can end again.
@@ -1385,23 +1431,35 @@ export class Plans {
     return on.sort((a, b) => b.running.order - a.running.order)[0] ?? null;
   }
 
+  #runOf(file: string, cwd: string, commitEachPhase?: boolean): { run: PlanRun; dirty: boolean } {
+    let run = this.#runs.find((r) => r.file === file);
+    if (!run) {
+      run = { file, cwd, phases: [] };
+      this.#runs.push(run);
+    }
+    let dirty = false;
+    if (commitEachPhase !== undefined && run.commitEachPhase !== commitEachPhase) {
+      run.commitEachPhase = commitEachPhase;
+      dirty = run.phases.length > 0;
+    }
+    return { run, dirty };
+  }
+
   async #link(
     id: string,
     file: string,
     cwd: string,
     phase: number,
     name: string,
-    known: Pick<Running, "claude" | "joined"> = {},
+    known: Pick<Running, "claude" | "joined"> & { commitEachPhase?: boolean; saveCommit?: boolean } = {},
   ): Promise<PlanRun> {
-    let run = this.#runs.find((r) => r.file === file);
-    if (!run) {
-      run = { file, cwd, phases: [] };
-      this.#runs.push(run);
-    }
-    const running: Running = { run, phase, name: nonEmpty(name), order: ++this.#order, ...known };
+    const { commitEachPhase, saveCommit = true, ...runningKnown } = known;
+    const { run, dirty } = this.#runOf(file, cwd, commitEachPhase);
+    const running: Running = { run, phase, name: nonEmpty(name), order: ++this.#order, ...runningKnown };
     this.#running.set(id, running);
     // Notify immediately before awaiting `#follow(file)` so any joined or concurrent trust card closes without delay.
     if (this.#planTrust.has(run)) this.#deps.onPlanTrusted?.(id);
+    if (dirty && saveCommit) await this.#save();
     await this.#follow(file);
     // Reconcile in case the plan shifted while the new session was starting.
     const plan = this.#followed.get(file)?.plan;
@@ -1951,6 +2009,7 @@ export class Plans {
       uncommitted: checks.uncommitted,
       pull: checks.pull,
       tokens: checks.tokens,
+      ...(running.run.commitEachPhase === undefined ? {} : { commitEachPhase: running.run.commitEachPhase }),
     };
     this.#done.set(id, done);
     this.#deps.onPhaseDone(id, done);
