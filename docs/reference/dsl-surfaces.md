@@ -114,7 +114,9 @@ tokens by what they are for. Claude draws 480 to 560 wide, because the stage bes
 A `sandbox` holds a page of HTML, CSS and script that Claude wrote, for a drawing that has to compute. It runs in a
 frame that is sealed off from the window ([decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)), and only
 while *Drawings with code* is on in [Settings](settings.md#sessions). While it is off, a surface with a `sandbox` is
-refused (`sandbox-off`), and one from an earlier session says that they are off. While it is on,
+refused (`sandbox-off`). Turning it off counts at once, in the sessions that run too: each drawing stops, and a line in its
+place says that they are off, with *Turn on*. Turned on again, each starts over
+([decision 1983](../decisions/1983-off-stops-every-drawing-with-code.md)). In a session started while it is on,
 `CODE_DRAWING_PROMPT` follows `SURFACE_PROMPT` and says when a drawing has to compute, and how to write one.
 
 - **What it can reach:** nothing but itself. It has no network, no links that open, no storage and no access to the
@@ -123,12 +125,19 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
   since a page can change what is copied as you press the keys
   ([decision 1975](../decisions/1975-nothing-in-a-drawing-is-copied.md)). You can paste into a field. `document.execCommand`,
   `document.open` and `document.write` throw.
+- **Sound:** it makes none, also after a press, and plays no video
+  ([decision 1984](../decisions/1984-a-drawing-makes-no-sound-and-stays.md)). Claude is told so.
+- **Going elsewhere:** a script that goes to another address, a `mailto:` or a reload too, ends the drawing. Its place says
+  which address, up to 200 characters of it, and offers Start again. A link to one does nothing.
+- **Comments:** they are on the whole drawing. In Comment mode it is covered, and a press anywhere on it opens the comment.
 - **No page inside it:** MoonVane ends a drawing that makes an `iframe`, `object` or `embed`.
 - **Its look:** MoonVane gives it the role tokens a [drawing](#drawings) has, as CSS variables with the colours showing now,
   and `--font-ui` and `--font-mono`. The page starts with no margin, on the tile's own ground, in 13px `--font-ui` and
   `--fg`. When the theme changes, the variables do, and the page gets a `moonvane-look` event, for a canvas to draw again.
 - **Motion:** `moonvane.reducedMotion` is true when the user asked for less motion.
 - **Size:** as wide as its tile and as tall as its content, from 80 to 900 pixels; a taller page scrolls.
+- **Scrolling:** a drawing scrolls only what is inside it, never the stage. When you move to something in it with Tab,
+  MoonVane brings that into view.
 - **The keyboard:** it gets the keys once the user presses it or moves into it with Tab, not by `focus()` or `autofocus`.
   While it has them, the window's own keys don't act. Esc gives them back.
 - **Telling Claude:** `moonvane.emit("name", payload)` does what [`emit`](#actions-and-expressions) does on a button. It
@@ -139,14 +148,17 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
   isn't started over.
 - **Mistakes:** an error its script doesn't catch shows under the drawing, the first one only, with its line. Ask Claude
   to fix it sends the live action `fix-drawing` with `{ drawing, problem }`, where `drawing` is its `label`. The button is
-  there when MoonVane stopped the drawing too.
+  there when MoonVane stopped the drawing too. Until you press it Claude hears nothing, and Claude is told so.
 - **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, 0.8 of a processor core over time, and 10 seconds
   of slowing the whole window. An endless loop goes past the second after 10 seconds, and a short rest doesn't start the
   count over. MoonVane ends a drawing that goes past one of the last three, says so in its place and offers Start again.
 - **Canvas:** the `2d` context only. WebGL and WebGPU aren't there, and a canvas counts as the drawing's own memory
   ([decision 1979](../decisions/1979-a-drawing-keeps-its-pictures-in-its-own-process.md)).
 
-A page starts over when its text changes, and not when anything else in the surface does.
+A page starts over when its text changes, and not when anything else in the surface does. Hiding the stage or looking at
+another surface leaves it as it was: the stage keeps the last four surfaces with a `sandbox` that were shown in the page,
+unseen, and the dock does the same with its own. It starts over when its surface is older than that, when it moves between
+the stage and the dock, or when its dock is collapsed.
 
 ## Actions and expressions
 

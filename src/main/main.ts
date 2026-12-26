@@ -570,8 +570,11 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
     settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
       for (const other of all.list()) trust(other.id);
     });
-  // It may have been starting as you trusted one, with the folders from before.
-  if (msg.type === "ready") trust(id);
+  // It may have been starting as you trusted one, with the folders from before, or as you changed a setting.
+  if (msg.type === "ready") {
+    trust(id);
+    all.send(id, { type: "code-drawings", on: settingsStore.current.codeDrawings });
+  }
   if (msg.type === "sent") plans.messageSent(id, msg.text);
   if (msg.type === "phase-done") plans.calledDone(id);
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
@@ -775,7 +778,7 @@ const drawingGuard = new DrawingGuard({
   running: runningDrawings,
   end: (pid) => process.kill(pid, "SIGKILL"),
   onEnd: (host, why) => {
-    if (why !== "crashed") log.warn(`ended a drawing with code: ${why}`);
+    if (why !== "crashed") log.warn(`ended a drawing with code: ${typeof why === "string" ? why : "left"}`);
     if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ENDED, host, why);
   },
   askFrames: () => {
@@ -880,6 +883,12 @@ const createWindow = (url: string): BrowserWindow => {
     const drawing = frame?.parent;
     if (!drawing || !isDrawing(drawing.url)) return;
     drawingGuard.stop(new URL(drawing.url).host, drawing.osProcessId, "frame");
+  });
+  // Wherever it goes, that is stopped, and leaves Chromium's error page or nothing in its place. Not `will-frame-navigate`:
+  // that isn't told of an address that the window's own policy refuses first.
+  w.webContents.on("did-start-navigation", ({ frame, url: address, isSameDocument }) => {
+    if (isSameDocument || !frame || !isDrawing(frame.url)) return;
+    drawingGuard.left(new URL(frame.url).host, address);
   });
   return w;
 };
@@ -1406,6 +1415,9 @@ const settingsStore = new MainSettings({
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
     limits: () => limits.look(),
+    codeDrawings: (on) => {
+      for (const { id } of sessions?.list() ?? []) sessions?.send(id, { type: "code-drawings", on });
+    },
   },
   onZoomed: (factor) => windows.placeTrafficLights(factor),
   onSettingsChanged: () => {

@@ -41,7 +41,7 @@ function PinButton({ pin, number, state }: { pin: DraftPin; number: number; stat
 }
 
 /** What keeps its own click in Comment mode. */
-const KEEPS_CLICK = ".kd-surf-pin, .kd-surf-line-btn, .kd-surf-source-link";
+const KEEPS_CLICK = ".kd-surf-pin, .kd-surf-cover, .kd-surf-line-btn, .kd-surf-source-link";
 
 /**
  * In Comment mode, turns a mouse click anywhere on the frame into a pin there, before the mockup's own controls get it.

@@ -326,7 +326,12 @@ describe("a surface with feeds in a session", () => {
       clock,
       onHostMsg: (msg) => port.postMessage(msg),
     });
-    connectHostPort(hub, port, { plan: () => undefined, context: () => undefined, trusted: () => undefined });
+    connectHostPort(hub, port, {
+      plan: () => undefined,
+      context: () => undefined,
+      trusted: () => undefined,
+      codeDrawings: () => undefined,
+    });
     const asks = () => asked.filter((m) => m.type === "feed");
     const data = () => hub.surfaces.broker.snapshot()[0]?.data;
 
