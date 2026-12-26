@@ -90,6 +90,7 @@ import type { PhaseDone } from "../main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../main/plans/plans.js";
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
+import type { SessionPullTarget } from "../main/pulls/session-pull.js";
 import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
 import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -831,7 +832,7 @@ export type ItemsBridge = {
   /** The item's last changes, or those `before` the first one that is known. */
   history(item: WorkItemKey, before: number | null): Promise<ItemHistory>;
   /** Has Claude draft your reply to the discussion of an item read before; rejects with why not. Nothing is sent. */
-  draft(item: WorkItemKey): Promise<ReplyDraft>;
+  draft(item: WorkItemKey, anyway?: boolean): Promise<ReplyDraft>;
   /** Has Claude sum up its discussion, up to and with the comment `upTo`; null when Settings has it read none. */
   sumUp(item: WorkItemKey, upTo: number): Promise<Summary | null>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
@@ -879,7 +880,12 @@ export type FollowsBridge = {
  * `folder`: for a build, its repository's local checkout in Settings; for an item, where a session was last started from
  * one of the same project. Null when there is none, or it is gone. `discussions`: Settings' say on whether Claude reads what people wrote under an item.
  */
-export type ItemStart = { folder: string | null; discussions: boolean };
+export type ItemStart = {
+  folder: string | null;
+  discussions: boolean;
+  /** Azure DevOps MCP servers configured in the user's own Claude Code setup, when any. */
+  adoTools?: string[];
+};
 
 /** All items of the project of the team you follow, for the main window (plan DO9). */
 export type SearchBridge = {
@@ -1028,4 +1034,11 @@ export type PullsBridge = {
    * change, `onError` if main can't be asked; returns an unsubscribe.
    */
   onRepoCheckouts(fn: (checkouts: Record<string, string>) => void, onError: (err: Error) => void): () => void;
+  /** The pushed non-default Azure DevOps branch a local session can open a draft pull request from; null when ineligible. */
+  sessionTarget(sessionId: string): Promise<SessionPullTarget | null>;
+  /** Opens a draft pull request on Azure DevOps from a local session's pushed branch, as you. */
+  openSessionPull(
+    sessionId: string,
+    text: PullText,
+  ): Promise<{ id: number; organization: string; repositoryId: string }>;
 };

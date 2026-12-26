@@ -1,0 +1,27 @@
+/* The sheet that opens a draft pull request from a local session's pushed branch. */
+.kd-session-pull {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.kd-session-pull > dt:has(+ dd > .kd-session-pull-field) {
+  padding-top: var(--space-2);
+}
+.kd-session-pull-field {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: var(--text-md) / var(--leading-read) var(--font-ui);
+}
+.kd-session-pull-field:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-session-pull textarea.kd-session-pull-field {
+  min-height: calc(5lh + 2 * var(--space-2));
+  max-height: calc(14lh + 2 * var(--space-2));
+  resize: vertical;
+}

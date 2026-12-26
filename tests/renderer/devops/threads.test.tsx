@@ -609,6 +609,24 @@ describe("Claude's draft", () => {
       "Claude's draft, written before the last comment. Only you see it.",
     );
   });
+
+  it("leaves the reply field empty with a quiet note when nothing waits, and drafts on Draft anyway", async () => {
+    const draft = vi.fn<(item?: unknown, anyway?: boolean) => Promise<ReplyDraft>>();
+    draft
+      .mockResolvedValueOnce({ after: 2, text: null, why: "Your last reply already answered Anna.", from: null })
+      .mockResolvedValueOnce({ after: 2, text: "Pushing the PR shortly.", from: null });
+    await drafting(draft);
+    const note = (await screen.findByText(/Nothing waits for you\./)).closest("[role=status]");
+    expect(note?.textContent).toContain("Nothing waits for you. Your last reply already answered Anna.");
+    expect(field().value).toBe("");
+    // Post stays disabled while the field is empty, and Draft with Claude is replaced by Draft anyway.
+    expect(screen.queryByRole("button", { name: /^Draft with Claude/ })).toBeNull();
+    const post = screen.getByRole<HTMLButtonElement>("button", { name: /^Post to #1/ });
+    expect(post.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Draft anyway" }));
+    expect(await screen.findByText("Pushing the PR shortly.")).toBeTruthy();
+    expect(draft).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1 }), true);
+  });
 });
 
 describe("a long discussion", () => {

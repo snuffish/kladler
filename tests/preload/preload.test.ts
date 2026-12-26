@@ -654,5 +654,14 @@ describe("preload settings.onOpen and errors.dismiss", () => {
 
     void env.bridge.settings.clearRepoCheckout("contoso/r1");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:set", args: ["clearRepoCheckout", "contoso/r1"] });
+
+    void env.bridge.pulls.sessionTarget("s1");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:session-target", args: ["s1"] });
+
+    void env.bridge.pulls.openSessionPull("s1", { title: "Fix", description: "Details" });
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "pulls:session-open",
+      args: ["s1", { title: "Fix", description: "Details" }],
+    });
   });
 });

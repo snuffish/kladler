@@ -114,7 +114,8 @@ To change anything else, such as who has it, press **Open in Azure DevOps**.
 What you have written stays with the item, on its page and in **Threads**, until you send it or quit MoonVane.
 
 **Draft with Claude** (D in **Threads**) has Claude write the reply, from the item and, when you let Claude read it, the code
-of its open pull request. Only you see the draft. Press E to edit it, and ⌘↵ to send it the same way as your own words.
+of its open pull request. Only you see the draft. When nothing waits for you, the reply box stays empty and a quiet note
+above it says why, with **Draft anyway** if you still want a follow-up. Press E to edit a draft, and ⌘↵ to send it the same way as your own words.
 To stop drafts, turn off **Discussions** in Settings › Accounts.
 
 In **Threads**, a discussion of more than ten comments shows its last ones, and what Claude makes of the earlier ones in a few
@@ -188,8 +189,9 @@ waits until it is ready.
 If only some of it went out, the card says which, and **Try again** sends the rest. To never be asked, pick **Never**
 under **Pull requests and their tasks** in Settings › Accounts.
 
-Claude gets no way to change anything in Azure DevOps. To never give it discussions, turn off **Discussions** in
-Settings › Accounts.
+MoonVane itself gives Claude no access to Azure DevOps. If your own Claude Code setup has Azure DevOps tools (such as an
+MCP server or the Azure CLI), they stay available by default, and the start panel offers a toggle to turn off detected
+Azure DevOps MCP tools for that session. To never give Claude discussions, turn off **Discussions** in Settings › Accounts.
 
 ## Follow your team's sprint
 

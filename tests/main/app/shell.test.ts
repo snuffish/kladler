@@ -188,6 +188,18 @@ describe("shell.ts", () => {
     expect(modeOf(undefined)).toBeNull();
     expect(modeOf("auto")).toBe("auto");
     expect(() => modeOf("bypassPermissions")).toThrow(/must be one of/);
+    expect(
+      argsOf([], {
+        resume: null,
+        mode: null,
+        model: null,
+        from: null,
+        readOnly: false,
+        coordinator: false,
+        startedByCoordinator: false,
+        disallowedTools: ["mcp__ado", "mcp__ado__*"],
+      }),
+    ).toEqual(["--disallow-tool", "mcp__ado", "--disallow-tool", "mcp__ado__*"]);
   });
 
   it("keeps only vc's origin in the window and hands http(s) links out", () => {

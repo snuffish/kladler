@@ -179,6 +179,7 @@ describe("servePulls IPC handlers", () => {
       post: vi.fn<() => Promise<PostOutcome>>(async () => ({ posted: 1, settled: 0, error: null, unsure: false })),
       viewedFiles: vi.fn(() => [{ path: "src/a.ts", blob: "a1" }]),
       markViewed: vi.fn(async () => {}),
+      openDraft: vi.fn(async () => ({ pull: { organization: "contoso", repositoryId: "r1", id: 1 }, already: false })),
     };
     const repoFileLink = vi.fn(() => "antigravity://file/repo/src/a.ts:10");
     const repoCheckouts = vi.fn(() => ({ "contoso/repo-1": checkoutDir }));

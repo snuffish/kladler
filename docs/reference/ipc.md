@@ -217,6 +217,8 @@ sending to the page, which listens with `on`.
 | `pulls:open-file` | ask | `pulls.openFile(repoKey, path, line)` | Opens a file in a repository's local checkout in Antigravity, at a line; refused when no checkout is set or the path leads outside it. |
 | `pulls:repo-checkouts` | ask | `pulls.onRepoCheckouts(fn, onError)` | Configured local checkout folders for Azure DevOps repositories, once. |
 | `pulls:repo-checkouts-changed` | push | `pulls.onRepoCheckouts(fn, onError)` | Those checkouts again after Settings › Accounts changes one. |
+| `pulls:session-target` | ask | `pulls.sessionTarget(sessionId)` | The pushed non-default Azure DevOps branch a local session can open a draft pull request from, or null when ineligible or one is already open. |
+| `pulls:session-open` | ask | `pulls.openSessionPull(sessionId, text)` | Opens a draft pull request on Azure DevOps from a local session's pushed branch, as you; posted only on Open pull request in the sheet. |
 
 ## Handoffs
 
