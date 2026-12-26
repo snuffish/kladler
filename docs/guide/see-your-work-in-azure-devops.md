@@ -189,8 +189,9 @@ waits until it is ready.
 If only some of it went out, the card says which, and **Try again** sends the rest. To never be asked, pick **Never**
 under **Pull requests and their tasks** in Settings › Accounts.
 
-Claude gets no way to change anything in Azure DevOps. To never give it discussions, turn off **Discussions** in
-Settings › Accounts.
+MoonVane itself gives Claude no access to Azure DevOps. If your own Claude Code setup has Azure DevOps tools (such as an
+MCP server or the Azure CLI), they stay available by default, and the start panel offers a toggle to turn off detected
+Azure DevOps MCP tools for that session. To never give Claude discussions, turn off **Discussions** in Settings › Accounts.
 
 ## Follow your team's sprint
 

@@ -37,3 +37,25 @@
 .kd-start-parts strong + span {
   overflow-wrap: anywhere;
 }
+.kd-start-warn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-2);
+  background: var(--waiting-surface);
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-start-warn > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-start-warn strong {
+  color: var(--waiting);
+}
+.kd-start-warn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

@@ -879,7 +879,12 @@ export type FollowsBridge = {
  * `folder`: for a build, its repository's local checkout in Settings; for an item, where a session was last started from
  * one of the same project. Null when there is none, or it is gone. `discussions`: Settings' say on whether Claude reads what people wrote under an item.
  */
-export type ItemStart = { folder: string | null; discussions: boolean };
+export type ItemStart = {
+  folder: string | null;
+  discussions: boolean;
+  /** Azure DevOps MCP servers configured in the user's own Claude Code setup, when any. */
+  adoTools?: string[];
+};
 
 /** All items of the project of the team you follow, for the main window (plan DO9). */
 export type SearchBridge = {
