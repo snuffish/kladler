@@ -979,6 +979,7 @@ it("says in the row why an old item can't be moved, and asks nothing of a row yo
   items.states.mockResolvedValueOnce([{ name: "Done", category: "finished" }]);
   fireEvent.keyDown(row(), { key: "x" });
   await vi.waitFor(async () => expect(await why()).toBe("Nothing was sent. It is Done already."));
+  items.read.mockResolvedValue({ ...OLD_ITEM, assigned: null });
   items.sprints.mockResolvedValueOnce([]);
   fireEvent.keyDown(row(), { key: "b" });
   await vi.waitFor(async () => expect(await why()).toContain("of another project than the team you follow"));
@@ -986,6 +987,15 @@ it("says in the row why an old item can't be moved, and asks nothing of a row yo
   items.sprints.mockResolvedValueOnce([{ kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" }]);
   fireEvent.keyDown(row(), { key: "b" });
   await vi.waitFor(async () => expect(await why()).toContain("It is in the backlog already."));
+
+  // When it is yours in the backlog (or another project), B asks to take you off it.
+  items.read.mockResolvedValue(OLD_ITEM);
+  items.sprints.mockResolvedValueOnce([{ kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" }]);
+  fireEvent.keyDown(row(), { key: "b" });
+  const sheet = await screen.findByRole("dialog", { name: "Take you off #4" });
+  expect(within(sheet).getByRole("button", { name: /^Send 1 change/ })).toBeTruthy();
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
   items.read.mockResolvedValue(OLD_ITEM);
   fireEvent.keyDown(row(), { key: "b" });
