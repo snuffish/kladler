@@ -12,6 +12,8 @@ import {
   feedMsgOf,
   followMsgOf,
   type HostMsg,
+  type PhaseDoneReplyMsg,
+  phaseDoneReplyMsgOf,
   proposedMsgOf,
   type RateLimit,
   sayMsgOf,
@@ -79,7 +81,12 @@ function speaks(hub: SessionHub, data: unknown): boolean {
 }
 
 /** What the host itself does with what main sends. */
-type HostHears = { plan: () => void; context: (msg: ContextMsg) => void; trusted: (msg: TrustedMsg) => void };
+type HostHears = {
+  plan: () => void;
+  context: (msg: ContextMsg) => void;
+  trusted: (msg: TrustedMsg) => void;
+  phaseDoneReply?: (msg: PhaseDoneReplyMsg) => void;
+};
 
 /** Hands the host what is for it rather than for the hub; false for anything else. */
 function reaches(on: HostHears, data: unknown): boolean {
@@ -89,7 +96,9 @@ function reaches(on: HostHears, data: unknown): boolean {
   if (trusted) on.trusted(trusted);
   const context = contextMsgOf(data);
   if (context) on.context(context);
-  return plan || trusted !== null || context !== null;
+  const phaseDoneReply = phaseDoneReplyMsgOf(data);
+  if (phaseDoneReply) on.phaseDoneReply?.(phaseDoneReply);
+  return plan || trusted !== null || context !== null || phaseDoneReply !== null;
 }
 
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
@@ -122,7 +131,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg`, `PhaseDoneReplyMsg` and `plan` messages.
  */
 export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears): void {
   let reported = 0;

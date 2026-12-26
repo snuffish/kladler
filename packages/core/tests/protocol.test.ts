@@ -5,6 +5,7 @@ import {
   coordinatedMsgOf,
   feedMsgOf,
   hostMsgOf,
+  phaseDoneReplyMsgOf,
   poolHostMsgOf,
   poolMainMsgOf,
   proposedMsgOf,
@@ -27,6 +28,31 @@ describe("protocol edge parsers", () => {
     const call = { name: "Bash", description: "Run the tests" };
     expect(hostMsgOf({ type: "doing", call })).toEqual({ type: "doing", call });
     expect(hostMsgOf({ type: "phase-done" })).toEqual({ type: "phase-done" });
+    expect(hostMsgOf({ type: "phase-done", ask: 3 })).toEqual({ type: "phase-done", ask: 3 });
+    expect(hostMsgOf({ type: "phase-done", ask: "3" })).toBeNull();
+    expect(phaseDoneReplyMsgOf({ type: "phase-done-reply", ask: 1, ok: true })).toEqual({
+      type: "phase-done-reply",
+      ask: 1,
+      ok: true,
+    });
+    const refused = {
+      type: "phase-done-reply",
+      ask: 2,
+      ok: false,
+      phase: 2,
+      name: "Checkout screens",
+      file: "docs/plan.md",
+      open: ["Cart", "Pay"],
+    };
+    expect(phaseDoneReplyMsgOf({ ...refused, extra: 1 })).toEqual(refused);
+    for (const bad of [
+      null,
+      { type: "phase-done-reply", ask: "1", ok: true },
+      { ...refused, open: [1] },
+      { ...refused, phase: "2" },
+    ]) {
+      expect(phaseDoneReplyMsgOf(bad)).toBeNull();
+    }
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "sent", text: "Do phase 2" })).toEqual({ type: "sent", text: "Do phase 2" });
     expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });

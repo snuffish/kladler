@@ -57,6 +57,10 @@ type RanPhase = {
   order?: number;
 };
 
+/** Result of checking Claude's `phase_done` call against the plan file's checkboxes. */
+export type PhaseDoneOutcome =
+  { ok: true; ended: boolean } | { ok: false; phase: number; name: string; file: string; open: string[] };
+
 /**
  * What a session's plan strip shows: the plan file as the session's folder names it, its phases as the file has them
  * now, and the phase this session runs. `error` says why the file can't be read now; the phases are from the last
@@ -637,33 +641,49 @@ export class Plans {
   }
 
   /**
-   * Claude called `phase_done` in a session: its phase ends now unless it was already observed ticked. A phase the
-   * file doesn't tick yet re-runs its checks when the file ticks it, while post-phase progression still runs once.
+   * Claude called `phase_done` in a session: refuses if the phase still has open checkboxes in the plan file (returning
+   * them so Claude can finish and tick them), otherwise ends the phase.
    */
-  calledDone(id: string): boolean {
+  async calledDone(id: string): Promise<PhaseDoneOutcome> {
     const running = this.#running.get(id);
     if (!running) {
       this.#deps.log.warn(`session ${id} called phase_done but runs no plan`);
-      return false;
+      return { ok: true, ended: false };
     }
     if (running.joined && !running.joined.sent) {
       // Claude hasn't had the phase's message, so what it finished is what it did before.
       this.#deps.log.info(`session ${id} called phase_done for work before phase ${running.phase}`);
-      return false;
+      return { ok: true, ended: false };
     }
-    if (this.#lost(id, running)) {
-      this.#deps.log.info(
-        `session ${id} called phase_done for phase ${running.phase}, which another session took over`,
-      );
-      return false;
+    if (this.#isStopped(id) || this.#lost(id, running)) {
+      this.#deps.log.info(`session ${id} called phase_done for phase ${running.phase}, which is stopped or taken over`);
+      return { ok: true, ended: false };
+    }
+    // Sync the followed plan through its serialized queue so `followed.plan` and phase identity are current before checking boxes.
+    await this.#syncFile(running.run.file);
+    // Session may have stopped, closed, or lost the phase while the plan file was read.
+    if (this.#isStopped(id) || this.#running.get(id) !== running || this.#lost(id, running)) {
+      return { ok: true, ended: false };
     }
     const state = this.#phaseState(running.run.file, running.phase, running.name);
-    if (state.ticked) return true;
-    const plan = this.#followed.get(running.run.file)?.plan;
+    if (state.ticked) return { ok: true, ended: true };
+    const plan = this.#followed.get(running.run.file)?.plan ?? null;
     const own = plan ? locatePhase(running, null, plan.phases) : null;
+    if (own && !own.done && own.open.length > 0) {
+      this.#deps.log.info(
+        `session ${id} called phase_done for phase ${own.number} with ${own.open.length} open checkbox(es)`,
+      );
+      return {
+        ok: false,
+        phase: own.number,
+        name: own.name,
+        file: relative(running.run.cwd, running.run.file),
+        open: own.open,
+      };
+    }
     if (own?.done) state.ticked = true;
     this.#endPhase(id, running, state);
-    return true;
+    return { ok: true, ended: true };
   }
 
   /**
@@ -1247,13 +1267,7 @@ export class Plans {
     try {
       followed.watcher = watch(dirname(file), (_event, name) => {
         if (name !== basename(file)) return;
-        // Serialize read + remap per file so bursty editor saves never compare against a stale snapshot.
-        followed.reading = followed.reading.then(async () => {
-          if (this.#followed.get(file) !== followed) return;
-          const before = followed.plan;
-          await this.#read(file);
-          this.#edited(file, before);
-        });
+        void this.#syncFile(file);
       });
       followed.watcher.on("error", (err) => this.#deps.onRunError(err));
     } catch (err) {
@@ -1263,6 +1277,19 @@ export class Plans {
     }
     followed.reading = this.#read(file);
     await followed.reading;
+  }
+
+  /** Serializes read + remap per file so bursty editor saves and `phase_done` never compare against a stale snapshot. */
+  #syncFile(file: string): Promise<void> {
+    const followed = this.#followed.get(file);
+    if (!followed) return Promise.resolve();
+    followed.reading = followed.reading.then(async () => {
+      if (this.#followed.get(file) !== followed) return;
+      const before = followed.plan;
+      await this.#read(file);
+      this.#edited(file, before);
+    });
+    return followed.reading;
   }
 
   async #read(file: string): Promise<void> {
@@ -1360,12 +1387,20 @@ export class Plans {
       if (plan) this.#replan(id, shrank);
       const now = located?.get(id);
       // Only a phase present now and not already done before can end: a half-written file can read without it.
-      if (!now?.done || wasDone.get(id) === true || this.#lost(id, running)) continue;
+      if (!now?.done || wasDone.get(id) === true || this.#lost(id, running) || this.#isStopped(id)) continue;
       const state = this.#phaseState(file, running.phase, running.name);
       if (state.ticked) continue;
       state.ticked = true;
       this.#endPhase(id, running, state);
     }
+  }
+
+  #isStopped(id: string): boolean {
+    const info = this.#deps
+      .sessions()
+      ?.list()
+      .find((s) => s.id === id);
+    return !info || info.state === "stopped" || info.stoppedAt !== undefined;
   }
 
   /**
