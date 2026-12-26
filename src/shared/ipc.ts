@@ -421,12 +421,17 @@ export type PlanBridge = {
     model?: string,
     item?: SessionItem,
     file?: string | null,
+    commitEachPhase?: boolean,
   ): Promise<{ id: string; message: string } | null>;
   /**
    * Run a phase: has open session `session` run the next phase of the plan `file`, or of one the user picks when it is
    * null, in its own folder. Resolves with the message to send it; null when the user cancels.
    */
-  runIn(session: string, file: string | null): Promise<{ id: string; message: string } | null>;
+  runIn(
+    session: string,
+    file: string | null,
+    commitEachPhase?: boolean,
+  ): Promise<{ id: string; message: string } | null>;
   /**
    * Saves a plan written by hand as a new file in `cwd`'s `docs/plans/`, which git doesn't see, or over `file`, one this
    * saved before; resolves with the file, for `run`.

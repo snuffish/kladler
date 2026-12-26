@@ -375,9 +375,21 @@ const bridge: MoonVaneBridge = {
   },
   plan: {
     open: (cwd) => ipcRenderer.invoke("plan:open", cwd),
-    run: (cwd, mode, model, item, file) =>
-      ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null, item: item ?? null, file }),
-    runIn: (session, file) => ipcRenderer.invoke("plan:run", { session, file }),
+    run: (cwd, mode, model, item, file, commitEachPhase) =>
+      ipcRenderer.invoke("plan:run", {
+        cwd,
+        mode: mode ?? null,
+        model: model ?? null,
+        item: item ?? null,
+        file,
+        ...(commitEachPhase === undefined ? {} : { commitEachPhase }),
+      }),
+    runIn: (session, file, commitEachPhase) =>
+      ipcRenderer.invoke("plan:run", {
+        session,
+        file,
+        ...(commitEachPhase === undefined ? {} : { commitEachPhase }),
+      }),
     save: (cwd, draft, file) => ipcRenderer.invoke("plan:save", cwd, draft, file),
     ending: (cwd) => ipcRenderer.invoke("plan:ending", cwd),
     draft: (cwd, goal) => ipcRenderer.invoke("plan:draft", cwd, goal),

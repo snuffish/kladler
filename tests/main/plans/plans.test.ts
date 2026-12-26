@@ -2767,4 +2767,54 @@ describe("Plans", () => {
       await hAutoFail.cleanup();
     });
   });
+
+  describe("phase commit choice (PL9)", () => {
+    it("tells Claude to commit or leave uncommitted, persists the choice, and carries it to later phases and PhaseDone", async () => {
+      const hCommit = makeHarness({ phaseEnd: "ask" });
+      const first = await hCommit.plans.run({ cwd: hCommit.cwd, commitEachPhase: true });
+      expect(first?.message).toContain("commit this phase's own changes locally");
+      await hCommit.learn("1", CLAUDE);
+      expect((await hCommit.plans.open(hCommit.cwd))[0]?.commitEachPhase).toBe(true);
+
+      // Phase 2 started via handoff inherits commitEachPhase: true.
+      writeFileSync(hCommit.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await hCommit.plans.calledDone("1");
+      await hCommit.untilPhaseDones(1);
+      expect(hCommit.phaseDones[0]?.[1]?.commitEachPhase).toBe(true);
+      const written = await hCommit.plans.writeHandoff("1");
+      const next = await hCommit.plans.startHandoff(written.file, null, null);
+      expect(next.message).toContain("commit this phase's own changes locally");
+
+      // Reloaded plans.json preserves commitEachPhase.
+      const reloaded = hCommit.makePlans();
+      await reloaded.load();
+      expect((await reloaded.open(hCommit.cwd))[0]?.commitEachPhase).toBe(true);
+
+      // Updating commitEachPhase on an existing run persists across reload.
+      await hCommit.plans.run({ cwd: hCommit.cwd, session: "2", file: hCommit.plan, commitEachPhase: false });
+      const reloadedAfterChange = hCommit.makePlans();
+      await reloadedAfterChange.load();
+      expect((await reloadedAfterChange.open(hCommit.cwd))[0]?.commitEachPhase).toBe(false);
+
+      // Non-boolean commitEachPhase is rejected at the IPC edge.
+      await expect(hCommit.plans.run({ cwd: hCommit.cwd, commitEachPhase: "yes" })).rejects.toThrow(
+        "commitEachPhase must be a boolean",
+      );
+      await hCommit.cleanup();
+
+      // Leave uncommitted: prompt says not to commit and PhaseDone carries commitEachPhase: false.
+      const hLeave = makeHarness({ phaseEnd: "ask" });
+      const leaveFirst = await hLeave.plans.run({ cwd: hLeave.cwd, commitEachPhase: false });
+      expect(leaveFirst?.message).toContain("leave your changes uncommitted");
+      await hLeave.learn("1", CLAUDE);
+      writeFileSync(hLeave.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await hLeave.plans.calledDone("1");
+      await hLeave.untilPhaseDones(1);
+      expect(hLeave.phaseDones[0]?.[1]?.commitEachPhase).toBe(false);
+      const leaveWritten = await hLeave.plans.writeHandoff("1");
+      const leaveNext = await hLeave.plans.startHandoff(leaveWritten.file, null, null);
+      expect(leaveNext.message).toContain("leave your changes uncommitted");
+      await hLeave.cleanup();
+    });
+  });
 });

@@ -12,6 +12,7 @@ import { errorText } from "../error-text.js";
 import { type Next, StartsWith } from "../handoff/StartsWith.js";
 import { Working } from "../handoff/Working.js";
 import { modKey } from "../keys.js";
+import { CommitChoice } from "../session-menu/CommitChoice.js";
 import { type FromSession, RunIn, type RunPlace } from "../session-menu/RunIn.js";
 import { AskClaude } from "./AskClaude.js";
 import { type Changing, useChanging } from "./changing.js";
@@ -132,10 +133,12 @@ function Side(
     session: FromSession | null;
     where: RunPlace;
     setWhere: (where: RunPlace) => void;
+    commitEachPhase: boolean;
+    setCommitEachPhase: (commitEachPhase: boolean) => void;
     busy: boolean;
   } & Omit<Parameters<typeof StartsWith>[0], "title">,
 ) {
-  const { goal, ending, session, where, setWhere, busy, ...starts } = props;
+  const { goal, ending, session, where, setWhere, commitEachPhase, setCommitEachPhase, busy, ...starts } = props;
   return (
     <aside className="kd-handoff-side" aria-label="How the plan runs">
       {goal && (
@@ -146,6 +149,7 @@ function Side(
       )}
       {session && <RunIn session={session} folder={starts.folder} where={where} disabled={busy} set={setWhere} />}
       {where === "new" && <StartsWith title="Phase 1 starts with" {...starts} />}
+      <CommitChoice value={commitEachPhase} disabled={busy} set={setCommitEachPhase} />
       <section className="kd-handoff-next">
         <h3 className="kd-handoff-caps">When a phase is done</h3>
         {ending && <p className="kd-sheet-note">{endText(ending, starts.folder)}</p>}
@@ -260,7 +264,7 @@ export function NewPlanSheet(props: {
   /** Says where the plan went, once Save only has saved it. */
   onSaved: (text: string) => void;
   /** Runs phase 1 of the saved plan, in the session the sheet was opened from or a new one on `next`. */
-  start: (file: string, next: Next, where: RunPlace) => Promise<void>;
+  start: (file: string, next: Next, where: RunPlace, commitEachPhase: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const { mac, folder, from, onClose } = props;
@@ -271,11 +275,12 @@ export function NewPlanSheet(props: {
   const { step, goal, words, drafted, failure } = drafting;
   const [next, setNext] = useState(props.picks);
   const [picked, setPicked] = useState<RunPlace>(from?.where ?? "new");
+  const [commitEachPhase, setCommitEachPhase] = useState(true);
   const where = placeOf(from, picked);
   const [asking, setAsking] = useState<keyof typeof ASKS | null>(null);
   const { file, saved, busy, error, setError, save, start } = useSaving({
     ...{ draft, main, next, save: props.save, onSaved: props.onSaved, onClose },
-    start: (kept, next) => props.start(kept, next, where),
+    start: (kept, next) => props.start(kept, next, where, commitEachPhase),
   });
   const changing = useChanging({
     ...{ editing, words, setWords: drafting.setWords, setError, ask: props.change, cancel: props.cancelDraft },
@@ -357,6 +362,8 @@ export function NewPlanSheet(props: {
               session={from}
               where={where}
               setWhere={setPicked}
+              commitEachPhase={commitEachPhase}
+              setCommitEachPhase={setCommitEachPhase}
               busy={busy !== null}
               next={next}
               defaultModel={props.defaultModel}

@@ -80,6 +80,41 @@ describe("the Phase done card", () => {
     expect(lines().slice(2)).toEqual(["✗Not passed: 1 path uncommitted", "✓Passed: PR 48 open"]);
   });
 
+  it("hides the uncommitted-paths warning when the plan chose Leave uncommitted (PL9)", () => {
+    const { rerender } = render(
+      <PhaseDoneCard
+        done={{ ...done, uncommitted: 4, pull: { number: 48, url: "https://example/pr/48" }, commitEachPhase: false }}
+        now={NOW}
+        mac={true}
+        onWrite={vi.fn()}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(lines()).toEqual([
+      "✓Passed: plan.md ticks phase 2",
+      "✓Passed: Tests passed 1m ago · 212",
+      "✓Passed: PR 48 open",
+    ]);
+    rerender(
+      <PhaseDoneCard
+        done={{ ...done, uncommitted: 4, pull: "none", commitEachPhase: false }}
+        now={NOW}
+        mac={true}
+        onWrite={vi.fn()}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(lines()).toEqual([
+      "✓Passed: plan.md ticks phase 2",
+      "✓Passed: Tests passed 1m ago · 212",
+      "✗Not passed: No pull request open",
+    ]);
+  });
+
   it("says the plan is done after its last phase, and leads to the review instead of a handoff", () => {
     const [onWrite, onReview, onKeep] = [vi.fn(), vi.fn(), vi.fn()];
     render(

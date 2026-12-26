@@ -23,6 +23,8 @@ export type PhaseDone = {
   uncommitted: number;
   pull: OpenPull | "none" | null;
   tokens: number | null;
+  /** False when the plan was started with Leave uncommitted, hiding the uncommitted-paths warning (PL9). */
+  commitEachPhase?: boolean;
 };
 
 type Block = {

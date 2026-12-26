@@ -68,7 +68,7 @@ import type {
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
-import type { PlanView } from "../main/plans/plans.js";
+import type { OpenPlan, PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import {
@@ -204,6 +204,7 @@ const RunningHandoffDialog = lazyView(
   async () => (await import("./handoff/RunningHandoffDialog.js")).RunningHandoffDialog,
 );
 const NewPlanSheet = lazyView(async () => (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet);
+const RunPlanDialog = lazyView(async () => (await import("./session-menu/RunPlanDialog.js")).RunPlanDialog);
 const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
 const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
 const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js")).DevOpsView);
@@ -517,9 +518,10 @@ async function runFromHome(
   { at, first, item }: PlanFrom,
   file: string | null,
   onStarted: (id: string, message: string, images?: ImageInput[]) => void,
+  commitEachPhase?: boolean,
 ): Promise<void> {
   const { text, images } = first;
-  const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined, item, file);
+  const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined, item, file, commitEachPhase);
   if (!run) return;
   onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
   draft.clear();
@@ -548,7 +550,9 @@ function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom 
       goal={from.goal}
       beside={from.first.text}
       notice={notice}
-      start={(file, next) => runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted)}
+      start={(file, next, _where, commitEachPhase) =>
+        runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted, commitEachPhase)
+      }
       onClose={() => {
         onClose();
         draft.focus();
@@ -605,39 +609,70 @@ function HomeView(
   const { views, onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
   const defaultModel = useDefaultModel(onError);
+  const listedPlans = useRef(new Map<string, OpenPlan>());
+  const [confirmPlan, setConfirmPlan] = useState<{ from: PlanFrom; plan: OpenPlan } | null>(null);
   const busy = useSyncExternalStore(views.subscribe, views.getSnapshot)
     .filter((s) => s.ring === "working" || s.ring === "waiting")
     .map((s) => ({ id: s.info.id, name: nameOf(s.info) }));
   return (
-    <Home
-      {...home}
-      covered={covered || newPlan !== null}
-      defaultModel={defaultModel}
-      mac={mac}
-      recent={recent}
-      pickFolder={bridge().pickFolder}
-      readFolder={bridge().folderAt}
-      busy={busy}
-      onStart={async (at, { text, images }, where) => {
-        const id = await startAt(at, home.draft.from?.item ?? undefined, where, text);
-        const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
-        // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
-        const its =
-          where === "coordinate" && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator?.folder : undefined;
-        onStarted(id, its === undefined ? text : pickedFor(its, text), images);
-        home.draft.clear();
-      }}
-      onOpenCloud={async (cwd, task) => {
-        const id = await bridge().cloud.start(cwd, task);
-        home.draft.clear();
-        onCloud(id);
-      }}
-      openPlans={bridge().plan.open}
-      onRunPlan={(at, first, file) =>
-        runFromHome(home.draft, { at, first, item: home.draft.from?.item ?? undefined }, file, onStarted)
-      }
-      onReview={async (at) => onReview(await startAt(at))}
-    />
+    <>
+      <Home
+        {...home}
+        covered={covered || newPlan !== null || confirmPlan !== null}
+        defaultModel={defaultModel}
+        mac={mac}
+        recent={recent}
+        pickFolder={bridge().pickFolder}
+        readFolder={bridge().folderAt}
+        busy={busy}
+        onStart={async (at, { text, images }, where) => {
+          const id = await startAt(at, home.draft.from?.item ?? undefined, where, text);
+          const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
+          // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
+          const its =
+            where === "coordinate" && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator?.folder : undefined;
+          onStarted(id, its === undefined ? text : pickedFor(its, text), images);
+          home.draft.clear();
+        }}
+        onOpenCloud={async (cwd, task) => {
+          const id = await bridge().cloud.start(cwd, task);
+          home.draft.clear();
+          onCloud(id);
+        }}
+        openPlans={async (cwd) => {
+          const list = await bridge().plan.open(cwd);
+          for (const p of list) listedPlans.current.set(p.file, p);
+          return list;
+        }}
+        onRunPlan={async (at, first, file) => {
+          const from: PlanFrom = { at, first, item: home.draft.from?.item ?? undefined };
+          const listed = file ? listedPlans.current.get(file) : undefined;
+          if (listed && listed.commitEachPhase === undefined) {
+            setConfirmPlan({ from, plan: listed });
+            return;
+          }
+          await runFromHome(home.draft, from, file, onStarted, listed?.commitEachPhase);
+        }}
+        onReview={async (at) => onReview(await startAt(at))}
+      />
+      {confirmPlan && (
+        <Suspense fallback={null}>
+          <RunPlanDialog
+            folder={folderName(confirmPlan.from.at.cwd)}
+            cwd={confirmPlan.from.at.cwd}
+            plan={confirmPlan.plan}
+            mac={mac}
+            onStart={(commitEachPhase) =>
+              runFromHome(home.draft, confirmPlan.from, confirmPlan.plan.file, onStarted, commitEachPhase)
+            }
+            onClose={() => {
+              setConfirmPlan(null);
+              home.draft.focus();
+            }}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }
 
@@ -1309,13 +1344,13 @@ type AfterRun = {
 async function runFromSession(
   { id, cwd }: Pick<SessionInfo, "id" | "cwd">,
   file: string | null,
-  { where, mode, model }: Next & { where: RunPlace },
+  { where, mode, model, commitEachPhase }: Next & { where: RunPlace; commitEachPhase?: boolean | undefined },
   { onJoined, onStarted }: AfterRun,
 ): Promise<boolean> {
   const { plan } = bridge();
   const ran = await (where === "this"
-    ? plan.runIn(id, file)
-    : plan.run(cwd, mode ?? undefined, model ?? undefined, undefined, file));
+    ? plan.runIn(id, file, commitEachPhase)
+    : plan.run(cwd, mode ?? undefined, model ?? undefined, undefined, file, commitEachPhase));
   if (ran) (where === "this" ? onJoined : onStarted)(ran.id, ran.message);
   return ran !== null;
 }
@@ -1346,7 +1381,9 @@ function RunningPhase(
         goal=""
         beside=""
         notice={notice}
-        start={async (file, next, where) => void (await runFromSession(planning, file, { ...next, where }, after))}
+        start={async (file, next, where, commitEachPhase) =>
+          void (await runFromSession(planning, file, { ...next, where, commitEachPhase }, after))
+        }
         onClose={() => setPlanning(null)}
       />
     );
@@ -1358,7 +1395,9 @@ function RunningPhase(
         {...fromSession(session)}
         folder={folderName(cwd)}
         read={() => bridge().plan.open(cwd)}
-        run={(file, where) => runFromSession(session.info, file, { ...OWN, where }, after)}
+        run={(file, where, commitEachPhase) =>
+          runFromSession(session.info, file, { ...OWN, where, commitEachPhase }, after)
+        }
         onNew={(where) => {
           setPlanning({ id: session.info.id, cwd, where });
           onClose();
