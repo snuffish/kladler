@@ -121,3 +121,72 @@ it("reads what changed since a time, finished items too but none that were cut, 
   expect(asked.find((url) => url.includes("/shop/_apis/wit/wiql?"))).toContain("timePrecision=true");
   await expect(readChanged(since, ["down"], "Basic x", get, new Map())).rejects.toThrow("503");
 });
+
+it("reads when a changed item entered its state and who changed it", async () => {
+  const get = (async (url: string, init: RequestInit) => {
+    if (url.includes("/wiql?")) return Response.json({ workItems: [{ id: 1 }, { id: 2 }, { id: 3 }] });
+    if (url.includes("/workitemtypes?")) return Response.json({ value: TYPES.Agile });
+    const body = JSON.parse(String(init.body)) as { fields: string[] };
+    expect(body.fields).toContain("Microsoft.VSTS.Common.StateChangeDate");
+    expect(body.fields).toContain("Microsoft.VSTS.Common.ClosedBy");
+    expect(body.fields).toContain("System.ChangedBy");
+    return Response.json({
+      value: [
+        {
+          id: 1,
+          fields: {
+            "System.TeamProject": "Agile",
+            "System.WorkItemType": "User Story",
+            "System.Title": "Old closed story",
+            "System.State": "Closed",
+            "System.IterationPath": "Agile\\Sprint 1",
+            "System.ChangedDate": "2026-12-26T08:15:00Z",
+            "Microsoft.VSTS.Common.StateChangeDate": "2026-12-01T10:00:00Z",
+            "Microsoft.VSTS.Common.ClosedBy": { id: "me" },
+            "System.ChangedBy": { id: "sara" },
+          },
+        },
+        {
+          id: 2,
+          fields: {
+            "System.TeamProject": "Agile",
+            "System.WorkItemType": "Bug",
+            "System.Title": "Closed by teammate",
+            "System.State": "Closed",
+            "System.IterationPath": "Agile\\Sprint 2",
+            "System.ChangedDate": "2026-12-26T08:00:00Z",
+            "Microsoft.VSTS.Common.StateChangeDate": "2026-12-26T08:00:00Z",
+            "Microsoft.VSTS.Common.ClosedBy": { id: "sara" },
+            "System.ChangedBy": { id: "sara" },
+          },
+        },
+        {
+          id: 3,
+          fields: {
+            "System.TeamProject": "Agile",
+            "System.WorkItemType": "Bug",
+            "System.Title": "Basic-style close without ClosedBy",
+            "System.State": "Closed",
+            "System.IterationPath": "Agile\\Sprint 2",
+            "System.ChangedDate": "2026-12-26T07:50:00Z",
+            "Microsoft.VSTS.Common.StateChangeDate": "2026-12-26T07:50:00Z",
+            "System.ChangedBy": { id: "sara" },
+          },
+        },
+      ],
+    });
+  }) as typeof fetch;
+  const { items } = await readChanged(
+    new Date("2026-12-25T09:00:00Z"),
+    ["shop"],
+    "Basic x",
+    get,
+    new Map(),
+    async () => "me",
+  );
+  expect(items.map(({ id, stateChanged, stateBy, changedBy }) => ({ id, stateChanged, stateBy, changedBy }))).toEqual([
+    { id: 1, stateChanged: "2026-12-01T10:00:00Z", stateBy: "you", changedBy: "other" },
+    { id: 2, stateChanged: "2026-12-26T08:00:00Z", stateBy: "other", changedBy: "other" },
+    { id: 3, stateChanged: "2026-12-26T07:50:00Z", stateBy: "other", changedBy: "other" },
+  ]);
+});
