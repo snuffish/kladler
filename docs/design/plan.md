@@ -1786,6 +1786,40 @@ issue [#1534](https://github.com/snuffish-labs/moonvane/issues/1534). In order.
 - ✓ **QT2.** Write a note on a selection in the chat, and attach it to the message
   ([#1536](https://github.com/snuffish-labs/moonvane/issues/1536)).
 
+## AQ · Ask Claude about code in Review
+
+In a session's Review, ask Claude about the code selected, or about the cursor's line, in a box under it, as a pull
+request's review does. The question is a turn in the session's own chat
+([decision 2008](../decisions/2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md)). Snuffish picked *Under the
+lines, and the session answers* from three drawn directions on 2026-12-26; the boards are `AQ-select`, `AQ-line`,
+`AQ-menu`, `AQ-answer` and `AQ-waits` in [`boards`](boards), and the tracking issue is
+[#1999](https://github.com/snuffish-labs/moonvane/issues/1999). In order; AQ3 to AQ5 wait for
+[#1936](https://github.com/snuffish-labs/moonvane/issues/1936), which changes the same files.
+
+- **AQ0.** The boards, this section and the decision record
+  ([#2000](https://github.com/snuffish-labs/moonvane/issues/2000)).
+
+- **AQ1.** The ask box moves out of `pulls`, so both reviews can use it
+  ([#2001](https://github.com/snuffish-labs/moonvane/issues/2001)).
+
+- **AQ2.** The session's chat shows a question about lines as the place and the words asked
+  ([#2002](https://github.com/snuffish-labs/moonvane/issues/2002)).
+
+- **AQ3.** ⌘L asks about the selection or the cursor's line, in a box under them, boards `AQ-line`, `AQ-answer` and
+  `AQ-waits` ([#2003](https://github.com/snuffish-labs/moonvane/issues/2003)).
+
+- **AQ4.** Start with the mouse: Ask beside Comment and the line's menu, in both reviews, boards `AQ-select` and
+  `AQ-menu` ([#2004](https://github.com/snuffish-labs/moonvane/issues/2004)).
+
+- **AQ5.** Turn into comment, and a box that stays with its code
+  ([#2005](https://github.com/snuffish-labs/moonvane/issues/2005)).
+
+- **AQ6.** The guide page, its pictures and the Tour
+  ([#2006](https://github.com/snuffish-labs/moonvane/issues/2006)).
+
+- **AQ7.** Try it in the built app, in the middle of a turn and after an edit above the lines
+  ([#2007](https://github.com/snuffish-labs/moonvane/issues/2007)).
+
 ## CL · Cloud sessions
 
 Work that goes on with the laptop closed: a cloud session is one that claude.ai runs on a clone from GitHub, on the
