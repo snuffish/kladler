@@ -556,7 +556,12 @@ function tellAlerts(id: string, msg: HostMsg): void {
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "ready") plans.onHostReady(id);
-  if (msg.type === "turn") void reviews.turnStarted(id);
+  if (msg.type === "turn") {
+    void reviews.turnStarted(id);
+    plans.turnStarted(id);
+  }
+  if (msg.type === "failed") plans.turnFailed(id, msg.error);
+  if (msg.type === "interrupted") plans.turnInterrupted(id);
   tellAlerts(id, msg);
   const trust = (to: string) => all.send(to, { type: "trusted", folders: settingsStore.current.trustedFolders });
   // Another session's card may ask about the same settings, such as in a worktree of this repository.
@@ -661,15 +666,19 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         wakes.heard(id, msg);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
         tellPhones(id, msg);
-        if (msg.type === "idle") landings.turnEnded(id);
-        if (msg.type === "idle") doneChecks.turnEnded(id);
-        if (msg.type === "idle") looked.turnEnded(id);
-        if (msg.type === "idle") forecasts.turnEnded(id);
+        if (msg.type === "idle") {
+          plans.turnEnded(id);
+          landings.turnEnded(id);
+          doneChecks.turnEnded(id);
+          looked.turnEnded(id);
+          forecasts.turnEnded(id);
+        }
       },
       badMessage(id, data) {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
       },
-      exited(id) {
+      exited(id, unexpected) {
+        plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
         wakes.exited(id);

@@ -118,7 +118,8 @@ or Esc.
 
 ## When a phase is done
 
-When the plan file ticks every box of this session's phase, or Claude says the phase is done, **Phase done** shows over the
+When the plan file ticks every box of this session's phase, or Claude says the phase is done, MoonVane waits for Claude's
+turn to end so the checks and handoff include any final test run or closing notes, then **Phase done** shows over the
 chat's message box. MoonVane checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
 run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
 that fails has a ✗. A grey ✓ means that tests ran, but their output doesn't say how they went. If Claude says it's done

@@ -96,6 +96,7 @@ type HarnessOptions = {
   failStart?: Error | null;
   failArchive?: Error | null;
   yourPulls?: readonly Pull[] | null;
+  turnWaitMs?: number;
 };
 
 /** Real temp git repo with `docs/plan.md`, temp profile `plans.json`, temp `~/.claude/projects`, and a `Plans` harness. */
@@ -230,6 +231,7 @@ function makeHarness(opts: HarnessOptions = {}) {
       log,
       claudeProjects: projects,
       ...(opts.check ? { check: opts.check } : {}),
+      ...(opts.turnWaitMs === undefined ? {} : { turnWaitMs: opts.turnWaitMs }),
       ...overrides,
     });
 
@@ -1280,6 +1282,176 @@ describe("Plans", () => {
       await h.plans.stop(next.id);
       expect(h.plans.view("1")).toMatchObject({ current: 3, handoffs: [{ number: 3, file: handoff.file }] });
       await h.cleanup();
+    });
+
+    it("waits until Claude's turn ends before checking and writing the handoff, so post-tick phase_done and tests are included", async () => {
+      let seenTranscript = "";
+      const h = makeHarness({
+        phaseEnd: "auto",
+        check: async (_cwd, transcript) => {
+          seenTranscript = transcript;
+          return { branch: "main", commit: "abc1234", uncommitted: 0, tokens: 612_000, tests: null, pull: null };
+        },
+      });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+
+      // Turn starts; Claude ticks the last box mid-turn before calling phase_done and running tests.
+      h.plans.turnStarted("1");
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases[1]?.done).toBe(true));
+      await new Promise((r) => setTimeout(r, 40));
+      // Neither checks nor handoff have run while the turn is still active.
+      expect(h.asked).toHaveLength(0);
+      expect(h.phaseDones).toHaveLength(0);
+      expect(h.phaseNexts).toHaveLength(0);
+
+      // Claude runs tests and calls phase_done before the turn finishes.
+      const transcriptFile = writeTranscript(h.projects, CLAUDE, h.cwd, 612_000);
+      writeFileSync(
+        transcriptFile,
+        `${readFileSync(transcriptFile, "utf8")}${JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "phase_done" }] } })}\n`,
+      );
+      expect(h.plans.calledDone("1")).toBe(true);
+      await new Promise((r) => setTimeout(r, 25));
+      expect(h.asked).toHaveLength(0);
+
+      // Once the turn ends, checks and handoff run against the settled transcript and advance to phase 3.
+      h.plans.turnEnded("1");
+      await h.untilPhaseDones(1);
+      await h.untilPhaseNexts(1);
+      expect(h.asked).toHaveLength(1);
+      expect(seenTranscript).toContain("phase_done");
+      expect(h.phaseNexts[0]).toMatchObject({
+        from: "1",
+        step: "started",
+        message: expect.stringContaining("Do phase 3 of docs/plan.md: Ship it."),
+      });
+      await h.cleanup();
+    });
+
+    it("does not get stuck when a turn fails, is interrupted, exits, or never ends after a phase ticks", async () => {
+      // 1. Failed turn: shows Phase done card and reports failed on phase:next instead of auto-starting or stalling.
+      const failed = makeHarness({ phaseEnd: "auto" });
+      await failed.plans.run({ cwd: failed.cwd });
+      await failed.learn("1", CLAUDE);
+      failed.plans.turnStarted("1");
+      writeFileSync(failed.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await vi.waitFor(() => expect(failed.plans.view("1")?.phases[1]?.done).toBe(true));
+      failed.plans.turnFailed("1", "API overloaded");
+      failed.plans.turnEnded("1");
+      await failed.untilPhaseDones(1);
+      await failed.untilPhaseNexts(1);
+      expect(failed.asked).toHaveLength(0);
+      expect(failed.phaseNexts[0]).toEqual({
+        from: "1",
+        step: "failed",
+        error: "The turn failed before the handoff could be written: API overloaded",
+        file: null,
+      });
+      await failed.cleanup();
+
+      // 2. User interrupted turn: even if a tick/phase_done arrives between interrupted and idle, checks wait for idle and no auto-advance runs.
+      const stopped = makeHarness({ phaseEnd: "auto" });
+      await stopped.plans.run({ cwd: stopped.cwd });
+      await stopped.learn("1", CLAUDE);
+      stopped.plans.turnStarted("1");
+      stopped.plans.turnInterrupted("1");
+      writeFileSync(stopped.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await vi.waitFor(() => expect(stopped.plans.view("1")?.phases[1]?.done).toBe(true));
+      await new Promise((r) => setTimeout(r, 30));
+      expect(stopped.phaseDones).toHaveLength(0);
+      stopped.plans.turnEnded("1");
+      await stopped.untilPhaseDones(1);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(stopped.asked).toHaveLength(0);
+      expect(stopped.phaseNexts).toEqual([]);
+      await stopped.cleanup();
+
+      // 3. Unexpected host crash fails safely; intentional stop/archive exits cleanly with no bogus failure.
+      const crashed = makeHarness({ phaseEnd: "auto" });
+      await crashed.plans.run({ cwd: crashed.cwd });
+      await crashed.learn("1", CLAUDE);
+      crashed.plans.turnStarted("1");
+      writeFileSync(crashed.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await vi.waitFor(() => expect(crashed.plans.view("1")?.phases[1]?.done).toBe(true));
+      crashed.plans.sessionExited("1", true);
+      await crashed.untilPhaseNexts(1);
+      expect(crashed.phaseNexts[0]).toMatchObject({
+        from: "1",
+        step: "failed",
+        error: expect.stringContaining("stopped"),
+        file: null,
+      });
+      await crashed.cleanup();
+
+      const intentional = makeHarness({ phaseEnd: "auto" });
+      await intentional.plans.run({ cwd: intentional.cwd });
+      await intentional.learn("1", CLAUDE);
+      intentional.plans.turnStarted("1");
+      writeFileSync(intentional.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await vi.waitFor(() => expect(intentional.plans.view("1")?.phases[1]?.done).toBe(true));
+      intentional.plans.sessionExited("1", false);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(intentional.phaseNexts).toEqual([]);
+      await intentional.cleanup();
+
+      // 4. Turn never ends: safety timeout shows checks and surfaces a timeout error without spawning a second Claude beside it.
+      const hung = makeHarness({ phaseEnd: "auto", turnWaitMs: 60 });
+      await hung.plans.run({ cwd: hung.cwd });
+      await hung.learn("1", CLAUDE);
+      hung.plans.turnStarted("1");
+      writeFileSync(hung.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await vi.waitFor(() => expect(hung.plans.view("1")?.phases[1]?.done).toBe(true));
+      await hung.untilPhaseDones(1);
+      await hung.untilPhaseNexts(1);
+      expect(hung.asked).toHaveLength(0);
+      expect(hung.phaseNexts[0]).toMatchObject({
+        from: "1",
+        step: "failed",
+        error: expect.stringContaining("timeout"),
+        file: null,
+      });
+      await hung.cleanup();
+
+      // 5. Ask mode with an earlier open phase still reports failure on the highest phase when a turn fails, and superseding cancels the wait.
+      const askPlan = `# Checkout rewrite
+
+## 1. Payment API
+- [ ] Endpoints
+
+## 2. Ship it
+- [ ] Release notes
+`;
+      const ask = makeHarness({ phaseEnd: "ask" });
+      writeFileSync(ask.plan, askPlan.replace("[ ] Endpoints", "[x] Endpoints"));
+      await ask.plans.run({ cwd: ask.cwd });
+      await ask.learn("1", CLAUDE);
+      writeFileSync(ask.plan, askPlan);
+      await vi.waitFor(() => expect(ask.plans.view("1")?.phases[0]?.done).toBe(false));
+      ask.plans.turnStarted("1");
+      ask.plans.calledDone("1");
+      ask.plans.turnFailed("1", "rate limit");
+      ask.plans.turnEnded("1");
+      await ask.untilPhaseNexts(1);
+      expect(ask.phaseNexts[0]).toMatchObject({
+        from: "1",
+        step: "failed",
+        error: expect.stringContaining("rate limit"),
+      });
+      await ask.cleanup();
+
+      // 6. Superseding a session waiting on turn end via run() cancels its timer so it never fires later.
+      const superseded = makeHarness({ phaseEnd: "auto", turnWaitMs: 50 });
+      await superseded.plans.run({ cwd: superseded.cwd });
+      await superseded.learn("1", CLAUDE);
+      superseded.plans.turnStarted("1");
+      superseded.plans.calledDone("1");
+      const taken = await superseded.plans.run({ cwd: superseded.cwd });
+      expect(taken?.id).toBe("2");
+      await new Promise((r) => setTimeout(r, 80));
+      expect(superseded.phaseNexts).toEqual([]);
+      await superseded.cleanup();
     });
 
     it("re-runs checks when the file ticks after an early phase_done, while advancing only once", async () => {

@@ -364,6 +364,11 @@ type PhaseState = {
 
 type StartingPhase = { file: string; phase: number; name: string | null };
 
+/** Safety ceiling before a waiting phase fails if a running turn never sends `idle` (5 minutes). */
+const DEFAULT_TURN_WAIT_MS = 5 * 60_000;
+
+type WaitingTurn = { running: Running; state: PhaseState; timer: ReturnType<typeof setTimeout> };
+
 type PlansSessions = Pick<Sessions, "list" | "claudeSession" | "start" | "archive" | "send">;
 
 export type PlansDeps = {
@@ -396,6 +401,8 @@ export type PlansDeps = {
   claudeProjects?: string;
   /** Checks a session's repository and transcript; defaults to `handoffChecks`. */
   check?: (cwd: string, transcript: string, yours: readonly Pull[] | null) => Promise<HandoffChecks>;
+  /** How long to wait for a running turn to end after a phase finishes before failing the wait. */
+  turnWaitMs?: number;
 };
 
 /**
@@ -406,6 +413,7 @@ export class Plans {
   readonly #deps: PlansDeps;
   readonly #projects: string;
   readonly #check: (cwd: string, transcript: string, yours: readonly Pull[] | null) => Promise<HandoffChecks>;
+  readonly #turnWaitMs: number;
   #runs: PlanRun[] = [];
   readonly #running = new Map<string, Running>();
   #order = 0;
@@ -414,6 +422,12 @@ export class Plans {
   readonly #phases: PhaseState[] = [];
   /** Phases whose new session is still starting, so no session is on them yet. */
   readonly #starting = new Set<StartingPhase>();
+  /** Window sessions currently inside a Claude turn (between `turn` and `idle`). */
+  readonly #busy = new Set<string>();
+  /** Window sessions whose active turn was stopped by the user; its `idle` shows checks without auto-advancing. */
+  readonly #interrupted = new Set<string>();
+  /** Ended phases waiting for their session's current turn to finish before running checks and writing a handoff. */
+  readonly #waitingTurn = new Map<string, WaitingTurn>();
   /** Checks of the phase each session last ended, for `phase:get`. */
   readonly #done = new Map<string, PhaseDone>();
   /** Per-session check generation, so an earlier slow check never overwrites a newer one. */
@@ -428,6 +442,7 @@ export class Plans {
     this.#deps = deps;
     this.#projects = deps.claudeProjects ?? PROJECTS_ROOT;
     this.#check = deps.check ?? handoffChecks;
+    this.#turnWaitMs = deps.turnWaitMs ?? DEFAULT_TURN_WAIT_MS;
   }
 
   /** Reads the saved runs; call before sessions come back so `sync` finds the phase each one runs. */
@@ -498,6 +513,9 @@ export class Plans {
     await this.#sessions().archive(id);
     if (!running) return;
     this.#running.delete(id);
+    this.#busy.delete(id);
+    this.#interrupted.delete(id);
+    this.#cancelWait(id);
     this.#done.delete(id);
     this.#checkGen.delete(id);
     const { run, claude, replaced } = running;
@@ -537,6 +555,9 @@ export class Plans {
     const closed = [...this.#running].filter(([id]) => !open.some((s) => s.id === id));
     for (const [id] of closed) {
       this.#running.delete(id);
+      this.#busy.delete(id);
+      this.#interrupted.delete(id);
+      this.#cancelWait(id);
       this.#done.delete(id);
       this.#checkGen.delete(id);
     }
@@ -546,7 +567,53 @@ export class Plans {
 
   /** A host started again (a restart) hears again that its session runs a plan, so it holds the first auto-compact. */
   onHostReady(id: string): void {
+    this.#busy.delete(id);
+    this.#interrupted.delete(id);
+    this.#cancelWait(id);
     if (this.#view(id)) this.#deps.sessions()?.send(id, { type: "plan" });
+  }
+
+  /** Session `id` started a Claude turn: an ended phase waits for this turn to finish before checking and handing off. */
+  turnStarted(id: string): void {
+    this.#interrupted.delete(id);
+    this.#busy.add(id);
+  }
+
+  /** Session `id`'s turn ended: run deferred phase checks (and handoff unless the user interrupted the turn). */
+  turnEnded(id: string): void {
+    this.#busy.delete(id);
+    const interrupted = this.#interrupted.delete(id);
+    const waiting = this.#takeWait(id);
+    if (!waiting) return;
+    if (this.#running.get(id) !== waiting.running || this.#lost(id, waiting.running)) return;
+    if (interrupted) {
+      void this.#checkPhase(id).catch((err: unknown) =>
+        this.#deps.log.error(`checking phase ${waiting.running.phase} of session ${id}`, err),
+      );
+      return;
+    }
+    this.#finishPhase(id, waiting.running, waiting.state);
+  }
+
+  /** Session `id`'s turn ended in error: show checks and surface the failure instead of auto-starting on a broken turn. */
+  turnFailed(id: string, error: string): void {
+    // Keep `#busy` until `idle` arrives: another queued or steered turn may still be running in the host.
+    const waiting = this.#takeWait(id);
+    if (!waiting) return;
+    this.#failWaitingTurn(id, waiting, `The turn failed before the handoff could be written: ${error}`);
+  }
+
+  /** The user stopped session `id`'s turn: wait for `idle`, then show the Phase done card without auto-advancing. */
+  turnInterrupted(id: string): void {
+    if (this.#busy.has(id)) this.#interrupted.add(id);
+  }
+
+  /** Session `id`'s host process exited: clear turn state, and fail any pending turn-end wait only if the exit was unexpected. */
+  sessionExited(id: string, unexpected = false): void {
+    this.#busy.delete(id);
+    this.#interrupted.delete(id);
+    const waiting = this.#takeWait(id);
+    if (waiting && unexpected) this.#failWaitingTurn(id, waiting, "The session stopped before the turn ended.");
   }
 
   /** A message went to Claude in session `id`: the phase's own, once it no longer waits in the queue. */
@@ -898,6 +965,7 @@ export class Plans {
     this.#refuseTaken(id, file, { phase, name });
     const claude = this.#sessions().claudeSession(id);
     // The last phase's checks, shown or still running, aren't this one's.
+    this.#cancelWait(id);
     this.#checkGen.set(id, (this.#checkGen.get(id) ?? 0) + 1);
     if (this.#done.delete(id)) this.#deps.onPhaseDone(id, null);
     const run = await this.#link(id, file, cwd, phase, name, {
@@ -939,6 +1007,7 @@ export class Plans {
       this.#clearPhaseState(file, current);
       for (const [before, other] of this.#running) {
         if (before === id || other.run.file !== file || !samePhase(other, current)) continue;
+        this.#cancelWait(before);
         this.#checkGen.set(before, (this.#checkGen.get(before) ?? 0) + 1);
         if (this.#done.delete(before)) this.#deps.onPhaseDone(before, null);
       }
@@ -1289,7 +1358,7 @@ export class Plans {
     );
   }
 
-  /** Marks a phase ended, computes whether it is the last phase right now, and runs checks and next-step concurrently. */
+  /** Marks a phase ended, deferring checks and handoff until Claude's current turn ends so the transcript is settled. */
   #endPhase(id: string, running: Running, state: PhaseState): void {
     state.ended = true;
     const ran = this.#ranOf(running);
@@ -1297,6 +1366,23 @@ export class Plans {
       ran.ended = true;
       void this.#save();
     }
+    if (this.#busy.has(id)) {
+      const existing = this.#waitingTurn.get(id);
+      if (existing) {
+        existing.running = running;
+        existing.state = state;
+        return;
+      }
+      const timer = setTimeout(() => this.#turnTimedOut(id), this.#turnWaitMs);
+      timer.unref?.();
+      this.#waitingTurn.set(id, { running, state, timer });
+      return;
+    }
+    this.#finishPhase(id, running, state);
+  }
+
+  /** Runs phase-end checks and next-step progression from the live view once the turn has settled. */
+  #finishPhase(id: string, running: Running, state: PhaseState): void {
     const view = this.#view(id);
     const own = view?.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
     // Computed immediately from the live view before any async check runs, so a closed session isn't misread as last.
@@ -1307,6 +1393,47 @@ export class Plans {
     );
     const done = view !== null && own !== null && finished(view, own.number) !== null;
     void this.#advanceAfterPhase(id, running, state, { last, done });
+  }
+
+  /** Handles a deferred phase whose turn failed, died, or timed out: shows checks and surfaces the failure if another phase remains. */
+  #failWaitingTurn(id: string, waiting: WaitingTurn, error: string): void {
+    const { running, state } = waiting;
+    if (this.#running.get(id) !== running || this.#lost(id, running)) return;
+    void this.#checkPhase(id).catch((err: unknown) =>
+      this.#deps.log.error(`checking phase ${running.phase} of session ${id}`, err),
+    );
+    const view = this.#view(id);
+    const own = view?.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
+    const last = !view?.phases.some((p) => (own ? p.number > own.number : p.number >= running.phase) && !p.done);
+    const done = view !== null && own !== null && finished(view, own.number) !== null;
+    const phaseEnd = this.#deps.phaseEnd();
+    if (phaseEnd === "off" || state.advanced || (phaseEnd === "ask" ? done : last)) return;
+    state.advanced = true;
+    this.#deps.onPhaseNext({ from: id, step: "failed", error, file: null });
+  }
+
+  /** Clears stale turn wait and surfaces a failure if a turn never emits `idle` before the safety ceiling, without spawning a concurrent session. */
+  #turnTimedOut(id: string): void {
+    this.#busy.delete(id);
+    this.#interrupted.delete(id);
+    const waiting = this.#takeWait(id);
+    if (!waiting) return;
+    this.#deps.log.warn(
+      `session ${id} turn did not end within ${this.#turnWaitMs}ms after phase ${waiting.running.phase} ended; failing handoff wait`,
+    );
+    this.#failWaitingTurn(id, waiting, "The turn did not end before the handoff timeout.");
+  }
+
+  #takeWait(id: string): WaitingTurn | null {
+    const waiting = this.#waitingTurn.get(id);
+    if (!waiting) return null;
+    clearTimeout(waiting.timer);
+    this.#waitingTurn.delete(id);
+    return waiting;
+  }
+
+  #cancelWait(id: string): void {
+    this.#takeWait(id);
   }
 
   async #checkPhase(id: string): Promise<void> {
