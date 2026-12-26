@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { KnownFolders } from "../../../src/main/app/shell.js";
 import { type CloudRow, CloudSessions } from "../../../src/main/cloud/cloud-sessions.js";
+import type { WorktreeEnd } from "../../../src/main/coordinator/worktrees.js";
 import {
   foldersOf,
   idOf,
@@ -158,7 +159,7 @@ function createHarness(
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const worktrees = {
-    remove: vi.fn(async (cwd: string, open: () => readonly string[]) => {
+    remove: vi.fn(async (cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> => {
       callOrder.push(`remove:${cwd}:${open().length}`);
       return { branch: "lanes/4211" };
     }),
@@ -523,6 +524,16 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("session:archive", "1")).toEqual({ branch: "lanes/4211" });
     // Its own folder is off the list by then, so only another session's can keep it.
     expect(h.callOrder).toEqual(["flush:1", "archive:1", `remove:${listed[0]?.cwd}:0`]);
+  });
+
+  it("says that a session's worktree is gone only when Claude ever worked in it", async () => {
+    const h = createHarness();
+    h.worktrees.remove.mockResolvedValue({ gone: true });
+    h.sessions.claudeSession.mockReturnValueOnce("c0ffee");
+    expect(await h.invoke("session:archive", "1")).toEqual({ gone: true });
+    // Such as one that is still in a coordinator's queue.
+    h.sessions.claudeSession.mockReturnValueOnce(null);
+    expect(await h.invoke("session:archive", "1")).toBeNull();
   });
 
   it("enforces KnownFolders on session:start and hands picked/dropped/recent/history folders safely", async () => {

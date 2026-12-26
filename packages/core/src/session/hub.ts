@@ -688,27 +688,25 @@ export class SessionHub {
       client.send({ type: "error", message: AGENT_STOPPED });
       return;
     }
-    // "Send now" on a queued message: into the running turn. With no turn running it is an ordinary send. So is one the
-    // window sent as its turn ended, when MoonVane was first and its turn now runs.
-    const now = msg.now === true || this.openTurns[0] === this.saidTurn;
-    if (now && this.busy && this.agent.steer) {
+    this.submitSent(checked.value, runId, images.value, msg.now === true);
+  }
+
+  /**
+   * Gives Claude a message the user sent, and tells main it went. It goes into a turn that runs, as Claude Code takes it
+   * there however it is sent: with a turn of its own, the rest of the running one would stand under it as over. The window
+   * holds one back until the turn ends (`now`: Send now), but in a turn's first seconds it hasn't heard of that yet.
+   */
+  private submitSent(text: string, runId: string | undefined, images: ImageInput[], now = false): void {
+    if ((now || this.openTurns.length > 0) && this.busy && this.agent?.steer) {
       const id = randomUUID();
       this.surfaces.broker.checkpoint(id);
       // While only a `! <cmd>` runs, Claude reads it at once.
       if (this.openTurns.length > 0) this.steered.push(id);
-      this.agent.steer(checked.value, images.value, id);
+      this.agent.steer(text, images, id);
       this.opts.onHostMsg?.({ type: "work" });
-      this.opts.onHostMsg?.({ type: "sent", text: checked.value });
-      this.transcript.addSteered(checked.value, images.value, id);
+      this.transcript.addSteered(text, images, id);
       this.broadcastSnapshot();
-      return;
-    }
-    this.submitSent(checked.value, runId, images.value);
-  }
-
-  /** Gives Claude a message the user sent, and tells main it went. */
-  private submitSent(text: string, runId: string | undefined, images: ImageInput[]): void {
-    this.submit(text, runId, images);
+    } else this.submit(text, runId, images);
     this.opts.onHostMsg?.({ type: "sent", text });
   }
 

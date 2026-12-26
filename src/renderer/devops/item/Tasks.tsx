@@ -121,12 +121,13 @@ function usePeople({ item, items, found }: SheetProps): Teammate[] | { error: st
   return people;
 }
 
-/** Who gets a task: Nobody until you pick someone. */
+/** Who gets a task: Nobody until you pick someone. Colliding names show their email to tell them apart. */
 function Who(props: { row: Row; people: Teammate[]; disabled: boolean; onWho: (who: string | null) => void }) {
   const { row, people, disabled, onWho } = props;
   const person = people.find((p) => p.id === row.who);
+  const collides = (p: Teammate) => people.some((q) => q.id !== p.id && q.name.toLowerCase() === p.name.toLowerCase());
   return (
-    <span className="kd-split-who">
+    <span className="kd-split-who" title={person && collides(person) ? person.email : undefined}>
       {person && <Avatar name={person.name} avatar={person.avatar} />}
       <span className="kd-select">
         <select
@@ -138,7 +139,7 @@ function Who(props: { row: Row; people: Teammate[]; disabled: boolean; onWho: (w
           <option value="">Nobody</option>
           {people.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name}
+              {collides(p) && p.email ? `${p.name} (${p.email})` : p.name}
             </option>
           ))}
         </select>
@@ -198,8 +199,10 @@ function sumOf(rows: Row[]) {
   const chosen = rows.filter((r) => r.on && r.made === undefined);
   const hours = chosen.map((r) => hoursIn(r.hours));
   const ready = chosen.length > 0 && chosen.every((r) => r.title.trim()) && !hours.includes(undefined);
+  const timed = hours.filter((h) => h !== null && h !== undefined && h > 0).length;
   const total = Math.round(hours.reduce<number>((sum, h) => sum + (h ?? 0), 0) * 100) / 100;
-  return { chosen, ready, words: `${plural(chosen.length, "task")}${total > 0 ? `, ${total} h` : ""}` };
+  const sum = total > 0 ? `, ${total} h${timed < chosen.length ? ` on ${timed}` : ""}` : "";
+  return { chosen, ready, words: `${plural(chosen.length, "task")}${sum}` };
 }
 
 /** Makes the ticked tasks, in order, and keeps which exist, so another try makes only the rest. */

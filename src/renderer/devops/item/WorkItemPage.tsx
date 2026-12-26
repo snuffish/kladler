@@ -835,11 +835,12 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
 }
 
 /** The page's keys, at its foot. */
-function Foot({ item, edits }: { item: WorkItemDetails | null; edits: Edits | undefined }) {
+function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails | null; edits: Edits | undefined }) {
+  const hasSession = sessionFor(open, useClaude().sessions) !== undefined;
   const description = item?.description ?? null;
   const folds = useMemo(() => description !== null && foldOf(description) !== null, [description]);
   const hints: KeyHint[] = [
-    [["S"], "start with Claude"],
+    [["S"], hasSession ? "go to the session" : "start with Claude"],
     ...(folds
       ? ([
           [["→", "←"], "unfold, fold"],
@@ -938,7 +939,8 @@ export function WorkItemPage(
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
   const start = useStart();
-  const mine = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item)).length;
+  const itemWaiting = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item));
+  const mine = itemWaiting.length;
   const waited = useRef(mine);
   // One that went out has changed the item.
   useEffect(() => {
@@ -1032,7 +1034,7 @@ export function WorkItemPage(
       {moving.sheet}
       {outbox.sheet}
       <OutboxBand
-        {...{ now, waiting: outbox.waiting, onList: outbox.list }}
+        {...{ now, waiting: itemWaiting, onList: outbox.list }}
         offline={offline ?? undefined}
         signInRefused={props.refused || expired !== null}
       />
@@ -1058,7 +1060,7 @@ export function WorkItemPage(
           here={here(reply)}
         />
       </Findable>
-      <Foot {...{ item, edits }} />
+      <Foot {...{ item, edits }} open={props.item} />
     </section>
   );
 }

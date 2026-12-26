@@ -36,11 +36,18 @@ export type { PullIteration } from "./iterations.js";
 export type { KnownItem } from "./known-items.js";
 export type { Newer } from "./landing.js";
 export type { Link, LinkAsk, Linkable } from "./links.js";
-export { type Mention, mentionsIn, type Person, type Reference, referencesIn } from "./mentions.js";
+export {
+  ambiguousMentionsIn,
+  type Mention,
+  mentionsIn,
+  type Person,
+  type Reference,
+  referencesIn,
+} from "./mentions.js";
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { AskedField, StateChoice } from "./moves.js";
 export type { InboxRepo, NamedRepo } from "./never-read.js";
-export type { Held, Unsent, Waits } from "./outbox.js";
+export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./outbox.js";
 export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type { SentReview } from "./posting.js";
 export type {
@@ -116,7 +123,14 @@ export type PullComments =
   { open: number; yours: { answered: number; all: number; unanswered?: string } } | { error: string };
 
 /** A work item a pull request links; `title` is null when Azure DevOps wouldn't give it. */
-export type WorkItem = { id: number; title: string | null };
+export type WorkItem = {
+  id: number;
+  title: string | null;
+  /** Work item type when known (e.g. "Task", "User Story"). */
+  type?: string;
+  /** Open child tasks under this item when known. */
+  openTasks?: { id: number; title: string | null }[];
+};
 
 /**
  * What the author says about a pull request: the whole description (empty when there is none) and its linked work
@@ -431,7 +445,7 @@ export type StandUp = { since: string; text: StandUpText | null; gaps: string[] 
 export type TaskSuggestion = { tasks: { title: string; hours: number | null }[]; like: number[] };
 
 /** Someone in a team, by their id in the organization. */
-export type Teammate = { id: string; name: string; avatar?: string };
+export type Teammate = { id: string; name: string; avatar?: string; email?: string };
 
 /** An item of a project, yours or not, open or done (plan DO9). */
 export type FoundItem = NearItem & {
@@ -501,7 +515,7 @@ export type SprintWork = {
 };
 
 /** A column of the team's taskboard. `done`: what is in it is finished. */
-export type SprintColumn = { name: string; done: boolean };
+export type SprintColumn = { name: string; done: boolean; states?: readonly string[] };
 
 /** A row of the sprint: a story, a bug or a task that belongs to none, with its tasks. */
 export type SprintItem = SprintWork & {

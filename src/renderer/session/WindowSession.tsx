@@ -7,6 +7,7 @@ import type { PlanView } from "../../main/plans/plans.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
+import { agentsAtWork } from "../chat/agents.js";
 import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
 import { CoordinatorChat, type Decisions } from "../coordinator/CoordinatorChat.js";
@@ -172,7 +173,7 @@ export const WindowSession = memo(function WindowSession(props: {
               info={info}
               busy={slot.busy}
               queued={slot.queued.length}
-              agents={slot.subagents.list.some((a) => a.status === "running")}
+              agents={info.state === "running" ? agentsAtWork(slot.subagents.list) : 0}
               failed={infoOf(slot.messages.findLast((m) => infoOf(m) !== undefined))?.end === "error"}
               keys={visible}
               onArchive={archiving === "asks" ? links.onArchiveNow : links.onArchive}

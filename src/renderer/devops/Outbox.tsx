@@ -1,7 +1,7 @@
 // What you approved for work items while offline (plan DO14, board offline-outbox): the band that says so, and the sheet
 // that lists it, where each can be removed, edited, or sent after all when its item has changed.
 
-import type { ReplyTo, Unsent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import { followsHeld, type ReplyTo, type Unsent, type WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ItemsBridge, OutboxBridge } from "../../shared/ipc.js";
@@ -30,10 +30,36 @@ const named = (change: Change, value: string) =>
 /** Those that you have to say something about. */
 const heldOf = (waiting: readonly Unsent[]) => waiting.filter(({ held }) => held && held.why !== "going");
 
+/** Accurate band title: unsure/arrived changes may already be in Azure DevOps, so never claim they "weren't sent". */
+function heldTitle(held: readonly Unsent[]): string {
+  const maybeArrived = held.some((w) => w.held?.why === "unsure" || w.held?.why === "arrived");
+  if (!maybeArrived) return held.length === 1 ? "A change wasn't sent." : `${held.length} changes weren't sent.`;
+  if (held.length === 1) {
+    return held[0]?.held?.why === "arrived" ? "An earlier try arrived." : "A change may have arrived.";
+  }
+  return `${held.length} changes need a look.`;
+}
+
+function changedWhy(one: Unsent, held: Extract<NonNullable<Unsent["held"]>, { why: "changed" }>): string {
+  const { id } = one;
+  const change = changeOf(one);
+  if (held.what && held.what.length > 0) {
+    const listed = new Intl.ListFormat("en").format(held.what);
+    const lead = held.who ? `${held.who} changed ${listed}` : `Changed ${listed}`;
+    if (change && unassigns(change)) return `${lead} on #${id}, and someone else may have it now. Look at the item.`;
+    if (change && held.now !== null && !isMove(change)) return `${lead}. Edit shows both.`;
+    return `${lead} on #${id} since you approved this.`;
+  }
+  if (change && unassigns(change))
+    return `#${id} has changed since you approved this, and someone else may have it now. Look at the item.`;
+  if (!change || held.now === null) return `#${id} has changed since you approved this.`;
+  if (isMove(change)) return `#${id} was moved to ${named(change, held.now)} since you approved this.`;
+  return "The same text has changed since you approved this. Edit shows both.";
+}
+
 /** Why it wasn't sent, and what may help. */
 function whyOf(one: Unsent): string | null {
-  const { held, id } = one;
-  const change = changeOf(one);
+  const { held } = one;
   switch (held?.why) {
     case undefined:
       return null;
@@ -46,11 +72,7 @@ function whyOf(one: Unsent): string | null {
     case "unsure":
       return "No answer came, so it may have arrived. Look at the item before you send it again.";
     case "changed":
-      if (change && unassigns(change))
-        return `#${id} has changed since you approved this, and someone else may have it now. Look at the item.`;
-      if (!change || held.now === null) return `#${id} has changed since you approved this.`;
-      if (isMove(change)) return `#${id} was moved to ${named(change, held.now)} since you approved this.`;
-      return "The same text has changed since you approved this. Edit shows both.";
+      return changedWhy(one, held);
   }
 }
 
@@ -64,6 +86,42 @@ function canSend(one: Unsent): boolean {
   if (change && unassigns(change)) return false;
   // Another text of someone else isn't written over unseen.
   return !change || held.now === null || (isMove(change) && held.now !== change.to);
+}
+
+/** How many waiting changes on this item release together when `one` is approved (including `one`). */
+function releaseCount(one: Unsent, waiting: readonly Unsent[]): number {
+  if (one.held?.why !== "changed") return 1;
+  const held = one.held;
+  const key = threadKey(one);
+  const idx = waiting.indexOf(one);
+  let count = 1;
+  for (const w of waiting.slice(idx + 1)) {
+    if (threadKey(w) === key && followsHeld(w, held, one.rev)) count++;
+  }
+  return count;
+}
+
+function sendLabel(one: Unsent, waiting: readonly Unsent[]): string {
+  if (one.held?.why === "refused") return "Try again";
+  const count = releaseCount(one, waiting);
+  if (count === 1) return "Send it anyway";
+  return count === 2 ? "Send both anyway" : `Send all ${count} anyway`;
+}
+
+/** Whether `one` waits behind an earlier held change on the same item and will be sent with it. */
+function followsEarlier(one: Unsent, waiting: readonly Unsent[]): boolean {
+  if (one.held !== null) return false;
+  const key = threadKey(one);
+  const idx = waiting.indexOf(one);
+  return waiting
+    .slice(0, idx)
+    .some(
+      (prev) =>
+        threadKey(prev) === key &&
+        prev.held?.why === "changed" &&
+        canSend(prev) &&
+        followsHeld(one, prev.held, prev.rev),
+    );
 }
 
 /** The band while something waits or was held, and over an item's page while you are `offline`, with when it was read. */
@@ -83,11 +141,7 @@ export function OutboxBand(props: {
     </Button>
   );
   const wrong = first && (
-    <Band
-      tone="error"
-      title={held.length === 1 ? "A change wasn't sent." : `${held.length} changes weren't sent.`}
-      action={button("Look at it")}
-    >
+    <Band tone="error" title={heldTitle(held)} action={button("Look at it")}>
       {whyOf(first)}
     </Band>
   );
@@ -138,6 +192,16 @@ function OrgPicture(props: {
   return <ReadPicture value={read}>{children}</ReadPicture>;
 }
 
+/** "Microsoft.VSTS.Scheduling.RemainingWork" as "Remaining work". */
+function fieldName(field: string): string {
+  const words = (field.split(".").at(-1) ?? field)
+    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    .replaceAll("_", " ")
+    .trim()
+    .toLowerCase();
+  return words ? `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}` : field;
+}
+
 /** What it does to its item, all of it. */
 function What({
   one,
@@ -178,7 +242,7 @@ function What({
         </span>
       )}
       {unassigns(change) && ", assigned to nobody"}
-      {filled.map(({ field, value }) => `, ${field.split(".").at(-1)}: ${value}`)}
+      {filled.map(({ field, value }) => `, ${fieldName(field)}: ${value}`)}
       {comment && (
         <>
           , with <Quoted said={comment} />
@@ -266,6 +330,7 @@ function OutboxSheet(props: {
           <ul className="kd-outbox-list">
             {waiting.map((one) => {
               const why = whyOf(one);
+              const follows = followsEarlier(one, waiting);
               return (
                 <li key={one.key} aria-current={(several && one === picked) || undefined}>
                   {/* biome-ignore lint/a11y/useKeyWithClickEvents: J and K pick one with the keys. */}
@@ -274,6 +339,11 @@ function OutboxSheet(props: {
                     <dd>
                       <What one={one} picture={picture} />
                       {why && <p className="kd-outbox-why">{why}</p>}
+                      {follows && (
+                        <p className="kd-outbox-follows">
+                          Waits behind #{one.id} above — sent together if you approve.
+                        </p>
+                      )}
                     </dd>
                   </dl>
                 </li>
@@ -296,7 +366,7 @@ function OutboxSheet(props: {
           )}
           {canSend(picked) && (
             <Button variant="primary" kbd={modKey(isMac(), "↵")} onClick={() => onSend(picked)}>
-              {picked.held?.why === "refused" ? "Try again" : "Send it anyway"}
+              {sendLabel(picked, waiting)}
             </Button>
           )}
         </footer>

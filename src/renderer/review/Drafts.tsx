@@ -42,7 +42,7 @@ export function Drafts({
 }: {
   comments: FileComments;
   spot: Spot;
-  /** The new side's lines the box is on, for a suggested change; null on removed lines, or while they're read. */
+  /** The lines the box is on; null while they're read. */
   picked: string[] | null;
   mac: boolean;
   /** Whether a draft says which code it is on, where the file isn't there to mark it in, as in Overview's steps. */
@@ -194,7 +194,7 @@ function CommentBox({
   const at = suggested ? wholeLines(spot) : spot;
   useMarked(input, at, "held");
   const add = () => {
-    if (text.trim()) onAdd({ ...at, text, ...(suggested && picked ? { before: picked } : {}) });
+    if (text.trim()) onAdd({ ...at, text, ...(picked ? { before: picked } : {}) });
   };
   // On its own lines where the caret is, so the words around it stay as they were.
   const suggest = () => {

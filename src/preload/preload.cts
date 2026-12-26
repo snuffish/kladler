@@ -265,7 +265,8 @@ const bridge: MoonVaneBridge = {
   work: {
     onChange: (fn, onError) => subscribe("work:changed", "work:get", fn, onError),
     readNow: () => ipcRenderer.invoke("work:read"),
-    standUp: () => ipcRenderer.invoke("work:stand-up"),
+    standUp: (since) =>
+      since === undefined ? ipcRenderer.invoke("work:stand-up") : ipcRenderer.invoke("work:stand-up", since),
     onKept: (fn, onError) => subscribe("work:kept-changed", "work:kept", fn, onError),
     keep: (item) => ipcRenderer.invoke("work:keep", item),
   },
@@ -465,6 +466,37 @@ const bridge: MoonVaneBridge = {
     },
   },
 };
+// How fast the window's frames come while drawings with code run: the graphics process they share is in no drawing's own
+// numbers. Null when that says nothing of a drawing: nobody looks at the window, or the page itself is busy.
+let timing = false;
+ipcRenderer.on("drawing:ask-frames", () => {
+  if (timing) return;
+  timing = true;
+  let busyMs = 0;
+  const add = (seen: PerformanceEntry[]) => {
+    for (const task of seen) busyMs += task.duration;
+  };
+  const tasks = new PerformanceObserver((seen) => add(seen.getEntries()));
+  tasks.observe({ type: "longtask" });
+  const from = performance.now();
+  let frames = 0;
+  const done = () => {
+    clearTimeout(late);
+    cancelAnimationFrame(next);
+    add(tasks.takeRecords());
+    tasks.disconnect();
+    timing = false;
+    const ms = performance.now() - from;
+    ipcRenderer.send("drawing:frames", document.hasFocus() && busyMs < ms / 4 ? ms / Math.max(1, frames) : null);
+  };
+  const count = () => {
+    frames++;
+    if (frames === 10) done();
+    else next = requestAnimationFrame(count);
+  };
+  let next = requestAnimationFrame(count);
+  const late = setTimeout(done, 1500);
+});
 // Settings asked for before the page listens waits for it.
 let openSettings: (() => void) | null = null;
 let settingsAsked = false;
