@@ -1015,7 +1015,11 @@ export function WorkItemPage(
       </header>
       {moving.sheet}
       {outbox.sheet}
-      <OutboxBand {...{ now, waiting: outbox.waiting, onList: outbox.list }} offline={offline ?? undefined} />
+      <OutboxBand
+        {...{ now, waiting: outbox.waiting, onList: outbox.list }}
+        offline={offline ?? undefined}
+        signInRefused={props.refused || expired !== null}
+      />
       {expired && (
         <WorkBand
           work={{ ...expired, failures: [], signInRefused: true, offline: false, next: null }}

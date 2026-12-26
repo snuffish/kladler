@@ -171,6 +171,22 @@ describe("Settings › Accounts", () => {
     expect(lines).toContain("Builds on pull requestsBuild (Read)✗ Missing");
     // Only reading was tried.
     expect(lines).toContain("Pull requests, and posting to themCode (Read & write)✓ Can read");
+    // The refused-token message must ask for every right Settings lists (issue #1903).
+    const { whoAmI } = await import("../../../packages/azure-devops/src/account.js");
+    const denied = (async () => new Response("", { status: 401 })) as unknown as typeof fetch;
+    const message = await whoAmI({ kind: "token", token: "pat", organization: "shop" }, "Basic x", denied).catch(
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    );
+    for (const right of [
+      "Work Items (Read & write)",
+      "Project and Team (Read)",
+      "Build (Read)",
+      "Code (Read & write)",
+      "Identity (Read)",
+    ]) {
+      expect(lines.some((line) => line?.includes(right))).toBe(true);
+      expect(message).toContain(right);
+    }
   });
 
   it("signs out", async () => {
