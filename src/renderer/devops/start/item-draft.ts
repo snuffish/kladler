@@ -80,7 +80,7 @@ export async function draftOfFix(
   items: Pick<ItemsBridge, "start">,
   item: SessionItem | null,
 ): Promise<ItemDraft> {
-  const { folder, adoTools } = await items.start({ organization, project, repositoryId });
+  const { folder, adoTools } = await items.start({ organization, project, repositoryId, repository });
   const found = cause?.state === "read" ? cause.cause : null;
   return {
     item: item && { ...item, fixesBuild: true },

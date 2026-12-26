@@ -53,7 +53,7 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers } from "./ado-tools.js";
 import type { Looked } from "./looked.js";
-import { checkoutOf, onDisk, repositoryIn, repositoryOf } from "./repository.js";
+import { checkoutOf, onDisk, openSessionFolder, repositoryIn, repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
 import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
@@ -583,16 +583,31 @@ export function serveSessions<
     if (from) settings.rememberItemFolder(from, folder);
     return id;
   });
-  handle(ITEM_START, (at): ItemStart => {
-    const { organization, project, repositoryId } = recordOf(at);
-    if (typeof organization !== "string" || typeof project !== "string")
-      throw new Error("A project has an organization and a name");
+  const itemStartFolder = (
+    organization: string,
+    project: string,
+    repositoryId: unknown,
+    repository: unknown,
+  ): string | null => {
     // A project can have many repositories, so its last folder may hold another one than the build's.
-    const last =
+    const configured =
       typeof repositoryId === "string"
         ? settings.checkoutOf(`${organization}/${repositoryId}`)
         : settings.itemFolder({ organization, project });
-    const folder = last !== null && existsSync(last) ? last : null;
+    if (configured !== null && existsSync(configured)) return configured;
+    if (typeof repositoryId !== "string") return null;
+    const fromOpen = openSessionFolder(
+      sessions.list(),
+      { organization, repositoryId, repository: typeof repository === "string" ? repository : null },
+      isTeammates,
+    );
+    return fromOpen !== null && existsSync(fromOpen) ? fromOpen : null;
+  };
+  handle(ITEM_START, (at): ItemStart => {
+    const { organization, project, repositoryId, repository } = recordOf(at);
+    if (typeof organization !== "string" || typeof project !== "string")
+      throw new Error("A project has an organization and a name");
+    const folder = itemStartFolder(organization, project, repositoryId, repository);
     if (folder !== null) knownFolders.hand([folder]);
     const adoTools = adoMcpServers(home, folder);
     return { folder, discussions: settings.readDiscussions(), ...(adoTools.length > 0 && { adoTools }) };
@@ -891,8 +906,12 @@ export function serveSessions<
     const sessionId = idOf(id);
     await flushNeedsYou(sessionId);
     const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
+    const hasRun = sessions.claudeSession(sessionId) !== null;
     await sessions.archive(sessionId);
-    return cwd === undefined || goesOn === true ? null : worktrees.remove(cwd, openFolders);
+    if (cwd === undefined || goesOn === true) return null;
+    const end = await worktrees.remove(cwd, openFolders);
+    // One that waited in the queue, or never started, may not have had a worktree to miss.
+    return end !== null && "gone" in end && !hasRun ? null : end;
   });
 
   // --- Workspaces ---

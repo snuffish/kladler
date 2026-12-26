@@ -311,8 +311,8 @@ export type SessionEvents = {
   message?(id: string, msg: HostMsg): void;
   /** A payload from the session's active host that didn't parse as a `HostMsg`. */
   badMessage?(id: string, data: unknown): void;
-  /** The session's active host process exited (stopped, archived, restarted, timed out or died). */
-  exited?(id: string): void;
+  /** The session's active host process exited (stopped, archived, restarted, timed out or died). `unexpected` is true when it died without MoonVane stopping it. */
+  exited?(id: string, unexpected: boolean): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
   /** What the worktree `cwd` is in is of, when MoonVane made it; null for any other folder. */
@@ -1599,7 +1599,7 @@ export class Sessions {
         entry.info = { ...entry.info, ...whyEnded(entry, err, code) };
         this.closeAgain(entry, entry.again.opening?.messages);
         this.changed();
-        this.events.exited?.(id);
+        this.events.exited?.(id, wasReady && !entry.stopping);
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });

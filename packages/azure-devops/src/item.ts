@@ -24,7 +24,7 @@ export type WorkItemKey = { organization: string; id: number };
 export type RichText = { format: "html" | "markdown"; text: string; named?: true };
 
 /** `id` is theirs in the organization, to name them by; `avatar` names their picture, as a pull request's author's does. */
-export type WorkItemPerson = { name: string; id?: string; avatar?: string; you?: true };
+export type WorkItemPerson = { name: string; id?: string; avatar?: string; email?: string; you?: true };
 
 /** An item beside this one: its parent, a task of its own, or another task of its parent's. */
 export type NearItem = WorkItemKey & {
@@ -158,8 +158,14 @@ export function personOf(
 ): WorkItemPerson | null {
   if (!isObject(value)) return null;
   const name = isText(value.displayName) ? value.displayName : "Someone";
-  const { id } = value;
-  return { name, ...(isText(id) && { id }), ...avatarOf(organization, value), ...(id === you && { you: true }) };
+  const { id, uniqueName } = value;
+  return {
+    name,
+    ...(isText(id) && { id }),
+    ...avatarOf(organization, value),
+    ...(isText(uniqueName) && { email: uniqueName }),
+    ...(id === you && { you: true }),
+  };
 }
 
 /**

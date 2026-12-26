@@ -72,7 +72,12 @@ describe("a failed build to fix", () => {
   it("starts from the cause, the log and the branch, in the repository's folder", async () => {
     const items = azure([]);
     const draft = await draftOfFix(BUILD, STEP, items, null);
-    expect(items.start).toHaveBeenCalledWith({ organization: "shop", project: "Payments", repositoryId: "r1" });
+    expect(items.start).toHaveBeenCalledWith({
+      organization: "shop",
+      project: "Payments",
+      repositoryId: "r1",
+      repository: "shop-api",
+    });
     expect(draft).toMatchObject({ item: null, folder: "/work/shop-api" });
     expect(draft.words).toBe(
       "The build on feature/9052-mask-logs failed. Fix the cause Claude found, and run what failed again.",

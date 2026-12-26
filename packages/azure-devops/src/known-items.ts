@@ -39,7 +39,13 @@ const parts =
 
 const failed = parts<{ error: string }>({ error: text });
 const rich = parts<RichText>({ format: (v) => v === "html" || v === "markdown", text, named: optional(flag) });
-const person = parts<WorkItemPerson>({ name: text, id: optional(text), avatar: optional(text), you: optional(flag) });
+const person = parts<WorkItemPerson>({
+  name: text,
+  id: optional(text),
+  avatar: optional(text),
+  email: optional(text),
+  you: optional(flag),
+});
 const CATEGORIES: unknown[] = ["proposed", "inProgress", "resolved", "finished", null] satisfies NearItem["category"][];
 const NEAR = {
   organization: text,

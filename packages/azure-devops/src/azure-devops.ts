@@ -240,6 +240,18 @@ const forEveryOrganization = (signIn: DevOpsSignIn) => signIn.kind === "token" &
 /** The day where you are, `YYYY-MM-DD`: Sweden writes a date so. */
 const localDay = (now: Date) => now.toLocaleDateString("sv-SE");
 
+/** Keeps email on teammates only when two distinct people share a display name. */
+function disambiguatedTeammates(
+  members: readonly (Teammate & { account: string })[],
+  extra: readonly { id: string; name: string }[] = [],
+): Teammate[] {
+  const everyone = [...members.map(({ id, name }) => ({ id, name })), ...extra];
+  return members.map(({ account, ...person }) => {
+    const collides = everyone.some((o) => o.id !== person.id && o.name.toLowerCase() === person.name.toLowerCase());
+    return collides ? { ...person, email: account } : person;
+  });
+}
+
 export class AzureDevOps {
   private readonly sync: DevOpsSync;
   /** The one signed in, as far as anyone has said, with what was read as them; before the first sync, whose the copy is. */
@@ -707,10 +719,17 @@ export class AzureDevOps {
    * What Claude writes for your stand-up from your items, pull requests and `sessions` since the last working day
    * (plan DO20). `sessionsSince` gives those you worked in since a time.
    */
-  async standUp(now: Date, sessionsSince: (since: Date) => Promise<StandUpSession[]>): Promise<StandUp> {
+  async standUp(
+    now: Date,
+    sessionsSince: (since: Date) => Promise<StandUpSession[]>,
+    sinceDay?: string,
+  ): Promise<StandUp> {
     const { person } = this;
     const { work, inbox } = person;
-    const since = lastWorkday(now);
+    const parsedSince = sinceDay && /^(\d{4})-(\d{2})-(\d{2})$/.exec(sinceDay);
+    const since = parsedSince
+      ? new Date(Number(parsedSince[1]), Number(parsedSince[2]) - 1, Number(parsedSince[3]), 9)
+      : lastWorkday(now);
     const signIn = await this.keptSignIn();
     const auth = await authHeader(signIn);
     const { id, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
@@ -971,18 +990,24 @@ export class AzureDevOps {
     const { accounts } = this.person;
     const members = await membersOf(team, await this.auth(), this.deps.fetch);
     for (const { id, account } of members) accounts.set(id, account);
-    return members.map(({ account: _, ...person }) => person);
+    return disambiguatedTeammates(members);
   }
 
   /** The people a comment on an item can name: the team you follow, or its project's own team in another project. */
   async people(key: WorkItemKey): Promise<Teammate[]> {
-    const { organization, project } = this.person.item(key) ?? (await this.item(key));
+    const item = this.person.item(key) ?? (await this.item(key));
+    const { organization, project } = item;
     const { team } = this.deps.readSettings();
     const auth = await this.auth();
     const { fetch } = this.deps;
     const follows = team?.organization === organization && team.project === project;
     const of = follows ? team : await defaultTeamOf(organization, project, auth, fetch);
-    return (await membersOf(of, auth, fetch)).map(({ account: _, ...person }) => person);
+    const onItem = [
+      item.assigned,
+      item.createdBy,
+      ...("error" in item.comments ? [] : item.comments.map((c) => c.author)),
+    ].flatMap((p) => (p?.id ? [{ id: p.id, name: p.name }] : []));
+    return disambiguatedTeammates(await membersOf(of, auth, fetch), onItem);
   }
 
   /** What a comment on an item can link: what has the number asked for, or what the words may mean in its project. */
@@ -1567,6 +1592,9 @@ export class AzureDevOps {
       const { pull, auth } = await this.stillYou(this.yours(key));
       const state = await mergePull(pull, ask, auth, this.deps.fetch);
       this.deps.log.info(`azure devops: ${state} ${pull.organization} !${pull.id} at ${ask.head}`);
+      if (ask.closeIds && ask.closeIds.length > 0) {
+        await this.closeWorkItems(pull.organization, ask.closeIds);
+      }
       return state;
     } catch (err) {
       throw new Error(this.deps.log.error(`merging ${key.organization} !${key.id}`, err));
@@ -1574,6 +1602,33 @@ export class AzureDevOps {
       this.merging.delete(at);
       // Merged, it leaves the inbox; refused for a new push, it gets the new head.
       void this.sync.sync("sync");
+    }
+  }
+
+  private async closeWorkItems(organization: string, ids: readonly number[]): Promise<void> {
+    for (const id of ids) {
+      try {
+        const key = { organization, id };
+        const item = await this.item(key);
+        if (item.category === "finished") continue;
+        const states = await this.itemStates(key);
+        const done = states.find((s) => s.category === "finished" && !s.removes);
+        if (!done || done.name === item.state) continue;
+        const filled =
+          item.remaining && item.remaining > 0
+            ? [{ field: "Microsoft.VSTS.Scheduling.RemainingWork", value: "0" }]
+            : [];
+        await this.changeNow(key, {
+          what: "state",
+          rev: item.rev,
+          from: item.state,
+          to: done.name,
+          comment: null,
+          filled,
+        });
+      } catch (err) {
+        this.deps.log.warn(`azure devops: couldn't close #${id} after merge: ${String(err)}`);
+      }
     }
   }
 

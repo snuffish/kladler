@@ -40,8 +40,35 @@ describe("reviewMessage", () => {
       "I reviewed your changes (This turn). Please make these changes:\n\n" +
         "- `src/a.ts:4` (removed line), on `filter`: Why?\n" +
         "- `src/a.ts:4–5`, on the code below: Why?\n\n  ```\n  filter:\n   #\n  ```\n" +
-        "- `src/a.ts:4`, on the code below: Why?\n\n  ````\n  ```ts\n  ````",
+        "- `src/a.ts:4`, on the code below: Why?\n\n  ````\n  ```ts\n  ````\n\n" +
+        "The line numbers are from the diff I read. Where the code has moved since, go by the code.",
     );
+  });
+
+  it("quotes a whole line, so Claude finds it once it has moved, and no blank one", () => {
+    const at = { path: "src/a.ts", text: "Delete this line." };
+    expect(
+      reviewMessage("changes", "This turn", [
+        { ...at, line: 8, removed: false, before: ["  // two"] },
+        { ...at, line: 9, end: 10, removed: true, before: ["  if (x) {", "    y();"] },
+        { ...at, line: 11, removed: false, before: ["  "] },
+      ]),
+    ).toBe(
+      "I reviewed your changes (This turn). Please make these changes:\n\n" +
+        "- `src/a.ts:8`, on `// two`: Delete this line.\n" +
+        "- `src/a.ts:9–10` (removed lines), on the code below: Delete this line.\n\n  ```\n    if (x) {\n      y();\n  ```\n" +
+        "- `src/a.ts:11`: Delete this line.\n\n" +
+        "The line numbers are from the diff I read. Where the code has moved since, go by the code.",
+    );
+  });
+
+  it("quotes the two ends of a long range", () => {
+    const before = Array.from({ length: 300 }, (_, i) => `line ${i + 1}`);
+    const said = reviewMessage("changes", "This turn", [
+      { path: "src/a.ts", line: 1, end: 300, removed: false, before, text: "Split this up." },
+    ]);
+    expect(said).toContain("  line 5\n  …\n  line 296\n");
+    expect(said).not.toContain("line 6\n");
   });
 
   it("approves alone, or with notes", () => {
@@ -76,7 +103,8 @@ describe("suggested changes (RX17)", () => {
       "I reviewed your changes (This turn). Please make these changes:\n\n" +
         "- `src/a.ts:21–22`: Register them in a loop.\n\n" +
         "  Before:\n  ```\n  add(scan);\n  add(report);\n  ```\n" +
-        "  After:\n  ```\n  for (const v of verbs) add(v);\n  ```",
+        "  After:\n  ```\n  for (const v of verbs) add(v);\n  ```\n\n" +
+        "The line numbers are from the diff I read. Where the code has moved since, go by the code.",
     );
   });
 });

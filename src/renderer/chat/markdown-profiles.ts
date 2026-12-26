@@ -97,6 +97,18 @@ function detailsBody(lines: string[], at: number): { body: string[]; end: number
  */
 const devopsComment: MarkdownExtension = {
   name: "devops-comment",
+  inlineParser: {
+    markers: "*_",
+    parse({ source, index }) {
+      const ch = source[index];
+      let end = index;
+      while (source[end] === ch) end++;
+      if (/\s/.test(source[index - 1] ?? "") && /\s/.test(source[end] ?? "")) {
+        return { node: { type: "text", value: source.slice(index, end) }, length: end - index };
+      }
+      return undefined;
+    },
+  },
   parseBlock({ lines, index, parseBlocks, consume }) {
     const open = DETAILS_OPEN.exec(lines[index] ?? "");
     if (!open) return undefined;

@@ -63,6 +63,11 @@ export class DrawingGuard {
       this.seen.set(host, { at, cpuSeconds, busySince });
       return;
     }
+    this.stop(host, pid, why);
+  }
+
+  /** Ends a drawing now, and says why in its place. */
+  stop(host: string, pid: number, why: DrawingEnd): void {
     this.seen.delete(host);
     this.deps.end(pid);
     this.deps.onEnd(host, why);
