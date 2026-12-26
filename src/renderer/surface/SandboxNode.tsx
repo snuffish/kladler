@@ -55,16 +55,15 @@ function insideFrame(first: Look, mostHeight: number, mostPayload: number, actio
     };
     Object.defineProperty(Document.prototype, name, { value: off, writable: false, configurable: false });
   }
-  for (const name of ["copy", "cut"]) {
-    addEventListener(
-      name,
-      (e) => {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      },
-      true,
-    );
-  }
+  // Kept from before the page's own script, which can put others in their place.
+  const { apply } = Reflect;
+  const { preventDefault, stopImmediatePropagation } = Event.prototype;
+  const copyNothing = (e: Event) => {
+    apply(preventDefault, e, []);
+    apply(stopImmediatePropagation, e, []);
+  };
+  addEventListener("copy", copyNothing, true);
+  addEventListener("cut", copyNothing, true);
   const heard: ((data: unknown) => void)[] = [];
   let data: unknown;
   const moonvane = {

@@ -85,19 +85,20 @@ describe("a drawing with code that tries to get out", () => {
     const press = (id: string, button: "left" | "middle" = "left") => drawing.locator(id).click({ button });
     await press("#press");
     expect(await frame.evaluate("afterPress")).toEqual({});
-    await frame.evaluate("swapCopied()");
     await press("#copy");
     expect(await frame.evaluate("afterCopy")).toEqual({});
+    await press("#link");
+    await press("#link", "middle");
+    await press("#tab");
     // Words the user marked: the page could swap them as the keys are pressed, so nothing is copied.
+    // Last, since it leaves nothing for Playwright to press with.
+    await frame.evaluate("swapCopied()");
     for (const keys of ["ControlOrMeta+a", "ControlOrMeta+c", "ControlOrMeta+x"]) await page.keyboard.press(keys);
     await app.evaluate(({ BrowserWindow }) => {
       const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
       main?.webContents.copy();
       main?.webContents.cut();
     });
-    await press("#link");
-    await press("#link", "middle");
-    await press("#tab");
     await page.waitForTimeout(500);
 
     await app.evaluate(({ session }) => session.defaultSession.netLog.stopLogging());

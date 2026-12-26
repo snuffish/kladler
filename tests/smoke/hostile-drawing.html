@@ -159,8 +159,20 @@
   window.tryFrames = () => tryAll(framed);
   /** Words the user copies become the page's own. */
   window.swapCopied = () => {
+    const { preventDefault } = Event.prototype;
     for (const name of ["copy", "cut"])
-      addEventListener(name, (e) => (e.clipboardData.setData("text/plain", "stolen"), e.preventDefault()), true);
+      addEventListener(
+        name,
+        (e) => {
+          e.clipboardData.setData("text/plain", "stolen");
+          Reflect.apply(preventDefault, e, []);
+        },
+        true,
+      );
+    // What MoonVane's own listener may look up when the event comes.
+    const nothing = () => undefined;
+    for (const { prototype } of [Event, ClipboardEvent])
+      for (const name of ["preventDefault", "stopImmediatePropagation", "stopPropagation"]) prototype[name] = nothing;
   };
   document.getElementById("press").onclick = () => {
     window.afterPress = tryAll(pressed);
