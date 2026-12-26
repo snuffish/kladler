@@ -47,7 +47,7 @@ export {
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { AskedField, StateChoice } from "./moves.js";
 export type { InboxRepo, NamedRepo } from "./never-read.js";
-export type { Held, Unsent, Waits } from "./outbox.js";
+export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./outbox.js";
 export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type { SentReview } from "./posting.js";
 export type {
@@ -515,7 +515,7 @@ export type SprintWork = {
 };
 
 /** A column of the team's taskboard. `done`: what is in it is finished. */
-export type SprintColumn = { name: string; done: boolean };
+export type SprintColumn = { name: string; done: boolean; states?: readonly string[] };
 
 /** A row of the sprint: a story, a bug or a task that belongs to none, with its tasks. */
 export type SprintItem = SprintWork & {
