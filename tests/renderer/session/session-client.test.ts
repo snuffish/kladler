@@ -84,7 +84,12 @@ function makeHostPort() {
 /** Connects a real SessionClient to a real SessionHub with an async port-delivery delay, as dialSessionPort does. */
 function pairWithHub(hub: SessionHub): { client: SessionClient; deliverPort: () => void } {
   const host = makeHostPort();
-  connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined, trusted: () => undefined });
+  connectHostPort(hub, host.port, {
+    plan: () => undefined,
+    context: () => undefined,
+    trusted: () => undefined,
+    codeDrawings: () => undefined,
+  });
   let sock: FakeSocket | null = null;
   const client = new SessionClient(() => {
     sock = makeSocket(0);

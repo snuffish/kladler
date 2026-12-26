@@ -60,7 +60,7 @@ export type SurfaceRendererProps = {
   /** The user's reply to `previousSurface`: its token changes carry over, and its comments and edits list above. */
   previousReply?: SurfaceReply | null;
   /** When set (not undefined), subscribes to palette/command-line `SURFACE_COMMAND` events for this session. */
-  commandSessionId?: string | null;
+  commandSessionId?: string | null | undefined;
   /** Called when the user commits a blocking surface reply (Send / Accept recommended). */
   onReply?: (reply: SurfaceReply, dslText: string) => void;
   /** Called immediately when a live `emit("name", payload)` action fires. */

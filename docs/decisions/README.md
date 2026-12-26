@@ -128,6 +128,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2009. Quitting asks while sessions are busy, and can wait for them](2009-quitting-asks-and-can-wait.md) | Accepted | 2026-12-26 |
 | [1979. A drawing with code keeps its pictures in its own process](1979-a-drawing-keeps-its-pictures-in-its-own-process.md) | Accepted | 2026-12-26 |
+| [1983. Off stops every drawing with code](1983-off-stops-every-drawing-with-code.md) | Accepted | 2026-12-26 |
+| [1984. A drawing with code makes no sound, and says where it tried to go](1984-a-drawing-makes-no-sound-and-stays.md) | Accepted | 2026-12-26 |
 
 ## Adding a record
 

@@ -115,7 +115,7 @@ import type { TourMarks } from "./tour-marks.js";
 import type { Target, Workspace } from "./workspaces.js";
 
 /** How a drawing with code came to its end without the user or Claude ending it. */
-export type DrawingEnd = "memory" | "busy" | "slow" | "frame" | "crashed";
+export type DrawingEnd = "memory" | "busy" | "slow" | "frame" | "crashed" | { left: string };
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {

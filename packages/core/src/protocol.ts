@@ -258,6 +258,7 @@ export type MainMsg =
   | WriteMsg
   | FollowMsg
   | TrustedMsg
+  | CodeDrawingsMsg
   | { type: "tab" }
   | { type: "plan" };
 /**
@@ -273,6 +274,8 @@ export type WriteMsg = { type: "write"; id: string; text: string };
 export type FollowMsg = { type: "follow"; on: boolean };
 /** Every folder the user trusts for good, with the fingerprint of its settings: they may have added one meanwhile. */
 export type TrustedMsg = { type: "trusted"; folders: Record<string, string> };
+/** Whether the user has drawings with code on, which counts at once for a session that runs. */
+export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
 /**
  * Takes back what an earlier `SayMsg` with this `id` said. While that waits for the running turn it goes no further, and
  * nothing is said; once Claude has it, MoonVane says `instead`. The host decides which, so nothing comes in between.
@@ -786,6 +789,13 @@ export function trustedMsgOf(data: unknown): TrustedMsg | null {
   return all.every((one): one is [string, string] => isText(one[1]))
     ? { type, folders: Object.fromEntries(all) }
     : null;
+}
+
+/** Whether drawings with code are on, checked where it enters the host; null for anything else. */
+export function codeDrawingsMsgOf(data: unknown): CodeDrawingsMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, on } = data as Record<string, unknown>;
+  return type === "code-drawings" && typeof on === "boolean" ? { type, on } : null;
 }
 
 /** What main takes back of what it said, checked where it enters the host; null for anything else. */

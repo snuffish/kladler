@@ -282,7 +282,7 @@ describe("SurfaceBroker", () => {
         set @s1.tone ok
       }
     `);
-    expect(patched).toEqual({ ok: true, id: "build-progress", rev: 2, applied: 3, missing: [] });
+    expect(patched).toEqual({ ok: true, id: "build-progress", rev: 2, applied: 3, missing: [], unseenCode: false });
 
     const stateDelta = chunks.find((c) => c.type === "STATE_DELTA");
     expect(stateDelta).toEqual({
@@ -326,9 +326,9 @@ describe("SurfaceBroker", () => {
     await broker.open({ dsl: LIVE_DSL });
 
     const added = broker.patch('patch "build-progress" { append @steps { row id="s2" { text "Linking" } } }');
-    expect(added).toMatchObject({ ok: true, applied: 1, missing: [] });
+    expect(added).toMatchObject({ ok: true, applied: 1, missing: [], unseenCode: false });
     const later = broker.patch('patch "build-progress" { set @s2.badge "done" }');
-    expect(later).toMatchObject({ ok: true, applied: 1, missing: [] });
+    expect(later).toMatchObject({ ok: true, applied: 1, missing: [], unseenCode: false });
     broker.patchData("build-progress", [{ op: "replace", path: "/step", value: 2 }]);
 
     const surface = broker.snapshot()[0]?.surface;
@@ -560,7 +560,7 @@ describe("SurfaceController & SurfaceFeature", () => {
     const feature = createSurfaceFeature(broker);
     expect(feature.mcpServers[SURFACE_SERVER_NAME]).toBeDefined();
     expect(feature.prompt).toBe(SURFACE_PROMPT);
-    broker.allowCode();
+    broker.codeAllowed = true;
     expect(createSurfaceFeature(broker, { extraPrompt: "Macros" }).prompt).toBe(
       `${SURFACE_PROMPT}\n\n${CODE_DRAWING_PROMPT}\n\nMacros`,
     );
@@ -620,6 +620,25 @@ describe("SurfaceController & SurfaceFeature", () => {
     const patchRes = parsePatch(SURFACE_PROMPT_EXAMPLES.patch);
     expect(patchRes.diagnostics).toEqual([]);
     expect(patchRes.patch?.surfaceId).toBe("ci-status");
+  });
+
+  it("shows in its example with code how many wait, also with the most trucks", async () => {
+    const { SURFACE_PROMPT_EXAMPLES } = await import("../src/surfaces/prompt.js");
+    const [, script = ""] = /<script>(.*)<\/script>/s.exec(SURFACE_PROMPT_EXAMPLES.code) ?? [];
+    const [, max = ""] = /max="(\d+)"/.exec(SURFACE_PROMPT_EXAMPLES.code) ?? [];
+    const hours = { innerHTML: "" };
+    new Function("trucks", "rate", "hours", script)({ value: max, max }, {}, hours);
+    const bars = [...hours.innerHTML.matchAll(/<rect [^>]*y="([\d.]+)"[^>]*height="([\d.]+)"/g)];
+    const tall = bars.map(([, , height]) => Number(height));
+    expect(tall).toHaveLength(8);
+    for (const [i, height] of tall.entries()) expect(height).toBeGreaterThan(tall[i - 1] ?? 0);
+    // In the picture, with room for the number over it.
+    for (const [, y] of bars) expect(Number(y)).toBeGreaterThan(20);
+    expect(hours.innerHTML).toContain(">224</text>");
+  });
+
+  it("tells Claude that it hears nothing of a drawing's mistakes until the user asks it to fix them", () => {
+    expect(CODE_DRAWING_PROMPT).toContain("you hear of it only if they press Ask Claude to fix it");
   });
 
   it("attributes subagent surface calls via SessionHub and cancels waiting surfaces when the subagent completes", async () => {
@@ -805,9 +824,25 @@ describe("surface tools", () => {
     expect(patched.text).toContain("[sandbox-off]");
     expect(broker.snapshot()[0]?.surface.children).toHaveLength(1);
 
-    broker.allowCode();
+    broker.codeAllowed = true;
     const now = await call("surface_patch", { dsl: `patch "p" { append @p { ${sandbox} } }` });
     expect(now.isError).toBe(false);
+  });
+
+  it("changes the rest of a surface whose drawing with code went off, and says that the user doesn't see it", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const call = await connectTools(broker);
+    broker.codeAllowed = true;
+    await call("surface_open", {
+      dsl: 'surface "p" wait=false { text "Hi" id="said"\nsandbox "<p>Map</p>" id="map" label="Map" }',
+    });
+    broker.codeAllowed = false;
+    const said = await call("surface_patch", { dsl: 'patch "p" { data /done = 3 }' });
+    expect(said.isError).toBe(false);
+    expect(said.text).toContain("they don't see the <sandbox> on it");
+    const redrawn = 'patch "p" { replace @map { sandbox "<p>A harbour</p>" id="map" label="Map" } }';
+    expect((await call("surface_patch", { dsl: redrawn })).text).toContain("[sandbox-off]");
+    expect((await call("surface_patch", { dsl: 'patch "p" { remove @map }' })).text).not.toContain("<sandbox>");
   });
 
   it("answers a non-blocking open at once, passing its data on", async () => {

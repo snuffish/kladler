@@ -155,6 +155,14 @@ export function itemTargetOf(id: string | undefined, ctx: RenderCtx): string | u
   return id ? `${id}${ctx.itemPath ?? ""}` : undefined;
 }
 
+/** In Comment mode, how to comment on a node that is covered as a whole. */
+function wholeCommentOf(id: string | undefined, ctx: RenderCtx) {
+  const nodeId = itemTargetOf(id, ctx);
+  const { draft, setActiveCommentTarget } = ctx.state;
+  if (!nodeId || ctx.readOnly || draft.mode !== "comment") return undefined;
+  return { open: () => setActiveCommentTarget(nodeId), noted: Boolean(draft.comments[nodeId]) };
+}
+
 function CommentPin({ nodeId: id, ctx }: { nodeId: string | undefined; ctx: RenderCtx }) {
   const nodeId = itemTargetOf(id, ctx);
   if (!nodeId) return null;
@@ -1214,6 +1222,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
       attrs={nodeAttrs(node, ctx)}
       streaming={ctx.streaming ?? false}
       pin={<CommentPin nodeId={node.id} ctx={ctx} />}
+      comment={wholeCommentOf(node.id, ctx)}
     />
   ),
   chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,

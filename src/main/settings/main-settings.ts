@@ -87,6 +87,7 @@ export interface MainSettingsDeps {
     handoffAt: (percent: number) => void;
     workingSpinner: (spinner: WorkingSpinner) => void;
     codeLook: (look: CodeLook) => void;
+    codeDrawings: (on: boolean) => void;
     vimKeys: (vim: VimKeys) => void;
     repoCheckouts: (checkouts: Record<string, string>) => void;
     team: (team: Team | null) => void;
@@ -365,6 +366,7 @@ export class MainSettings {
     if ("team" in change) this.deps.notifyMain.team(this.settings.team);
     if (Object.keys(change).some((key) => key.startsWith("coordinator"))) this.deps.notifyMain.limits();
     if ("followPulls" in change) this.deps.notifyMain.followPulls();
+    if ("codeDrawings" in change) this.deps.notifyMain.codeDrawings(this.settings.codeDrawings);
     if ("phone" in change) this.deps.notifyMain.phone(this.settings.phone);
     if ("sprintLooks" in change) this.deps.notifyMain.sprintLooks(this.settings.sprintLooks);
     if ("keptItems" in change) this.deps.notifyMain.keptItems(this.settings.keptItems);
