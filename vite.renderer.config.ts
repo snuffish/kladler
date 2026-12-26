@@ -9,7 +9,7 @@ const previewKeys: Plugin = {
   name: "preview-keys",
   configurePreviewServer({ middlewares }) {
     middlewares.use((req, res, next) => {
-      if (req.url?.split("?")[0] !== "/index.html") return next();
+      if (!/^\/(index\.html)?(\?|$)/.test(req.url ?? "")) return next();
       readFile(resolve(import.meta.dirname, "dist/renderer/index.html"), "utf8").then((html) => {
         res.setHeader("Content-Type", "text/html");
         res.end(html.replace("<head>", `<head><script>moonvaneKeys = ${JSON.stringify(DEFAULT_KEYS)}</script>`));

@@ -1,9 +1,8 @@
 // The Space leader (plan M2 K3, decision 0016, board *Space leader* on canvas page J): Space in normal mode opens a
-// which-key panel at the foot of the view with the keys that can follow, and the next key acts and closes it.
-import { Fragment, type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { Kbd } from "../../ui/components/Kbd.js";
+// which-key panel at the foot of the view with the keys that can follow, and the next key acts and closes it. The panel
+// is in LeaderPanel.tsx.
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { isKey } from "../bound-keys.js";
-import type { LeaderGroup } from "../keys.js";
 import { sheetOver } from "./focus.js";
 
 /**
@@ -98,60 +97,4 @@ export function useLeader(
     };
   }, [state, typed, close, main, on, pause, mac]);
   return [state !== "closed", state === "open", close, typed];
-}
-
-/**
- * The which-key panel across the foot of the view, over its last rows. After a key that leads on (Space w), its head
- * names the keys typed so far and what they open, as `title`.
- */
-export function LeaderPanel(props: {
-  /** The leader key, as its chip shows it. */
-  leader: string;
-  typed: string;
-  title: string;
-  groups: readonly LeaderGroup[];
-  onClose: () => void;
-}) {
-  const { leader, typed, title, groups, onClose } = props;
-  const label = typed ? `${leader} ${[...typed].join(" ")}: ${title}` : `${leader}: what comes next`;
-  return (
-    <div className="kd-leader" role="dialog" aria-label={label}>
-      <div className="kd-leader-head">
-        <span className="kd-leader-space">
-          <Kbd keys={leader} />
-        </span>
-        {[...typed].map((key, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the typed keys only grow at the end, so a place keeps its key.
-          <Fragment key={i}>
-            <span aria-hidden="true">›</span>
-            <span className="kd-leader-space">
-              <Kbd keys={key.length === 1 ? key.toUpperCase() : key} />
-            </span>
-          </Fragment>
-        ))}
-        <span aria-hidden="true">›</span>
-        <span className="kd-leader-title">{title}</span>
-        <span className="kd-leader-hint">A key below, or</span>
-        <button type="button" className="kd-kbd kd-leader-esc" onClick={onClose}>
-          Esc
-        </button>
-      </div>
-      <div className="kd-leader-groups">
-        {groups.map((g) => (
-          <section key={g.title} aria-label={g.title}>
-            <h2 className="kd-leader-caps">{g.title}</h2>
-            <ul className="kd-leader-rows">
-              {g.rows.map((r) => (
-                <li key={r.key} className="kd-leader-row" aria-disabled={r.off || undefined}>
-                  <span className="kd-leader-key">{r.key}</span>
-                  <span className="kd-leader-name">{r.name}</span>
-                  {r.also && <Kbd keys={r.also} />}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-    </div>
-  );
 }

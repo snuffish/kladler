@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chipsNow } from "../../src/renderer/bound-keys.js";
-import { leaderGroups } from "../../src/renderer/keys.js";
+import { leaderGroups } from "../../src/renderer/window/LeaderPanel.js";
 import { DEFAULT_KEYS, type ShortcutId } from "../../src/shared/default-keys.js";
 import type { KeyMap } from "../../src/shared/key-map.js";
 import { holderOf, TABS } from "../../src/shared/shortcut-list.js";

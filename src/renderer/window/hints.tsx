@@ -119,11 +119,11 @@ function press(el: HTMLElement | SVGElement): void {
 }
 
 /**
- * f, or the key bound to it, shows the hints; while they show, keys spell a label, Backspace takes a letter back, and anything else (Esc, a
- * key no label starts with, a click, the wheel) closes them without clicking. The listeners are added once, before
- * the Space leader's, so a key typed into a label never reaches the leader or the view, while f under Space (feedback)
- * is the leader's: it stops the key before it bubbles to the opener here. With Settings › Vim's Vim keys off, f opens
- * nothing.
+ * f, or the key bound to it, shows the hints; while they show, keys spell a label, Backspace takes a letter back, and
+ * anything else (Esc, a key no label starts with, a click, the wheel) closes them without clicking. The listeners are
+ * added once, before the Space leader's, so a key typed into a label never reaches the leader or the view, while f
+ * under Space (feedback) is the leader's: it stops the key before it bubbles to the opener here. With Settings › Vim's
+ * Vim keys off, f opens nothing.
  */
 export function useHints(on: boolean, letters: HintLetters, mac: boolean): { hints: Hint[] | null; typed: string } {
   const [state, setState] = useState<{ hints: Hint[] | null; typed: string }>({ hints: null, typed: "" });

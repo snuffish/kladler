@@ -34,8 +34,8 @@ function readPng(file: File): Promise<string> {
 }
 
 /**
- * What a key does here: the one that opened it closes it, ⌘↵ sends, even from a text field; ⌘Z undoes the last mark and a tool's letter picks it, but
- * not while typing, where they are the field's own.
+ * What a key does here: the one that opened it closes it, and ⌘↵ sends, even from a text field; ⌘Z undoes the last mark
+ * and a tool's letter picks it, but not while typing, where they are the field's own.
  */
 function keyOf(e: KeyboardEvent, mac: boolean): "send" | "undo" | "close" | Tool | null {
   if (isMenuKey(e, "window.feedback", mac)) return "close";

@@ -4,6 +4,7 @@ import {
   type DragEvent,
   type ReactNode,
   type RefObject,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -24,7 +25,8 @@ import { sheetOpen } from "../../ui/sheet-open.js";
 import { boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
-import { type LeaderGroup, leaderGroups, modKey, paneGroups, pressed, typing, windowKey } from "../keys.js";
+import { modKey, pressed, typing, windowKey } from "../keys.js";
+import { lazyView } from "../lazy-view.js";
 import { TOGGLE_ZEN } from "../pulls/count.js";
 import { CursorPlace } from "../review/CursorPlace.js";
 import { partOfSettings } from "../settings/place.js";
@@ -33,7 +35,7 @@ import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, keepFocus, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
-import { LeaderPanel, useLeader } from "./leader.js";
+import { useLeader } from "./leader.js";
 import { MoreMenu } from "./MoreMenu.js";
 import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
@@ -56,6 +58,8 @@ import { SortMenu } from "./SortMenu.js";
 import { stageOf, waitsAloud } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
+
+const LeaderPanel = lazyView(async () => (await import("./LeaderPanel.js")).LeaderPanel);
 
 /** One row of the sidebar's SESSIONS list. */
 export interface SessionEntry {
@@ -478,18 +482,6 @@ const viewWordsOf = (p: WindowProps, shown: SessionEntry | undefined, all: reado
   if (view === "devops") return p.workStatus;
   return view === "pulls" || shown?.pull || overOf(p.route) === "pull" ? p.pullsStatus : null;
 };
-
-/** The leader panel's title and keys for the keys typed since Space: the pane keys after w, the panes after w m. */
-function leaderPanelOf(
-  typed: string,
-  mac: boolean,
-  chips: Chips,
-  has: Parameters<typeof leaderGroups>[2],
-): { title: string; groups: LeaderGroup[] } {
-  if (typed === "w") return { title: "Panes", groups: paneGroups(typed) };
-  if (typed === "wm") return { title: "Into which pane?", groups: paneGroups(typed) };
-  return { title: "What next?", groups: leaderGroups(mac, chips, has) };
-}
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
 export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
@@ -1272,17 +1264,19 @@ export function Window(props: WindowProps) {
       </main>
       {hints && <HintLayer hints={hints} typed={typed} />}
       {leaderPanel && (
-        <LeaderPanel
-          leader={chips("leader")}
-          typed={typedKeys}
-          {...leaderPanelOf(typedKeys, mac, chips, {
-            session: reviewable,
-            panes: paneSession !== null,
-            review: props.zen !== null,
-            message: messageReady,
-          })}
-          onClose={closeLeader}
-        />
+        <Suspense fallback={null}>
+          <LeaderPanel
+            mac={mac}
+            typed={typedKeys}
+            has={{
+              session: reviewable,
+              panes: paneSession !== null,
+              review: props.zen !== null,
+              message: messageReady,
+            }}
+            onClose={closeLeader}
+          />
+        </Suspense>
       )}
       <footer className="kd-window-footer">
         <ModeChip chip={chip} vim={vim} />

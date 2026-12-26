@@ -5,7 +5,7 @@ import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PlanView } from "../../../src/main/plans/plans.js";
 import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
@@ -219,6 +219,14 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
     </Window>
   );
 }
+
+/** Space's panel loads when it first shows, and shows at once from then on. */
+beforeAll(async () => {
+  render(shown(HOME, null));
+  fireEvent.keyDown(screen.getByRole("main"), { key: " " });
+  await screen.findByRole("dialog", { name: "Space: what comes next" });
+  cleanup();
+});
 
 const more = () => screen.getByRole("button", { name: "More" });
 /** Picks an item of More, the menu at the sidebar's foot. */

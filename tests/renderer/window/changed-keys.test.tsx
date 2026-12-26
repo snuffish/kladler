@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The window's shortcuts, each changed to another key (decision 1997): the new key acts and the old one no more.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import { useSessionDrag } from "../../../src/renderer/window/drag.js";
@@ -122,6 +122,13 @@ const idsOf = (acts: Partial<Record<ShortcutId, string>>) => Object.entries(acts
 
 const subagents = hears("subagents");
 const zen = hears("zen");
+/** Space's panel loads when it first shows, and shows at once from then on. */
+beforeAll(async () => {
+  render(<Shown />);
+  press("Space");
+  await screen.findByRole("dialog", { name: "Space: what comes next" });
+  cleanup();
+});
 beforeEach(() => {
   heard.length = 0;
   window.addEventListener(OPEN_SUBAGENTS, subagents);
