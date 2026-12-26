@@ -25,6 +25,7 @@ import type { NeedsYou } from "../needs-you/needs-you.js";
 import type { spendFile } from "../sessions/spend.js";
 import { type ClaudeAccountStore, claudeTokenOf } from "../settings/claude-token.js";
 import type { MainSettings } from "../settings/main-settings.js";
+import { openSessionPull, sessionPullTarget } from "./session-pull.js";
 
 /** Non-modal runtime error banners (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_GET = "errors:get";
@@ -200,6 +201,7 @@ export interface ServePullsDeps {
     | "readPullsNow"
     | "viewedFiles"
     | "markViewed"
+    | "openDraft"
   >;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
@@ -211,6 +213,7 @@ export interface ServePullsDeps {
   keepPageStorage: () => void;
   repoFileLink: MainSettings["repoFileLink"];
   repoCheckouts: () => MainSettings["current"]["repoCheckouts"];
+  sessionFolder?: (id: string) => { cwd: string; title?: string } | null;
   openExternal: (url: string) => Promise<void>;
 }
 
@@ -225,6 +228,7 @@ export function servePulls(deps: ServePullsDeps): void {
     keepPageStorage,
     repoFileLink,
     repoCheckouts,
+    sessionFolder,
     openExternal,
   } = deps;
 
@@ -285,6 +289,17 @@ export function servePulls(deps: ServePullsDeps): void {
   });
   handle("pulls:open-file", (repoKey, path, line) => openExternal(repoFileLink(repoKey, path, line)));
   handle("pulls:repo-checkouts", () => repoCheckouts());
+  handle("pulls:session-target", async (sessionId) => {
+    if (typeof sessionId !== "string" || !sessionFolder) return null;
+    const found = sessionFolder(sessionId);
+    return found ? sessionPullTarget(found.cwd, devOps.state(), found.title) : null;
+  });
+  handle("pulls:session-open", async (sessionId, text) => {
+    if (typeof sessionId !== "string" || !sessionFolder) throw new Error("No session to open a pull request from");
+    const found = sessionFolder(sessionId);
+    if (!found) throw new Error("This session doesn't have a branch to open a pull request from");
+    return openSessionPull(devOps, found.cwd, text);
+  });
 }
 
 export interface ServeDevOpsDeps<HandleEvent> {
