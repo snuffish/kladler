@@ -51,6 +51,50 @@ it("tells Claude what changed, what is open besides, your pull requests and your
   expect(prompt).toContain('"Stop retries" in shop-api');
 });
 
+it("marks an item finished before since as finished earlier, and one whose state someone else changed", () => {
+  const since = new Date("2026-12-25T09:00:00Z");
+  const { prompt } = standUpRequest("/empty", {
+    since,
+    changed: [
+      item(10, {
+        title: "Barcode scanning",
+        state: "Closed",
+        category: "finished",
+        changed: "2026-12-26T08:00:00Z",
+        stateChanged: "2026-12-01T10:00:00Z",
+        stateBy: "you",
+        changedBy: "other",
+      }),
+      item(11, {
+        title: "Old invoice",
+        state: "Closed",
+        category: "finished",
+        changed: "2026-12-26T08:10:00Z",
+        stateChanged: "2026-12-26T08:10:00Z",
+        stateBy: "other",
+        changedBy: "other",
+      }),
+      item(12, {
+        title: "Refund rounding",
+        state: "Closed",
+        category: "finished",
+        changed: "2026-12-26T08:20:00Z",
+        stateChanged: "2026-12-26T08:20:00Z",
+        stateBy: "you",
+        changedBy: "you",
+      }),
+    ],
+    open: [],
+    pulls: [],
+    sessions: [],
+  });
+  expect(prompt).toContain(
+    'Task #10 "Barcode scanning": Closed (finished earlier, before since then; last changed by someone else)',
+  );
+  expect(prompt).toContain('Task #11 "Old invoice": Closed (finished; state changed by someone else)');
+  expect(prompt).toContain('Task #12 "Refund rounding": Closed (finished; finished by me since then)');
+});
+
 it("takes a stand-up only with its three parts", () => {
   expect(standUpOf({ did: " A. ", next: "B.", inTheWay: "Nothing." })).toEqual({
     did: "A.",
