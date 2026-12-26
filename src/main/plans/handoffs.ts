@@ -34,7 +34,7 @@ export type HandoffLink = { file: string; phase: number | null; tokens: number; 
 /** What follows a phase's end (plan HO4b), as the page hears it on `phase:next`. */
 export type PhaseNext =
   | { from: string; step: "ask" }
-  | { from: string; step: "started"; id: string; message: string }
+  | { from: string; step: "started"; id: string; message: string; plan?: string; phase?: number }
   /** Another open session, by name, took the next phase while the handoff was written, so none was started. */
   | { from: string; step: "taken"; phase: number; session: string }
   | { from: string; step: "failed"; error: string; file: string | null };

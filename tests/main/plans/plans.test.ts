@@ -1706,6 +1706,8 @@ describe("Plans", () => {
         step: "started",
         id: "2",
         message: expect.stringContaining("Do phase 3 of docs/plan.md: Ship it."),
+        plan: "Checkout rewrite",
+        phase: 3,
       });
       expect(h.plans.view("2")).toMatchObject({ current: 3 });
 

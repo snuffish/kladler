@@ -224,3 +224,7 @@ paused inside `PreCompact`, drawn in Mocha and Latte after direction A that Snuf
 `PL13-standalone-handoff` shows a handoff from a session without a plan ("Started from the earlier session's handoff",
 **Ask earlier session**, **Goal**/**Done** headings, and **Earlier session used**), drawn in Mocha and Latte after
 direction A that Snuffish picked for [#1917](https://github.com/snuffish-labs/moonvane/issues/1917).
+
+`PL14-no-focus-steal` shows another session staying focused with its composer text intact while a plan auto-advances in
+the background, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1918](https://github.com/snuffish-labs/moonvane/issues/1918).

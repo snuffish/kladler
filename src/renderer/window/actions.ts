@@ -127,10 +127,17 @@ function afterFailed(
   );
 }
 
+function startedBackgroundNotice(next: Extract<PhaseNext, { step: "started" }>): string {
+  if (next.plan && next.phase !== undefined) return `${next.plan} started phase ${next.phase} in the background.`;
+  if (next.plan) return `${next.plan} started the next phase in the background.`;
+  if (next.phase !== undefined) return `Started phase ${next.phase} in the background.`;
+  return "Started the next phase in the background.";
+}
+
 /**
- * What follows a phase's end (HO4b): Ask opens the handoff sheet for the session that ended it when looking at it;
- * on its own, the next phase's session shows with its first message sent and Stop and Edit on its banner; a failure
- * goes to the status bar.
+ * What follows a phase's end (HO4b, PL14): Ask opens the handoff sheet for the session that ended it when looking at
+ * it; on its own, the next phase's session shows only when already viewing that plan and otherwise starts in the
+ * background without stealing focus; a failure goes to the status bar.
  */
 export function afterPhase(
   next: PhaseNext,
@@ -138,8 +145,10 @@ export function afterPhase(
     views: Pick<SessionViews, "startedOnItsOwn">;
     handOff: HandOff;
     started: (id: string, message: string) => void;
+    /** Sends the first message without switching views, when the user is looking elsewhere (PL14). */
+    sendBackground: (id: string, message: string) => void;
     notice: (text: string) => void;
-    /** Whether the user is currently looking at `sessionId` (defaults to true). */
+    /** Whether the user is currently looking at `sessionId`'s plan (defaults to true). */
     viewing?: (sessionId: string) => boolean;
   },
 ): void {
@@ -162,7 +171,12 @@ export function afterPhase(
     return;
   }
   to.views.startedOnItsOwn(next.id);
-  to.started(next.id, next.message);
+  if (watching) {
+    to.started(next.id, next.message);
+  } else {
+    to.sendBackground(next.id, next.message);
+    to.notice(startedBackgroundNotice(next));
+  }
 }
 
 /**

@@ -150,8 +150,10 @@ calling `phase_done`) and **Leave uncommitted**; the choice is remembered on the
 
 What happens next is Settings › Sessions' **At the end of a phase**:
 
-- **Start the next on its own** (the default): MoonVane writes the handoff and starts the next phase from it, and the
-  window shows that new session. The strip over its chat has **Stop**, which ends it and keeps the handoff, and **Edit**,
+- **Start the next on its own** (the default): MoonVane writes the handoff and starts the next phase from it. The
+  window switches to that new session only when you are already viewing that plan; if you are working in another
+  session or view, the next phase starts in the background with a status-bar notice so your view, focus, and typing
+  stay put. The strip over its chat has **Stop**, which ends it and keeps the handoff, and **Edit**,
   which ends it and opens the handoff in the sheet so you can change it and start again. Once you run another phase in
   that session both are gone, since ending it would end that work too. If another open session already runs the next
   phase, MoonVane keeps the handoff and starts none.
