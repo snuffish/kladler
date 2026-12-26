@@ -222,7 +222,8 @@ export class Outbox {
     const { approved } = one;
     if ("comment" in approved) return this.#update({ ...one, rev, held: null });
     const change = { ...approved.change, rev, from: now ?? approved.change.from };
-    if (change.from === change.to) throw new Error("The item already has this change");
+    if (change.from === change.to && !("unassign" in change && change.unassign))
+      throw new Error("The item already has this change");
     await this.#update({ ...one, rev, approved: { change }, held: null });
   }
 

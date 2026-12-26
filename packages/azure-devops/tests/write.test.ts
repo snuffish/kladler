@@ -485,6 +485,26 @@ describe("a move", () => {
     expect(patches).toHaveLength(1);
   });
 
+  it("takes an unassign-only sprint move when the item is already in the backlog", async () => {
+    const unassign = moveOf({
+      what: "sprint",
+      rev: 23,
+      from: "Pay ments\\Sprint 51",
+      to: "Pay ments\\Sprint 51",
+      unassign: true,
+      comment: null,
+      filled: [],
+    });
+    const { get, patches } = board();
+    expect(await post(get, unassign)).toEqual({ state: "sent" });
+    expect(patches.map((p) => p.body)).toEqual([
+      [
+        { op: "test", path: "/rev", value: 23 },
+        { op: "add", path: "/fields/System.AssignedTo", value: "" },
+      ],
+    ]);
+  });
+
   it("says why it was refused, also when the item can't be read after it", async () => {
     const { get, goDown } = board(() => {
       goDown();
