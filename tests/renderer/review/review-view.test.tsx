@@ -1119,6 +1119,33 @@ describe("ReviewView", () => {
     );
   });
 
+  it("keeps the drafts and says so when the review is longer than a message may be", async () => {
+    const send = vi.fn();
+    render(
+      <ReviewView
+        onChat={() => undefined}
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        link={link}
+        diff={() => Promise.resolve([changed])}
+        reviewed={done}
+        send={send}
+      />,
+    );
+    await waitFor(() => expect(codeLine(5, { removed: true })).toBeTruthy());
+    commentOnLine(5, { removed: true });
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
+      target: { value: "a".repeat(20_001) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Request changes/ }));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("longer than the 20000 characters");
+    expect(screen.getByRole("button", { name: /Request changes/ }).hasAttribute("disabled")).toBe(false);
+  });
+
   it("keeps the drafts and says why when the session can't take the review", async () => {
     const reviewed = vi.fn(done);
     const send = () => {

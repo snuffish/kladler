@@ -62,6 +62,15 @@ describe("reviewMessage", () => {
     );
   });
 
+  it("quotes the two ends of a long range", () => {
+    const before = Array.from({ length: 300 }, (_, i) => `line ${i + 1}`);
+    const said = reviewMessage("changes", "This turn", [
+      { path: "src/a.ts", line: 1, end: 300, removed: false, before, text: "Split this up." },
+    ]);
+    expect(said).toContain("  line 5\n  …\n  line 296\n");
+    expect(said).not.toContain("line 6\n");
+  });
+
   it("approves alone, or with notes", () => {
     expect(reviewMessage("approve", "Whole session", [])).toBe(
       "I reviewed your changes (Whole session) and approve them.",

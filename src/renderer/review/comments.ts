@@ -105,9 +105,13 @@ function aboutCode(text: string, said: string): string {
 
 export type Verdict = "approve" | "changes";
 
+/** How many lines of a long range are quoted at each end: enough to find it, and the message has a length limit. */
+const ENDS = 5;
+
 /** The code to quote with a comment: what was selected, or its lines whole; null for blank ones, which name no place. */
-function codeOf({ part, before }: DraftComment): string | null {
-  const text = part?.text ?? (before?.length === 1 ? before[0]?.trim() : before?.join("\n")) ?? "";
+function codeOf({ part, before = [] }: DraftComment): string | null {
+  const lines = before.length > 2 * ENDS + 1 ? [...before.slice(0, ENDS), "…", ...before.slice(-ENDS)] : before;
+  const text = part?.text ?? (lines.length === 1 ? lines[0]?.trim() : lines.join("\n")) ?? "";
   return text.trim() === "" ? null : text;
 }
 

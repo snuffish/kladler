@@ -529,6 +529,8 @@ describe("the window's side of the outbox", () => {
   it("says the answer went at once when the undo window is off", async () => {
     const { hook } = outbox(0);
     await act(async () => hook.result.current.put(trust, { trusted: true }));
+    hook.rerender({ sending: [trust] });
+    hook.rerender({ sending: [] });
     expect(hook.result.current.said).toBe("Your answer went to session 1.");
   });
 

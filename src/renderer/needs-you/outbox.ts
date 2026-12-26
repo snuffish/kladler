@@ -51,14 +51,13 @@ export function useOutbox(
       about.current = { item, listed: false };
       const where = latest.current.sessionName(item.sessionId);
       latest.current.outbox.hold(item, answer).then(
-        (wait) =>
-          wait === null
-            ? failed(`Not sent: the card in ${where} was already answered or closed.`)
-            : setSaid(
-                wait === 0
-                  ? `Your answer went to ${where}.`
-                  : `Your answer goes to ${where} in ${wait / 1000} seconds. U undoes it.`,
-              ),
+        (wait) => {
+          if (wait === null) return failed(`Not sent: the card in ${where} was already answered or closed.`);
+          if (wait > 0) return setSaid(`Your answer goes to ${where} in ${wait / 1000} seconds. U undoes it.`);
+          // It leaves right away, and this line is about that, so it stays.
+          if (about.current?.item === item) about.current = null;
+          setSaid(`Your answer went to ${where}.`);
+        },
         (err: unknown) => failed(`Not sent: ${errorText(err)}`),
       );
     },
