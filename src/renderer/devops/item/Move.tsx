@@ -60,11 +60,17 @@ export async function lettingGo(
   if (item.readOnly === "any") throw new Error("This sign-in may not change work items here.");
   if (way === "backlog") {
     const sprints = await items.sprints(item);
-    // None for another project; without the backlog when that is where it is.
-    if (sprints.length === 0)
-      throw new Error("It is of another project than the team you follow, so its backlog isn't known.");
     const to = sprints.find((s) => s.kind === "backlog");
-    if (!to) throw new Error("It is in the backlog already.");
+    if (!to) {
+      if (item.assigned?.you)
+        return {
+          item,
+          to: { what: "sprint", from: item.sprint, to: item.sprint, name: "Backlog", finishes: false, unassign: true },
+        };
+      if (sprints.length === 0)
+        throw new Error("It is of another project than the team you follow, so its backlog isn't known.");
+      throw new Error("It is in the backlog already.");
+    }
     const unassign = item.assigned?.you ? ({ unassign: true } as const) : {};
     return {
       item,
@@ -352,9 +358,15 @@ function Asked(props: { asked: AskedField; value: string; disabled: boolean; onV
 
 type Sends = Pick<ItemsBridge, "move" | "edit" | "people" | "linkables">;
 
+const unassignOnly = (to: Asking["to"]) => !isEdit(to) && unassigns(to) && to.from === to.to;
+
 /** What the sheet is about. */
 const titleOf = ({ item, to }: Asking) =>
-  isEdit(to) ? `Edit #${item.id}'s ${to.name}` : `Move #${item.id} to ${to.name}`;
+  isEdit(to)
+    ? `Edit #${item.id}'s ${to.name}`
+    : unassignOnly(to)
+      ? `Take you off #${item.id}`
+      : `Move #${item.id} to ${to.name}`;
 
 /** Sends the change to the item as it was when the sheet opened, and keeps what came of it. */
 function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: SheetProps, comment: Move["comment"]) {
@@ -440,6 +452,7 @@ function sends(changes: number, busy: boolean, answer: Answer | null): string {
 
 /** What it is now, and what it becomes: a text as it will read. */
 function Becomes({ to }: { to: Asking["to"] }) {
+  if (unassignOnly(to)) return null;
   if (!isEdit(to) || to.what === "title") {
     const [name, was] = isEdit(to)
       ? ["Title", to.from]
@@ -476,14 +489,14 @@ function ChangeSheet(props: SheetProps) {
   const reading = readingTeam || readingLinks;
   const sending = useSending(props, said ? { text: said, mentions, ...(links.length > 0 && { links }) } : null);
   const { asks, answer, busy, over, send } = sending;
-  const stays = isEdit(to) ? null : openTasks(item, to);
+  const stays = isEdit(to) || unassignOnly(to) ? null : openTasks(item, to);
   return (
     <SendFrame
       title={titleOf(props)}
       wrong={answer && saidOf(answer, to)}
       {...{ busy, over }}
       note="This is everything that is sent, as you."
-      send={sends(1 + asks.length + (said ? 1 : 0) + (unassigns(to) ? 1 : 0), busy, answer)}
+      send={sends((unassignOnly(to) ? 0 : 1) + asks.length + (said ? 1 : 0) + (unassigns(to) ? 1 : 0), busy, answer)}
       disabled={sending.missing || reading}
       onSend={send}
       onClose={() => onClose("unsent")}

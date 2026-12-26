@@ -347,7 +347,8 @@ export class Outbox {
       nextOne = { ...one, rev, held: null };
     } else {
       const change = { ...approved.change, rev, from: now ?? approved.change.from };
-      if (change.from === change.to) throw new Error("The item already has this change");
+      if (change.from === change.to && !("unassign" in change && change.unassign))
+        throw new Error("The item already has this change");
       nextOne = { ...one, rev, approved: { change }, held: null };
     }
     const baseRev = one.rev;
