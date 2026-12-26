@@ -1,7 +1,7 @@
 // Writing in an item's discussion (plan DO11, decision 0059): the box, and the sheet that shows all that is sent. Only
 // the sheet's Send sends it.
 
-import type { ItemComment, Link, Mention, ReplyDraft, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type { ItemComment, Link, Mention, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ItemsBridge } from "../../../shared/ipc.js";
@@ -18,9 +18,12 @@ import { Linked, type LinkSearch, UnreadLinks, useLinkSearch, useLinks } from ".
 import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
 import "./reply.css";
 
-/** Claude's part in a draft: what it goes by, and the last comment it knew. */
+/** Claude's part in a draft: what it goes by, or why nothing waits for you, and the last comment it knew. */
 type ByClaude =
-  { state: "writing" } | { state: "failed"; error: string } | ({ state: "drafted" } & Omit<ReplyDraft, "text">);
+  | { state: "writing" }
+  | { state: "failed"; error: string }
+  | { state: "nothing"; after: number; why: string }
+  | { state: "drafted"; after: number; from: string | null };
 
 /** What you are writing to an item. `id` stays while the same comment is tried again, so that it is sent once. */
 export type Draft = { id: string; text: string; claude?: ByClaude };
@@ -28,6 +31,10 @@ export type Draft = { id: string; text: string; claude?: ByClaude };
 /** Whether Claude wrote it, and there is something left of it. */
 export const isDrafted = (draft: Draft | undefined): boolean =>
   draft?.claude?.state === "drafted" && draft.text.trim() !== "";
+
+/** Whether Claude already said nothing waits for you on the latest comment shown. */
+const isNothingNow = (claude: ByClaude | undefined, comments: readonly ItemComment[]): boolean =>
+  claude?.state === "nothing" && !comments.some((c) => c.id > claude.after);
 
 /** Your draft to the item that shows, which the window keeps while another view shows. */
 export type Drafting = {
@@ -56,14 +63,41 @@ function useKeys(root: RefObject<HTMLElement | null>, keys: Record<"r" | "e" | "
   });
 }
 
-/** Claude's draft before you edit it, and what it goes by. */
-function ClaudeSays({ claude, comments }: { claude: ByClaude; comments: readonly ItemComment[] }) {
+/** Claude's draft before you edit it, what it goes by, or a quiet note when nothing waits for you. */
+function ClaudeSays({
+  claude,
+  comments,
+  onDraftAnyway,
+}: {
+  claude: ByClaude;
+  comments: readonly ItemComment[];
+  onDraftAnyway: (() => void) | null;
+}) {
   if (claude.state === "failed")
     return (
       <p className="kd-write-by" data-failed role="alert">
         Claude couldn't draft a reply: {claude.error}
       </p>
     );
+  if (claude.state === "nothing") {
+    const old = comments.some((c) => c.id > claude.after);
+    return (
+      <div className="kd-write-nothing" role="status">
+        <p className="kd-write-nothing-text">
+          <Spark size={12} spinner="none" />
+          <span>
+            <strong>Nothing waits for you.</strong> {claude.why}
+            {old ? " Checked before the last comment." : ""}
+          </span>
+        </p>
+        {onDraftAnyway && (
+          <Button variant="quiet" onClick={onDraftAnyway}>
+            Draft anyway
+          </Button>
+        )}
+      </div>
+    );
+  }
   // Claude read the item, which can be newer than the discussion that shows.
   const old = claude.state === "drafted" && comments.some((c) => c.id > claude.after);
   return (
@@ -77,16 +111,38 @@ function ClaudeSays({ claude, comments }: { claude: ByClaude; comments: readonly
 }
 
 /** Has Claude draft a reply, which waits where you write, also while another view shows. */
-function draftWithClaude(items: ItemsBridge, item: WorkItemDetails, onDraft: Drafting["onDraft"]) {
+function draftWithClaude(items: ItemsBridge, item: WorkItemDetails, onDraft: Drafting["onDraft"], anyway = false) {
   const id = crypto.randomUUID();
   // What you write meanwhile is yours: only a draft that still waits for Claude takes what comes.
   const come = (next: Omit<Draft, "id">) =>
     onDraft((was) => (was?.id === id && was.claude?.state === "writing" ? { id, ...next } : was));
   onDraft(() => ({ id, text: "", claude: { state: "writing" } }));
-  items.draft(item).then(
-    ({ text, ...by }) => come({ text, claude: { state: "drafted", ...by } }),
+  items.draft(item, anyway).then(
+    (draft) =>
+      draft.text === null
+        ? come({ text: "", claude: { state: "nothing", after: draft.after, why: draft.why } })
+        : come({ text: draft.text, claude: { state: "drafted", after: draft.after, from: draft.from } }),
     (err: unknown) => come({ text: "", claude: { state: "failed", error: errorText(err) } }),
   );
+}
+
+function claudeAsks(p: {
+  off: boolean;
+  empty: boolean;
+  comments: readonly ItemComment[];
+  draft: Draft | undefined;
+  items: ItemsBridge;
+  item: WorkItemDetails | null;
+  onDraft: Drafting["onDraft"];
+}): { askClaude: (() => void) | null; draftAnyway: (() => void) | null } {
+  const { off, empty, comments, draft, items, item, onDraft } = p;
+  if (off || !item || !empty || comments.length === 0 || draft?.claude?.state === "writing") {
+    return { askClaude: null, draftAnyway: null };
+  }
+  if (isNothingNow(draft?.claude, comments)) {
+    return { askClaude: null, draftAnyway: () => draftWithClaude(items, item, onDraft, true) };
+  }
+  return { askClaude: () => draftWithClaude(items, item, onDraft), draftAnyway: null };
 }
 
 type Shows = "empty" | "yours" | "draft" | "edited";
@@ -261,9 +317,15 @@ export function Reply(
     setEditing(false);
     onLeave();
   };
-  const mayAsk =
-    claude?.readDiscussions !== false && !off && empty && comments.length > 0 && draft?.claude?.state !== "writing";
-  const askClaude = mayAsk ? () => draftWithClaude(items, item, onDraft) : null;
+  const { askClaude, draftAnyway } = claudeAsks({
+    off: off || claude?.readDiscussions === false,
+    empty,
+    comments,
+    draft,
+    items,
+    item,
+    onDraft,
+  });
   // Claude's draft stands as text until you edit it.
   const reads = shows === "draft";
   useKeys(root, {
@@ -274,7 +336,9 @@ export function Reply(
   });
   return (
     <div className="kd-write" data-claude={reads || shows === "edited" || undefined}>
-      {draft?.claude && shows !== "yours" && <ClaudeSays claude={draft.claude} comments={comments} />}
+      {draft?.claude && shows !== "yours" && (
+        <ClaudeSays claude={draft.claude} comments={comments} onDraftAnyway={draftAnyway} />
+      )}
       {reads ? (
         <p className="kd-write-text">{written}</p>
       ) : (

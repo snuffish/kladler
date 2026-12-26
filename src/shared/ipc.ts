@@ -831,7 +831,7 @@ export type ItemsBridge = {
   /** The item's last changes, or those `before` the first one that is known. */
   history(item: WorkItemKey, before: number | null): Promise<ItemHistory>;
   /** Has Claude draft your reply to the discussion of an item read before; rejects with why not. Nothing is sent. */
-  draft(item: WorkItemKey): Promise<ReplyDraft>;
+  draft(item: WorkItemKey, anyway?: boolean): Promise<ReplyDraft>;
   /** Has Claude sum up its discussion, up to and with the comment `upTo`; null when Settings has it read none. */
   sumUp(item: WorkItemKey, upTo: number): Promise<Summary | null>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */

@@ -1938,7 +1938,12 @@ app.whenReady().then(async () => {
       return devOps.checkCriteria(workItemKeyOf(check), pull, criteria);
     });
     handle(ITEM_HISTORY, (item) => devOps.history(workItemKeyOf(item), beforeOf(item)));
-    handle(ITEM_DRAFT, (item) => devOps.draftReply(workItemKeyOf(item)));
+    handle(ITEM_DRAFT, (ask) =>
+      devOps.draftReply(
+        workItemKeyOf(ask),
+        typeof ask === "object" && ask !== null && "anyway" in ask && ask.anyway === true,
+      ),
+    );
     handle(ITEM_SUM_UP, (ask) => devOps.sumUp(workItemKeyOf(ask), upToOf(ask)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
