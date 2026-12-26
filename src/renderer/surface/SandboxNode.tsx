@@ -77,8 +77,9 @@ function insideFrame(first: Look, mostHeight: number, mostPayload: number, actio
   }
   Object.defineProperty(Navigator.prototype, "gpu", { value: undefined, writable: false, configurable: false });
   // Its policy lets no sound or video in, and these need no address.
+  // Configurable, or a page that starts with `const AudioContext = window.AudioContext` wouldn't run at all.
   for (const name of ["AudioContext", "webkitAudioContext", "speechSynthesis"])
-    Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false });
+    Object.defineProperty(window, name, { value: undefined, writable: true, configurable: true });
   Object.defineProperty(HTMLMediaElement.prototype, "srcObject", { value: null, writable: false, configurable: false });
   addEventListener("copy", copyNothing, true);
   addEventListener("cut", copyNothing, true);

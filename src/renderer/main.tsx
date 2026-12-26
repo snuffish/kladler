@@ -133,7 +133,7 @@ import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import type { SessionActs } from "./session/WindowSession.js";
 import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
-import { SurfaceHostContext } from "./surface/host.js";
+import { SurfaceHostContext, withPastEnds } from "./surface/host.js";
 import { dispatchSurfaceCommand } from "./surface/surface-commands.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
@@ -2701,7 +2701,7 @@ async function draw(at: HTMLElement): Promise<void> {
   const views = new SessionViews();
   bridge().sessions((list) => views.sync(list));
   const { saveTemplate, onDrawingEnded, settings } = bridge();
-  const surfaceHost = { saveTemplate, onDrawingEnded, settings };
+  const surfaceHost = { saveTemplate, onDrawingEnded: withPastEnds(onDrawingEnded), settings };
   createRoot(at).render(
     <StrictMode>
       {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}

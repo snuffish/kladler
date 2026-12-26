@@ -113,6 +113,7 @@
     },
   };
   window.trySounds = () => {
+    for (const name of ["AudioContext", "speechSynthesis"]) delete window[name];
     window.heardSounds = tryAll(sounds);
   };
   /** Frames inside this one. A drawing is ended for any of them, so only the Tour's example is given these. */

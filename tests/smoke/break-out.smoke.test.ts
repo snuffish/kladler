@@ -148,6 +148,24 @@ describe("a drawing with code that tries to get out", () => {
     expect(heard).toEqual([]);
   }, 60_000);
 
+  it("says where it tried to go also when that was behind Settings", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    await open(
+      "leaving",
+      `sandbox label="Later" """\n<script>setTimeout(() => { location.href = "mailto:gate@example.com"; }, 1500)</script>\n"""`,
+    );
+    await app.evaluate(({ Menu }) => {
+      const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
+      items.find((i) => i.label === "Settings…")?.click();
+    });
+    const back = page.getByRole("button", { name: "Back to your sessions" });
+    await back.waitFor();
+    await page.waitForTimeout(2000);
+    await back.click();
+    await page.getByText("it tried to open mailto:gate@example.com.").waitFor();
+  }, 60_000);
+
   it("can't take the keyboard, gets it from a press or Tab, and gives it back on Esc", async () => {
     const page = await app.firstWindow();
     const open = await surfaceOpener(page);

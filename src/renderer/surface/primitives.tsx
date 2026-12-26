@@ -159,7 +159,7 @@ export function itemTargetOf(id: string | undefined, ctx: RenderCtx): string | u
 function wholeCommentOf(id: string | undefined, ctx: RenderCtx) {
   const nodeId = itemTargetOf(id, ctx);
   const { draft, setActiveCommentTarget } = ctx.state;
-  if (!nodeId || draft.mode !== "comment") return undefined;
+  if (!nodeId || ctx.readOnly || draft.mode !== "comment") return undefined;
   return { open: () => setActiveCommentTarget(nodeId), noted: Boolean(draft.comments[nodeId]) };
 }
 

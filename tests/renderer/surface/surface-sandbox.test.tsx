@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+
+import { parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render as renderBare, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { SurfaceHost } from "../../../src/renderer/surface/host.js";
+import { type SurfaceHost, withPastEnds } from "../../../src/renderer/surface/host.js";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
 import type { SettingsSnapshot } from "../../../src/shared/ipc.js";
 import { renderInApp, withCodeDrawings } from "../../helpers/surface-host.js";
@@ -195,6 +197,34 @@ describe("a drawing with code", () => {
     expect(screen.queryByRole("button", whole)).toBeNull();
     expect(frame()).toBe(before);
     expect(frame().hasAttribute("inert")).toBe(false);
+  });
+
+  it("keeps the press for its own comment inside a mockup's frame", () => {
+    const inFrame = `surface "s" title="S" slot=stage wait=false {\nframe id="page" {\nsandbox id="map" label="A simulation" "<p>Hi</p>"\n}\n}`;
+    render(<SurfaceRenderer dsl={inFrame} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment on the whole drawing" }));
+    expect(screen.getByRole("textbox", { name: "Comment note for map" })).toBeTruthy();
+  });
+
+  it("isn't covered where the surface only shows what was", () => {
+    const before = parseAndValidateSurface(surface("<p>Then</p>").replace("sandbox", 'sandbox id="map"'));
+    const now = 'surface "s2" title="S" slot=stage wait=false replaces="s" {\ntext "Now"\n}';
+    render(<SurfaceRenderer dsl={now} previousSurface={before.surface} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(frame().hasAttribute("inert")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Comment on the whole drawing" })).toBeNull();
+  });
+
+  it("says why one ended while nothing listened for it, once it is shown again", () => {
+    const onEnded = withPastEnds(onDrawingEnded);
+    // As main tells every listener there is, and React has taken the drawing's away.
+    ends("d-1", { left: "mailto:gate@example.com" });
+    ends("d-1", "crashed");
+    const hears = vi.fn();
+    onEnded(hears);
+    expect(hears.mock.calls).toEqual([["d-1", { left: "mailto:gate@example.com" }]]);
   });
 
   it("is ended when it says so much that hearing it slows the window", () => {
