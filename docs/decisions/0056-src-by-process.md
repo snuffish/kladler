@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-22
+- **Superseded in part by:** [1873](1873-views-stay-behind-boundaries.md) (every feature as a package, for view code)
 
 ## Context
 

@@ -89,6 +89,9 @@ layers and abstractions this app doesn't need.
   just because it is long, and don't add pass-through layers.
 - **One job per process.** Main owns windows, child processes and the OS; the preload exposes a typed, minimal
   bridge; the renderer only renders and sends intents. IPC messages are typed in one shared module.
+- **Views stay apart.** `surface`, `devops` and `pulls` in `src/renderer` never import each other. What two of them need
+  goes in a shared folder (`parts`, `code`, `list`, `find`), which imports no view
+  ([decision 1873](docs/decisions/1873-views-stay-behind-boundaries.md)).
 - **Parse at the edges.** Anything from outside the process (IPC, a session host's messages, settings and Claude Code
   files, Azure DevOps) arrives as `unknown` and is checked once where it enters. Inside, trust the types; no defensive
   checks deep in the code.

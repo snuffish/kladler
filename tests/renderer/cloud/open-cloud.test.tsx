@@ -3,6 +3,7 @@ import "../../helpers/setup-ui-sdk.js";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CloudRow } from "../../../src/main/cloud/cloud-sessions.js";
+import type { CloudWork } from "../../../src/main/cloud/cloud-watch.js";
 import { CloudView } from "../../../src/renderer/cloud/CloudView.js";
 import { OpenCloud } from "../../../src/renderer/cloud/OpenCloud.js";
 
@@ -47,7 +48,7 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onOpen={vi.fn()}
         onRemove={vi.fn()}
         onHome={vi.fn(async () => undefined)}
-        asks={null}
+        asked={null}
         keys={true}
         onNotNow={vi.fn()}
         onShowLocal={null}
@@ -98,5 +99,34 @@ describe("OpenCloud and CloudView (CS7)", () => {
     await act(async () => undefined);
     expect(screen.getByText(/rate limited/)).toBeTruthy();
     expect(document.body.textContent).not.toContain("Error invoking remote method");
+  });
+
+  it("keeps what it asks in view once the lists over it are read", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    let answer: (work: CloudWork) => void = () => undefined;
+    const work = new Promise<CloudWork>((resolve) => void (answer = resolve));
+    render(
+      <CloudView
+        session={row}
+        now={2_000}
+        onReview={null}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+        onHome={vi.fn()}
+        asks="remove"
+        keys={true}
+        onNotNow={vi.fn()}
+        bringing={false}
+        onShowLocal={null}
+        readWork={() => work}
+        onOpenPull={vi.fn()}
+        onNewPull={vi.fn()}
+        onCheck={vi.fn()}
+      />,
+    );
+    scrolled.mockClear();
+    await act(async () => answer({ files: [], commits: [] }));
+    expect(scrolled.mock.contexts).toEqual([screen.getByRole("group", { name: "Remove the row" })]);
+    scrolled.mockRestore();
   });
 });

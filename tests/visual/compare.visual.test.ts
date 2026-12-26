@@ -791,7 +791,12 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
   ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42), "CL-ended": clockAt(10, 10) },
-  ...{ "CL-home-working": clockAt(9, 16), "CL-home-asks": clockAt(9, 20), "CL-home-apart": clockAt(10, 10) },
+  ...{
+    "CL-home-working": clockAt(9, 16),
+    "CL-remove": clockAt(9, 16),
+    "CL-home-asks": clockAt(9, 20),
+    "CL-home-apart": clockAt(10, 10),
+  },
   ...{ "CO-back": REOPENED_AT },
   ...{
     "CO-done": clockAt(9, 11),
@@ -1068,6 +1073,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: homeApart,
+  },
+  {
+    board: "CL-remove",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: /^Pushed/ }).waitFor();
+      await p.keyboard.press("Meta+Backspace");
+      await p.getByRole("group", { name: "Remove the row" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvOpen,
   },
   {
     board: "CL-review",

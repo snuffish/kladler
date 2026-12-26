@@ -2245,6 +2245,15 @@ describe("a cloud session", () => {
     // The view is loaded when a cloud row is first picked.
     await screen.findByRole("region", { name: "Runs on" });
     await click("Remove the row");
+    const asks = () => screen.queryByRole("group", { name: "Remove the row" });
+    expect(asks()?.textContent).toBe(
+      "Stop following this session? If you sent the task, it goes on at claude.ai. MoonVane can’t follow it again.Remove the row↵Keep itEsc",
+    );
+    await click("Keep itEsc");
+    expect(asks()).toBeNull();
+    expect(main.remove).not.toHaveBeenCalled();
+    await click("Remove the row");
+    await click("Remove the row↵");
     expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-csv");
     expect(front()).toBe("Session a");
     expect(screen.queryByRole("region", { name: "Runs on" })).toBeNull();
@@ -2253,8 +2262,51 @@ describe("a cloud session", () => {
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((i) => i.textContent)).toEqual(["Open on claude.ai", "Remove the rowCtrl⌫"]);
     await act(async () => void fireEvent.click(items[1] as HTMLElement));
+    // It asks in the session's view, which that shows.
+    expect(front()).toBe("Upgrade the linter");
+    await clickLate("Remove the row↵");
     expect(main.remove).toHaveBeenLastCalledWith("cloud-old");
     expect(within(sidebar()).queryByText("Upgrade the linter")).toBeNull();
+  });
+
+  it("asks on ⌘⌫ too, over its Review, unless its work is merged or closed (plan CF9)", async () => {
+    const at = Date.now() - 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at, ahead: null };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const ended = { how: "closed" as const, at: at + 1000, into: "main" };
+    const over = { ...csv, id: "cloud-over", name: "Upgrade the linter", pushed, pull: { ...pull, ended } };
+    const main = cloud([{ ...csv, pushed, pull }, over]);
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    const asks = () => screen.queryByRole("group", { name: "Remove the row" })?.textContent;
+    for (const _ of ["once", "and once more"]) {
+      await clickLate(/^Review/);
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Review the branch" })).not.toBeNull());
+      await press("Backspace", { ctrlKey: true });
+      expect(asks()).toBe(
+        "Stop following this session? It goes on at claude.ai, and its branch stays on GitHub. MoonVane can’t follow it again.Remove the row↵Keep itEsc",
+      );
+    }
+    expect(main.remove).not.toHaveBeenCalled();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+    await press("Escape");
+    expect(asks()).toBeUndefined();
+    vi.mocked(Date.now).mockRestore();
+
+    // Going elsewhere is no answer, and it doesn't wait for you there.
+    await press("Backspace", { ctrlKey: true });
+    expect(asks()).toBeDefined();
+    await act(async () => void fireEvent.click(row("Upgrade the linter")));
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(asks()).toBeUndefined();
+    // Closed meanwhile, there is nothing left to follow.
+    await press("Backspace", { ctrlKey: true });
+    await act(async () => main.push([{ ...csv, pushed, pull: over.pull }, over]));
+    expect(asks()).toBeUndefined();
+
+    await act(async () => void fireEvent.click(row("Upgrade the linter")));
+    await press("Backspace", { ctrlKey: true });
+    expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-over");
   });
 
   it("says what its branch has on GitHub, and since when once that is a while ago", async () => {

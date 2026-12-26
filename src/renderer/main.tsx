@@ -74,6 +74,7 @@ import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import {
   buildsTrouble,
   cardsOf,
+  cloudEnded,
   counted,
   type Entry,
   type PastAsk,
@@ -685,6 +686,9 @@ const openCloudWith = (onError: (message: string) => void) => (id: string) =>
     .cloud.show(id)
     .catch((err: unknown) => onError(`Couldn't open claude.ai: ${errorText(err)}`));
 
+/** What a cloud session's view asks you before it does something. */
+type CloudAsked = { id: string; asks: HomeAsk | "remove" };
+
 /** The cloud session picked in the sidebar, in the stage's place; nothing while another row or view shows. */
 function ShownCloud(props: {
   cloud: readonly CloudRow[];
@@ -692,10 +696,10 @@ function ShownCloud(props: {
   now: number;
   /** The open sessions, one of which a cloud session may have been brought home to. */
   sessions: readonly SessionSnapshot[];
-  onRemove: (id: string) => void;
+  onRemove: (id: string, sure: boolean) => void;
   onHome: (id: string, answer: HomeAnswer | null) => Promise<void>;
-  /** What bringing this one home asks first, and whether its view is in front. */
-  asks: (HomeAsk & { id: string }) | null;
+  /** What bringing this one home or removing its row asks first, and whether its view is in front. */
+  asked: CloudAsked | null;
   front: boolean;
   onNotNow: () => void;
   onShowSession: (id: string) => void;
@@ -712,9 +716,9 @@ function ShownCloud(props: {
           session={session}
           now={props.now}
           onOpen={() => openCloudWith(props.onError)(id)}
-          onRemove={() => props.onRemove(id)}
+          onRemove={(sure) => props.onRemove(id, sure)}
           onHome={(answer) => props.onHome(id, answer)}
-          asks={props.asks?.id === id ? props.asks : null}
+          asked={props.asked?.id === id ? props.asked : null}
           keys={props.front}
           onNotNow={props.onNotNow}
           onShowLocal={local ? () => props.onShowSession(local.info.id) : null}
@@ -1897,17 +1901,31 @@ function App({ views }: { views: SessionViews }) {
     goToSession(id);
     sendFirst(id, firstMessage, images);
   };
-  const [homeAsk, setHomeAsk] = useState<(HomeAsk & { id: string }) | null>(null);
+  const [cloudAsked, setCloudAsked] = useState<CloudAsked | null>(null);
+  // One you went away from doesn't wait for you there, with ↵ as its key.
+  useEffect(() => {
+    if (cloudAsked && rowOf(behind) !== cloudAsked.id) setCloudAsked(null);
+  }, [behind, cloudAsked]);
+  const askInCloud = (asked: CloudAsked) => {
+    setCloudAsked(asked);
+    go({ view: "cloud", id: asked.id });
+  };
+  const removeRow = (id: string, sure: boolean) => {
+    const row = cloud.find((c) => c.id === id);
+    // Merged or closed, there is nothing left to follow.
+    if (!sure && row && !cloudEnded(row)) return askInCloud({ id, asks: "remove" });
+    setCloudAsked(null);
+    removeCloud(id);
+  };
   const bringHome = (id: string, answer: HomeAnswer | null) => {
     setNotice(null);
-    setHomeAsk(null);
+    setCloudAsked(null);
     return bridge()
       .cloud.home(id, answer)
       .then(
         (got) => {
           if ("session" in got) return goToSession(got.session);
-          setHomeAsk({ ...got.asks, id });
-          go({ view: "cloud", id });
+          askInCloud({ id, asks: got.asks });
         },
         (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`),
       );
@@ -2098,7 +2116,7 @@ function App({ views }: { views: SessionViews }) {
         });
     },
   };
-  const rowActions = withCloudRows(sessionActions, removeCloud);
+  const rowActions = withCloudRows(sessionActions, (id) => removeRow(id, false));
   const showChat = (id: string) => go(chatOf(id));
   const answerInChat = (id: string) => go(chatOf(id, "message"));
   const asks: SessionActs = {
@@ -2312,11 +2330,11 @@ function App({ views }: { views: SessionViews }) {
           row={rowOf(behind)}
           now={now}
           sessions={sessions}
-          onRemove={removeCloud}
+          onRemove={removeRow}
           onHome={bringHome}
-          asks={homeAsk}
+          asked={cloudAsked}
           front={rowOf(route) === rowOf(behind)}
-          onNotNow={() => setHomeAsk(null)}
+          onNotNow={() => setCloudAsked(null)}
           onShowSession={goToSession}
           onError={setNotice}
         />

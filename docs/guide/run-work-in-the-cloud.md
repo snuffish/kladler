@@ -52,7 +52,9 @@ session is working now. Only comments by whoever opened the pull request count. 
 to the branch yourself, and goes back to **Pushed** when the session commits again. **Asks you** goes with any later
 comment or push.
 
-**Remove the row**, in the row's right-click menu and in the view of a session that is merged or closed, takes the row away and leaves the session and its branch alone.
+**Remove the row** (⌘⌫), also in the row's right-click menu, takes the row away and leaves the session and its branch
+alone. MoonVane can't follow that session again, so it asks first, unless the work is merged or closed. Press **Remove
+the row** (↵) or **Keep it** (Esc).
 
 ## See what it did
 

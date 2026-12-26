@@ -26,11 +26,12 @@ export function OpenCloud(props: {
   now: number;
   /** Opens claude.ai for the session. */
   onOpen: () => void;
-  onRemove: () => void;
+  /** Removes its row; false asks first, where the session may go on. */
+  onRemove: (sure: boolean) => void;
   /** Brings the session home, and settles when it is there, asks first or the window has said why not. */
   onHome: (answer: HomeAnswer | null) => Promise<void>;
-  /** What that asks you; null while it asks nothing. */
-  asks: HomeAsk | null;
+  /** What it asks first, a new object each time it does: that, or whether to remove the row. */
+  asked: { asks: HomeAsk | "remove" } | null;
   /** Whether its keys are the window's now. */
   keys: boolean;
   onNotNow: () => void;
@@ -38,7 +39,7 @@ export function OpenCloud(props: {
   onShowLocal: (() => void) | null;
   onError: (message: string) => void;
 }) {
-  const { session, asks, onError } = props;
+  const { session, asked, onError } = props;
   const { id } = session;
   const [reviewing, setReviewing] = useState(false);
   // The newest commit as Open a pull request… was pressed; null while its sheet is closed.
@@ -46,10 +47,10 @@ export function OpenCloud(props: {
   const [bringing, setBringing] = useState(false);
   // Review needs a pushed branch and the branch it started from to compare with.
   const reviewable = session.pushed !== null && session.from !== null;
-  // Asked from the row's menu too, and Review would cover it.
+  // Asked from the row's menu and by ⌘⌫ too, and Review would cover it.
   useEffect(() => {
-    if (asks) setReviewing(false);
-  }, [asks]);
+    if (asked) setReviewing(false);
+  }, [asked]);
   useEffect(() => {
     if (!reviewable) return setReviewing(false);
     // ⇧⌘R, as on a session: the window's own handler leaves it alone where no session shows.
@@ -83,7 +84,7 @@ export function OpenCloud(props: {
           setBringing(true);
           void props.onHome(answer).finally(() => setBringing(false));
         }}
-        asks={asks}
+        asks={asked?.asks ?? null}
         keys={props.keys}
         onNotNow={props.onNotNow}
         bringing={bringing}

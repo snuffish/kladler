@@ -8,7 +8,10 @@ const REF = { organization: "contoso", projectId: "p 1", repositoryId: "r-1", id
 // As Azure DevOps sends a pull request's change entries: no gitObjectType on a file.
 const blob = (path: string) => ({ item: { path } });
 
-/** Azure DevOps with two pushes: Anna opened the pull request, then pushed three commits. */
+/**
+ * Azure DevOps with two pushes: Anna opened the pull request with one commit, then pushed two. Asked for a push's
+ * commits, it answers with all the pull request has by then.
+ */
 function devOps(asked: string[]) {
   return (async (url: string | URL | Request) => {
     const at = String(url);
@@ -37,6 +40,7 @@ function devOps(asked: string[]) {
         value: [
           { commitId: "b1", comment: "Make the base configurable" },
           { commitId: "b2", comment: "Log ids" },
+          { commitId: "a1", comment: "Retry payments\n\nWhy" },
         ],
       });
     if (at.includes("/iterations/1/changes"))

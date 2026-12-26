@@ -3,13 +3,14 @@ import { layerOpen } from "../../ui/sheet-open.js";
 import { pressed, typing } from "../keys.js";
 import { UNREAD_MS } from "./answer-key.js";
 
-type AskKey = "Enter" | "e" | "i" | "o" | "Escape";
+/** What each key of a question does. */
+export type AskActs = Partial<Record<"Enter" | "e" | "i" | "o" | "Escape", () => void>>;
 
 /**
  * The keys of a question in the chat's column, while `on`: before any other of the window's, as a card or a full pane may have the same
  * one. A press before you can have read it does nothing.
  */
-export function useAskKeys(on: boolean, acts: Partial<Record<AskKey, () => void>>) {
+export function useAskKeys(on: boolean, acts: AskActs) {
   const [shownAt] = useState(Date.now);
   const latest = useRef(acts);
   latest.current = acts;

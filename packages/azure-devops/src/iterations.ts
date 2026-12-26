@@ -12,6 +12,7 @@ export type PullIteration = {
   created: string;
   /** The source branch's commit at this push. */
   head: string;
+  /** The commits this push brought, without those of the pushes before it. */
   commits: { id: string; message: string }[];
   /** Files this push changed since the one before it (the first: since the target branch). */
   files: number;
@@ -75,13 +76,17 @@ export async function pullIterations(
   const base = pullUrl(ref);
   const iterations = await listIterations(ref, auth, fetcher);
   const read: PullIteration[] = [];
+  // Azure DevOps answers with every commit the pull request has at an iteration, also those pushed before it.
+  const before = new Set<string>();
   for (const it of iterations) {
     if (typeof it.id !== "number") continue;
     const id = it.id;
     const head = headOf(it);
     const commits = list(await getJson(`${base}/iterations/${id}/commits?api-version=7.1`, auth, fetcher), "value")
       .filter((c) => typeof c.commitId === "string")
-      .map((c) => ({ id: String(c.commitId), message: subjectOf(c.comment) }));
+      .map((c) => ({ id: String(c.commitId), message: subjectOf(c.comment) }))
+      .filter((c) => !before.has(c.id));
+    for (const c of commits) before.add(c.id);
     const paths = (await iterationChanges(ref, id, id - 1, auth, fetcher)).map((c) => c.path.replace(/^\//, ""));
     read.push({
       id,

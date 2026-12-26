@@ -2073,7 +2073,7 @@ Snuffish picked *Untangle and enforce* over new packages on 2026-12-26, after
 - ✓ **BV2.** Shared helpers get a shared home
   ([#1848](https://github.com/snuffish-labs/moonvane/issues/1848)).
 
-- [ ] **BV3.** A boundary test and a decision record
+- ✓ **BV3.** A boundary test and a decision record
   ([#1849](https://github.com/snuffish-labs/moonvane/issues/1849)).
 
 ## Docs

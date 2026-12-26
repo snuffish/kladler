@@ -13,7 +13,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0004. ui-sdk for the hard widgets](0004-ui-sdk-for-hard-widgets.md) | Approved | 2026-12-15 |
 | [0005. Log files without a logging library](0005-own-log-files.md) | Accepted; its Linux path superseded by 0006 | 2026-12-15 |
 | [0006. Klådler's own profile folder on Linux](0006-linux-profile-folder.md) | Accepted | 2026-12-15 |
-| [0007. Features are packages in this repository, not runtime plugins](0007-features-are-packages.md) | Accepted; its timing for the app-area contract superseded by 0027, per-session process clause superseded by 0030 | 2026-12-15 |
+| [0007. Features are packages in this repository, not runtime plugins](0007-features-are-packages.md) | Accepted; its timing for the app-area contract superseded by 0027, per-session process clause superseded by 0030, point 1 for view code superseded by 1873 | 2026-12-15 |
 | [0008. Klådler serves vc's page, and how the Live pane trusts it](0008-page-from-kladler.md) | Accepted | 2026-12-15 |
 | [0009. The review diff compares git trees, snapshotted with a spare index](0009-diff-snapshots.md) | Accepted | 2026-12-16 |
 | [0010. Syntax colours in the review without a highlighter library](0010-own-syntax-colours.md) | Replaced by 0024 | 2026-12-16 |
@@ -62,7 +62,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0053. The Overview explains a pull request in steps, not with a picture](0053-walkthrough-instead-of-a-picture.md) | Accepted | 2026-12-22 |
 | [0054. Your own pull request is one session](0054-your-own-pull-request-is-one-session.md) | Accepted | 2026-12-22 |
 | [0055. Back to CLI archives the session here](0055-back-to-cli-archives-the-session.md) | Accepted | 2026-12-22 |
-| [0056. The app's code is split by process, then by domain](0056-src-by-process.md) | Accepted | 2026-12-22 |
+| [0056. The app's code is split by process, then by domain](0056-src-by-process.md) | Accepted; its long-term direction for view code superseded by 1873 | 2026-12-22 |
 | [0057. Surfaces are drawn as tiles](0057-surfaces-in-tiles.md) | Accepted | 2026-12-22 |
 | [0058. One screen starts a session](0058-one-new-session-screen.md) | Accepted | 2026-12-22 |
 | [0060. Pull requests are ordered by what's next](0060-pull-requests-by-whats-next.md) | Accepted | 2026-12-22 |
@@ -124,6 +124,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1814. A finished session is done again by itself, and your word opens one you marked done](1814-a-session-is-done-again-and-your-word-opens-one.md) | Accepted | 2026-12-26 |
 | [1817. Landing commits what a session left, and a folder that is gone is made again on your press](1817-landing-commits-and-a-gone-folder-comes-back.md) | Accepted | 2026-12-26 |
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
+| [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
 
 ## Adding a record
 
