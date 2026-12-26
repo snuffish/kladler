@@ -126,7 +126,7 @@ place says that they are off, with *Turn on*. Turned on again, each starts over
   ([decision 1975](../decisions/1975-nothing-in-a-drawing-is-copied.md)). You can paste into a field. `document.execCommand`,
   `document.open` and `document.write` throw.
 - **Sound:** it makes none, also after a press, and plays no video
-  ([decision NNNN](../decisions/NNNN-a-drawing-makes-no-sound-and-stays.md)). Claude is told so.
+  ([decision 1984](../decisions/1984-a-drawing-makes-no-sound-and-stays.md)). Claude is told so.
 - **Going elsewhere:** a script that goes to another address, a `mailto:` or a reload too, ends the drawing. Its place says
   which address, up to 200 characters of it, and offers Start again. A link to one does nothing.
 - **Comments:** they are on the whole drawing. In Comment mode it is covered, and a press anywhere on it opens the comment.

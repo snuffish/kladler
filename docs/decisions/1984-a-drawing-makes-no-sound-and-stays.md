@@ -1,4 +1,4 @@
-# NNNN. A drawing with code makes no sound, and says where it tried to go
+# 1984. A drawing with code makes no sound, and says where it tried to go
 
 - **Status:** Accepted
 - **Date:** 2026-12-26
