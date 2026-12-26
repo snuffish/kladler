@@ -42,6 +42,29 @@ function lookOf(place: Element): Look {
 
 /** Runs in the frame, before anything of Claude's. */
 function insideFrame(first: Look, mostHeight: number, mostPayload: number, actionName: string): void {
+  // The policy asks for this, and it changes nothing for the drawing's own page.
+  const same = (text: string) => text;
+  const types = (window as unknown as { trustedTypes: { createPolicy(name: string, rules: object): void } })
+    .trustedTypes;
+  types.createPolicy("default", { createHTML: same, createScript: same, createScriptURL: same });
+  // The clipboard is the user's. A press lets a page copy by `execCommand`, and a page can change what is selected or
+  // copied as ⌘C is pressed, so nothing is copied from here. Opening the document anew would drop these listeners.
+  for (const name of ["execCommand", "open", "write", "writeln"]) {
+    const off = () => {
+      throw new Error(`document.${name} doesn't work in a drawing`);
+    };
+    Object.defineProperty(Document.prototype, name, { value: off, writable: false, configurable: false });
+  }
+  for (const name of ["copy", "cut"]) {
+    addEventListener(
+      name,
+      (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true,
+    );
+  }
   const heard: ((data: unknown) => void)[] = [];
   let data: unknown;
   const moonvane = {
@@ -187,6 +210,7 @@ const BETWEEN_ACTIONS_MS = 1000;
 const WHY: Record<DrawingEnd, string> = {
   memory: "it used more than 400 MB of memory.",
   busy: "it kept the processor busy for 10 seconds.",
+  frame: "it tried to put another page inside itself.",
   crashed: "it crashed.",
 };
 

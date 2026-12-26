@@ -117,8 +117,12 @@ while *Drawings with code* is on in [Settings](settings.md#sessions). While it i
 refused (`sandbox-off`), and one from an earlier session says that they are off. While it is on,
 `CODE_DRAWING_PROMPT` follows `SURFACE_PROMPT` and says when a drawing has to compute, and how to write one.
 
-- **What it can reach:** nothing but itself. It has no network, no links that open, no storage, no clipboard and no access
-  to the window. A script or picture from elsewhere doesn't load; `data:` pictures do.
+- **What it can reach:** nothing but itself. It has no network, no links that open, no storage and no access to the
+  window. A script or picture from elsewhere doesn't load; `data:` pictures do.
+- **The clipboard:** nothing in it can be copied, by the page or by you: ⌘C, ⌘X and the right-click menu do nothing there,
+  since a page can change what is copied as you press the keys. You can paste into a field. `document.execCommand`,
+  `document.open` and `document.write` throw.
+- **No page inside it:** MoonVane ends a drawing that makes an `iframe`, `object` or `embed`.
 - **Its look:** MoonVane gives it the role tokens a [drawing](#drawings) has, as CSS variables with the colours showing now,
   and `--font-ui` and `--font-mono`. The page starts with no margin, on the tile's own ground, in 13px `--font-ui` and
   `--fg`. When the theme changes, the variables do, and the page gets a `moonvane-look` event, for a canvas to draw again.

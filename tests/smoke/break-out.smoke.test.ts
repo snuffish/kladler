@@ -85,6 +85,16 @@ describe("a drawing with code that tries to get out", () => {
     const press = (id: string, button: "left" | "middle" = "left") => drawing.locator(id).click({ button });
     await press("#press");
     expect(await frame.evaluate("afterPress")).toEqual({});
+    await frame.evaluate("swapCopied()");
+    await press("#copy");
+    expect(await frame.evaluate("afterCopy")).toEqual({});
+    // Words the user marked: the page could swap them as the keys are pressed, so nothing is copied.
+    for (const keys of ["ControlOrMeta+a", "ControlOrMeta+c", "ControlOrMeta+x"]) await page.keyboard.press(keys);
+    await app.evaluate(({ BrowserWindow }) => {
+      const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+      main?.webContents.copy();
+      main?.webContents.cut();
+    });
     await press("#link");
     await press("#link", "middle");
     await press("#tab");
@@ -231,14 +241,29 @@ setTimeout(() => missing(), 0);
     expect(await frame?.evaluate("tries.length")).toBe(5);
   }, 30_000);
 
-  it("is ended when it runs away, alone, while the window goes on", async () => {
+  it("is ended when it runs away or frames a page of its own, alone, while the window goes on", async () => {
     const page = await app.firstWindow();
     const open = await surfaceOpener(page);
+    // A page in a frame would have an `execCommand` that MoonVane didn't take away.
+    await page.evaluate(`addEventListener("message", (e) => { if (e.data === "ran") window.ran = true; })`);
+    const inner = "<script>top.postMessage('ran', '*')<\\/script>";
+    const frames = {
+      blank: "",
+      srcdoc: `srcdoc: "${inner}"`,
+      script: `src: "javascript:top.postMessage('ran', '*')"`,
+      data: `src: "data:text/html," + encodeURIComponent("${inner}")`,
+      nested: `src: "drawing://nested/?page=" + encodeURIComponent("${inner}")`,
+    };
+    const framers = Object.entries(frames).map(
+      ([name, props]) => `sandbox label="${name}" """
+<script>setTimeout(() => document.body.append(Object.assign(document.createElement("iframe"), { ${props} })), 500)</script>
+"""`,
+    );
     const loop = 'sandbox label="Loop" "<p>Loop</p><script>setTimeout(() => { for (;;); }, 500)</script>"';
     const hog = `sandbox label="Hog" """
 <script>const held = []; setInterval(() => held.push(new Uint8Array(3e7).fill(1)), 50)</script>
 """`;
-    await open("runaway", `${loop}\n${hog}\nsandbox label="Calm" "<p>Calm</p>"`);
+    await open("runaway", [loop, hog, ...framers, 'sandbox label="Calm" "<p>Calm</p>"'].join("\n"));
     // Playwright gives a page up once one of its frames has crashed, so main asks it from here on.
     const ask = (script: string) =>
       app.evaluate(({ BrowserWindow }, code) => {
@@ -246,10 +271,13 @@ setTimeout(() => missing(), 0);
         return main?.webContents.executeJavaScript(code);
       }, script);
     const said = () => ask("[...document.querySelectorAll('figure [role=alert]')].map((e) => e.textContent)");
-    await expect.poll(said, { timeout: 10_000 }).toEqual([expect.stringContaining("more than 400 MB of memory")]);
+    const framed = framers.map(() => expect.stringContaining("tried to put another page inside itself"));
+    const memory = expect.stringContaining("more than 400 MB of memory");
+    await expect.poll(said, { timeout: 10_000 }).toEqual([memory, ...framed]);
+    expect(await ask("window.ran")).toBeUndefined();
     await expect
       .poll(said, { timeout: 20_000 })
-      .toEqual([expect.stringContaining("busy for 10 seconds"), expect.stringContaining("400 MB")]);
+      .toEqual([expect.stringContaining("busy for 10 seconds"), memory, ...framed]);
     expect(await ask("[...document.querySelectorAll('iframe')].map((f) => f.title)")).toEqual(["Calm"]);
   }, 45_000);
 });

@@ -857,7 +857,17 @@ const windows = new MainWindows<BrowserWindow, Menu>({
 });
 
 const servePage = (webDist: string): void => windows.servePage(webDist);
-const createWindow = (url: string): BrowserWindow => windows.createWindow(url);
+const createWindow = (url: string): BrowserWindow => {
+  const w = windows.createWindow(url);
+  // A page in a drawing would start without MoonVane's seal on the clipboard. Its first script can't run before this:
+  // main has to answer for the page, and hears of its frame first.
+  w.webContents.on("frame-created", (_e, { frame }) => {
+    const drawing = frame?.parent;
+    if (!drawing || !isDrawing(drawing.url)) return;
+    drawingGuard.stop(new URL(drawing.url).host, drawing.osProcessId, "frame");
+  });
+  return w;
+};
 const showWindow = (): void => windows.showWindow();
 const jumpTo = (id: string | null): void => windows.jumpTo(id);
 const showTray = (count: number, entries: readonly TrayEntry[]): void => windows.showTray(count, entries);
