@@ -26,7 +26,7 @@ import { Linked } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
-import { type SettingMsg, sessionShortcuts } from "./session/types.js";
+import type { SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
 import "@ui-sdk/core/web.css";
@@ -997,7 +997,6 @@ function Overlays(props: {
       <Suspense fallback={null}>
         <ShortcutsSheet
           mac={mac}
-          session={sessionShortcuts()}
           keys={props.keys}
           scope={scope}
           onKeyboardSettings={() => {

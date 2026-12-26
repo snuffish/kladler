@@ -28,5 +28,5 @@ function pageGroups(markdown: string) {
 // The page is the list people read; it must say what the window's ? sheet says, on a Mac.
 it("lists the window's keys exactly as shortcutGroups gives them", () => {
   const page = readFileSync(resolve(import.meta.dirname, "..", "..", "docs", "reference", "keys.md"), "utf8");
-  expect(pageGroups(page)).toEqual(shortcutGroups(true, [], DEFAULT_KEY_MAP));
+  expect(pageGroups(page)).toEqual(shortcutGroups(true, DEFAULT_KEY_MAP));
 });

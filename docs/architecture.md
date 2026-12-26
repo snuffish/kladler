@@ -92,7 +92,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map, the list of every shortcut and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 

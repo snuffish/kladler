@@ -980,7 +980,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     await waitFor(() => expect(onSetProject).toHaveBeenCalledWith("/home/me/broken-git", "newWorktree", "on"));
   });
 
-  it("wraps native selects in .kd-select and lists sessionShortcuts under Keyboard without the stale note", () => {
+  it("wraps native selects in .kd-select and lists a surface's keys under Keyboard without the stale note", () => {
     view();
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     expect(screen.getByRole("combobox", { name: "Working spinner" }).closest(".kd-select")).not.toBeNull();

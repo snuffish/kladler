@@ -466,7 +466,7 @@ export const THE_APP: FeatureGroup = {
       does: "Mark what is wrong on a picture of the window, and file it as an issue.",
       wayIn: "Help › Send feedback….",
       keys: "⇧⌘F · {leader} F",
-      shortcuts: ["Space: Send feedback"],
+      shortcuts: ["Everywhere: Send feedback", "Space: Send feedback"],
       commands: ["feedback"],
       line: ["send-feedback"],
       place: "session",

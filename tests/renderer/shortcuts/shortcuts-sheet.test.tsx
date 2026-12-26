@@ -3,23 +3,15 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShortcutScope } from "../../../src/renderer/keys.js";
 import { ShortcutsSheet } from "../../../src/renderer/shortcuts/ShortcutsSheet.js";
-import { shortcutGroups } from "../../../src/renderer/shortcuts/shortcut-groups.js";
 import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
 
-/** Sample surface keys in the shape `sessionShortcuts()` returns. */
-const session = [
-  { name: "Send the surface to Claude", keys: "⇧⌘↵" },
-  { name: "Show or hide the Live pane", keys: "L" },
-];
-
 function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere", onKeyboardSettings = vi.fn()) {
   render(
     <ShortcutsSheet
       mac={mac}
-      session={session}
       keys={DEFAULT_KEY_MAP}
       scope={scope}
       onKeyboardSettings={onKeyboardSettings}
@@ -63,7 +55,7 @@ describe("the shortcuts sheet", () => {
       expect.arrayContaining(["Edit the briefs a coordinator proposes E", "Write a note, on a coordinator's Notes N"]),
     );
     fireEvent.click(tab("Surface"));
-    expect(rowsOf("Surface")).toEqual(expect.arrayContaining(["Show or hide the Live pane L"]));
+    expect(rowsOf("Surface")).toEqual(expect.arrayContaining(["Accept recommended option ⇧R"]));
     fireEvent.click(tab("Review"));
     expect(screen.getByRole("heading", { level: 3, name: "PR only" })).toBeTruthy();
     expect(rowsOf("Review")).toEqual(
@@ -76,24 +68,6 @@ describe("the shortcuts sheet", () => {
     );
     fireEvent.click(tab("Space"));
     expect(rowsOf("Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));
-  });
-
-  it("includes native Surface shortcuts from sessionShortcuts() under Surface", () => {
-    const groups = shortcutGroups(
-      true,
-      [
-        { name: "Pick option 1–9", keys: "1–9" },
-        { name: "Accept recommended option", keys: "⇧R" },
-      ],
-      DEFAULT_KEY_MAP,
-    );
-    const surfaceGroup = groups.find((g) => g.title === "Surface");
-    expect(surfaceGroup?.rows).toEqual(
-      expect.arrayContaining([
-        { name: "Pick option 1–9", keys: "1–9" },
-        { name: "Accept recommended option", keys: "⇧R" },
-      ]),
-    );
   });
 
   it("opens on the scope of the view behind it", () => {
@@ -113,14 +87,14 @@ describe("the shortcuts sheet", () => {
   it("finds a shortcut in every scope by its name or its keys, and says when none matches", () => {
     const dialog = sheet();
     const find = within(dialog).getByRole("searchbox", { name: "Find a shortcut" });
-    fireEvent.change(find, { target: { value: "live" } });
-    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show or hide the Live pane"]);
+    fireEvent.change(find, { target: { value: "surface reply" } });
+    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Send surface reply"]);
     expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Surface");
     expect(screen.getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true")).toEqual([]);
     fireEvent.change(find, { target: { value: "⇧⌘N" } });
     expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show home, where a session starts"]);
-    fireEvent.change(find, { target: { value: "livepa" } });
-    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Show or hide the Live pane"]);
+    fireEvent.change(find, { target: { value: "surfrep" } });
+    expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Send surface reply"]);
     fireEvent.change(find, { target: { value: "zebra" } });
     expect(screen.queryAllByRole("term")).toEqual([]);
     expect(dialog.textContent).toContain("No shortcut matches “zebra”.");

@@ -1,12 +1,12 @@
 # Keyboard shortcuts
 
-Every key MoonVane's window answers to, from `shortcutGroups` in `src/renderer/shortcuts/shortcut-groups.ts`, the same
-list the window's `?` sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
+Every key MoonVane's window answers to, from `TABS` in `src/shared/shortcut-list.ts`, the same list the window's `?`
+sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
 
 Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work however your
 layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
 
-`tests/docs/keys-reference.test.ts` fails when this page and `shortcutGroups` disagree.
+`tests/docs/keys-reference.test.ts` fails when this page and that list disagree.
 
 **Modes.** The status bar's left end names the mode the keys are in:
 
@@ -26,14 +26,11 @@ a focused button, and Page Down pages.
 its view, so J, K and ↵ go on from there.
 
 **Rebinding.** Space, F and : are kept in `keys.json` in the [profile folder](profile.md) as `leader`, `hints` and
-`command`, each `Space` or one character ([decision 0022](../decisions/0022-key-map-file.md)). A key that the window,
-Needs you or Review already holds is refused. The panel and the `?` sheet show the keys as bound. The other Vim
+`command`, each `Space` or one character ([decision 0022](../decisions/0022-key-map-file.md)). A key that a shortcut
+below has already is refused, by its name. The panel and the `?` sheet show the keys as bound. The other Vim
 settings are in [Settings › Vim](settings.md#vim).
 
-**The session view** adds native chat and [DSL surface](dsl-surfaces.md) shortcuts from `sessionShortcuts`
-(`src/renderer/session/types.ts`): `1` to `9` picks an option, `⇧R` accepts the recommended option, `⌘↵` sends a
-blocking reply and `Esc` leaves comment or edit mode. The `?` sheet lists them under Surface,
-and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:surface-pin`, `:surface-unpin`,
+**While a surface shows,** `⌘K` and `:` have commands for it (`:stage`, `:surface-next`, `:surface-pin`, `:surface-unpin`,
 `:surface-comment`, `:surface-diff`, `:surface-accept`, `:surface-copy`).
 
 ## Everywhere
@@ -63,6 +60,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ← / → | Go to a demonstration's step before or the next one, in the Tour |
 | ↵ | Play a demonstration again, in the Tour |
 | G | Open the place where the feature is, in the Tour |
+| ⇧⌘F | Send feedback |
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, DevOps, the pull requests and a pull request's review |
 | ⇧F10 / Menu | Open the right-click menu for the focused row |
@@ -163,7 +161,14 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 
 ## Surface
 
-Surface shortcuts from `sessionShortcuts` are shown here inside the `?` sheet and Settings › Keyboard.
+A [DSL surface](dsl-surfaces.md) in a session.
+
+| Keys | Does |
+| --- | --- |
+| 1–9 | Pick option 1–9 |
+| ⇧R | Accept recommended option |
+| ⌘↵ | Send surface reply |
+| Esc | Leave comment or edit mode |
 
 ## Review
 

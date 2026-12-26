@@ -25,7 +25,6 @@ import { errorText } from "../error-text.js";
 import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { modKey, typing } from "../keys.js";
-import { sessionShortcuts } from "../session/types.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/shortcut-groups.js";
 import { shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
@@ -339,7 +338,7 @@ export function SettingsView({
   }, [onBack]);
 
   const q = query.trim().toLowerCase();
-  const keys = shortcutGroups(mac, sessionShortcuts(mac), settings.keyMap);
+  const keys = shortcutGroups(mac, settings.keyMap);
   const matchesAccounts = !q || fuzzyMatches(q, ACCOUNT_WORDS);
   const matchesPhone = !q || fuzzyMatches(q, PHONE_WORDS);
   // Searching looks through every section; otherwise only the chosen one shows.

@@ -3,7 +3,7 @@
 // setting or a view that no feature here claims.
 
 import type { SettingKey } from "../../../shared/ipc.js";
-import type { KeyMap } from "../../../shared/key-map.js";
+import { type KeyMap, systemText } from "../../../shared/key-map.js";
 import type { DevOpsTab } from "../../devops/place.js";
 import type { Start } from "../../example/start.js";
 import { keyLabel } from "../../keys.js";
@@ -77,12 +77,6 @@ export interface FeatureGroup {
   starts?: () => Promise<Record<string, () => Start>>;
 }
 
-/** The Mac's modifiers as `modKey` and `altKey` write them on other systems. */
-const elsewhere = (mods: string): string =>
-  `${mods.includes("⌘") ? "Ctrl" : ""}${mods.includes("⌥") ? "Alt" : ""}${mods.includes("⇧") ? "⇧" : ""}`;
-
 /** A feature's text with this computer's keys, and the leader, hint and command line keys as they are bound. */
 export const written = (text: string, mac: boolean, keys: KeyMap): string =>
-  (mac ? text : text.replace(/[⇧⌥⌘]+/g, elsewhere)).replace(/\{(leader|hints|command)\}/g, (_, key: keyof KeyMap) =>
-    keyLabel(keys[key]),
-  );
+  systemText(text, mac).replace(/\{(leader|hints|command)\}/g, (_, key: keyof KeyMap) => keyLabel(keys[key]));

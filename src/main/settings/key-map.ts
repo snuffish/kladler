@@ -4,43 +4,33 @@
 import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { type BoundKeys, DEFAULT_KEYS } from "../../shared/default-keys.js";
 import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyMap, type KeyRow } from "../../shared/key-map.js";
+import { holderOf } from "../../shared/shortcut-list.js";
 
 /** What each key map entry starts, as the file's errors and Settings › Vim name it. */
 const NAMES: Record<keyof KeyMap, string> = { leader: "the leader", hints: "hints", command: "the command line" };
 
 /**
- * Single keys the window or vc already answers to where keys act, and what holds each; a key map can't take them.
- * Letters are compared in lower case, as the window reads them.
+ * What a key map couldn't have while MoonVane checked it against a short list of its own. A file from then may start
+ * hints with a key that only some views have, such as T, and goes on working.
  */
-const HELD: Record<string, string> = {
-  j: "J / K, which move through lists and cards",
-  k: "J / K, which move through lists and cards",
-  g: "gg / G (first or last row)",
-  h: "h and l between panes",
-  l: "h and l between panes, and L (open a row or step in)",
-  "?": "? (keyboard shortcuts)",
-  s: "Needs you's S (skip)",
-  u: "Needs you's U (undo)",
-  o: "Needs you's O (a failed build's log)",
-  "/": "Needs you's / (the filters)",
-  r: "⇧R (the recommended option)",
-  v: "Review's V (viewed)",
-  "[": "Review's [ ] (files)",
-  "]": "Review's [ ] (files)",
-  z: "Review's zc / zo (fold or open a change) and ⇧Z (zen mode)",
-  i: "DevOps' I (edit a work item's text)",
-  ...Object.fromEntries([..."123456789"].map((d) => [d, "1–9 (a question's option)"])),
-};
+const ALWAYS_REFUSED = "?/[]123456789GHIJKLORSUVZ";
 
 const WHICH = Object.keys(NAMES) as (keyof KeyMap)[];
 
-/** What holds `key` already, for `which` in `map`: a key of the window or vc, or another entry; null when free. */
-function heldBy(key: string, which: keyof KeyMap, map: KeyMap): string | null {
-  const low = key.toLowerCase();
-  const other = WHICH.find((k) => k !== which && map[k].toLowerCase() === low);
-  return HELD[low] ?? (other ? NAMES[other] : null);
+/** What has the key of `which` in `map` already, as an error says it: another entry or any other shortcut; or null. */
+function heldBy(which: keyof KeyMap, map: KeyMap): string | null {
+  const keys: BoundKeys = { ...DEFAULT_KEYS };
+  for (const one of WHICH) keys[one] = capital(map[one]);
+  const other = WHICH.find((one) => one !== which && keys[one] === keys[which]);
+  if (other) return `${NAMES[other]} has it`;
+  const holder = holderOf(which, keys[which], keys);
+  return holder && `“${holder.name}” in ${holder.tab} has it`;
 }
+
+/** A letter as `DEFAULT_KEYS` has it; the file may have it in either case. */
+const capital = (key: string) => (key.length === 1 ? key.toUpperCase() : key);
 
 /** One entry's shape: `Space` or a single character other than a space. */
 function keyOf(value: unknown, which: string, at: string): string {
@@ -50,22 +40,20 @@ function keyOf(value: unknown, which: string, at: string): string {
   throw new Error(`${at}"${which}" must be Space or one key, not ${JSON.stringify(value)}`);
 }
 
-/** The entries of `data` over `base`, each checked; an error starts with `at`, the file it came from, if any. */
+/** The entries of `data` over `base`, each the shape of a key; an error starts with `at`, the file it came from, if any. */
 function keyMapOf(data: Record<string, unknown>, base: KeyMap, at: string): KeyMap {
   const unknown = Object.keys(data).find((k) => !WHICH.some((w) => w === k));
   if (unknown !== undefined) throw new Error(`${at}there is no key "${unknown}" to rebind`);
   const { leader = base.leader, hints = base.hints, command = base.command } = data;
-  const map = {
+  return {
     leader: keyOf(leader, "leader", at),
     hints: keyOf(hints, "hints", at),
     command: keyOf(command, "command", at),
   };
-  for (const which of WHICH) {
-    const held = heldBy(map[which], which, map);
-    if (held) throw new Error(`${at}${map[which]} can't start ${NAMES[which]}: ${held} has it`);
-  }
-  return map;
 }
+
+const taken = (map: KeyMap, which: keyof KeyMap, held: string, at = "") =>
+  new Error(`${at}${capital(map[which])} can't start ${NAMES[which]}: ${held}`);
 
 /**
  * The key map, with the default for any key not set. Throws on a file that isn't a key map, or that gives a key
@@ -75,12 +63,22 @@ export async function readKeyMap(file: string): Promise<KeyMap> {
   const data = await readJsonFile(file);
   if (data === undefined) return { ...DEFAULT_KEY_MAP };
   if (!isObject(data)) throw new Error(`${file} is not an object`);
-  return keyMapOf(data, DEFAULT_KEY_MAP, `${file}: `);
+  const map = keyMapOf(data, DEFAULT_KEY_MAP, `${file}: `);
+  for (const which of WHICH) {
+    const held = heldBy(which, map);
+    const isTwice = WHICH.some((one) => one !== which && capital(map[one]) === capital(map[which]));
+    if (held && (isTwice || ALWAYS_REFUSED.includes(capital(map[which])))) throw taken(map, which, held, `${file}: `);
+  }
+  return map;
 }
 
 /** `map` with the row's key bound to `key`, as Settings › Vim's Change sends it; throws when something holds it. */
 export function rebind(map: KeyMap, row: KeyRow, key: unknown): KeyMap {
-  return keyMapOf({ [KEY_ROWS[row]]: key }, map, "");
+  const which = KEY_ROWS[row];
+  const next = keyMapOf({ [which]: key }, map, "");
+  const held = heldBy(which, next);
+  if (held) throw taken(next, which, held);
+  return next;
 }
 
 /** Replaces the key map in one rename. */

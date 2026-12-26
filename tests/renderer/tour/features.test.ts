@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { type PaletteContext, paletteItems } from "../../../src/renderer/palette/items.js";
-import { sessionShortcuts } from "../../../src/renderer/session/types.js";
 import { SECTIONS } from "../../../src/renderer/settings/sections.js";
 import { shortcutGroups } from "../../../src/renderer/shortcuts/shortcut-groups.js";
 import { type Claims, written } from "../../../src/renderer/tour/features/feature.js";
@@ -48,9 +47,7 @@ function commandLine(): string[] {
 
 /** What the app has, by the claim that names it. */
 const APP: Record<keyof Claims, string[]> = {
-  shortcuts: shortcutGroups(true, sessionShortcuts(true), DEFAULT_KEY_MAP).flatMap((g) =>
-    g.rows.map((r) => `${g.title}: ${r.name}`),
-  ),
+  shortcuts: shortcutGroups(true, DEFAULT_KEY_MAP).flatMap((g) => g.rows.map((r) => `${g.title}: ${r.name}`)),
   commands: paletteCommands(),
   // A section with no rows, such as Permissions, is one thing to know about.
   settings: SECTIONS.flatMap((s) => {
