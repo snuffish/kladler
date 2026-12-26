@@ -101,6 +101,8 @@ const bridge: MoonVaneBridge = {
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   conversationOf: (id) => ipcRenderer.invoke("session:conversation", id),
+  unsentOf: (id) => ipcRenderer.invoke("session:unsent", id),
+  keepUnsent: (id, messages) => ipcRenderer.invoke("session:keep-unsent", { id, messages }),
   makeFolder: (id) => ipcRenderer.invoke("session:make-folder", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
   archive: (id, goesOn) => ipcRenderer.invoke("session:archive", id, goesOn),
@@ -412,6 +414,10 @@ const bridge: MoonVaneBridge = {
       ipcRenderer.on("phase:next", listener);
       return () => ipcRenderer.off("phase:next", listener);
     },
+  },
+  quit: {
+    onChange: (fn) => subscribe("quit:changed", "quit:get", fn),
+    answer: (to) => ipcRenderer.invoke("quit:answer", to),
   },
   errors: {
     onChange: (fn) => subscribe("errors:changed", "errors:get", fn),

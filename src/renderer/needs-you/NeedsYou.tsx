@@ -19,6 +19,7 @@ import {
 import type { QueueOrder } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
+import { isLong } from "../../ui/components/Change.js";
 import { Choices } from "../../ui/components/Choices.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
@@ -241,7 +242,8 @@ function OpenBody(props: {
 /** The keys that answer a card in place. */
 function answerHints({ card }: Waiting, mac: boolean): KeyHint[] {
   const main = [modKey(mac, "↵")];
-  if (card.kind === "approval") return [[main, "allow"]];
+  if (card.kind === "approval")
+    return [...(card.change && isLong(card.change) ? [[["E"], "show all"] satisfies KeyHint] : []), [main, "allow"]];
   if (card.kind === "trust") return [[main, "trust and load"]];
   if (card.kind === "compact") return [[main, "hand off"]];
   if (card.kind === "proposal")

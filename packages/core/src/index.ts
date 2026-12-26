@@ -92,6 +92,7 @@ export type {
   AnswerMsg,
   ApprovalAnswer,
   ApprovalCard,
+  ApprovalChange,
   BashResult,
   Card,
   CardAnswer,

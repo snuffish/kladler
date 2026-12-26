@@ -80,7 +80,8 @@ function formatPatchResult(res: SurfacePatchResult): ToolTextResult {
     );
   }
   const missing = res.missing.length > 0 ? ` Missing targets: ${res.missing.join(", ")}.` : "";
-  return textResult(`Patched "${res.id}" (rev ${res.rev}, ${res.applied} ops applied).${missing}`);
+  const unseen = res.unseenCode ? " The user has drawings with code off, so they don't see the <sandbox> on it." : "";
+  return textResult(`Patched "${res.id}" (rev ${res.rev}, ${res.applied} ops applied).${missing}${unseen}`);
 }
 
 export type SurfaceFeatureOptions = {

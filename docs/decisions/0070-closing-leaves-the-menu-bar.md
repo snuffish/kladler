@@ -22,7 +22,9 @@ menu bar, which is where a waiting card shows while you work in another app.
   ([decision 1666](1666-the-main-window-changes-the-settings.md)).
 - **The Spark never grows.** A dot shows that something waits, and the count is in the tooltip. The count used to stand
   beside it, and on a 13-inch Mac with a full menu bar macOS hid the Spark as soon as a count made it wider.
-- **⌘Q quits without asking, and closing on other systems quits**, both as before.
+- **⌘Q quits without asking, and closing on other systems quits**, both as before. [Decision
+  2009](2009-quitting-asks-and-can-wait.md) replaced the first: every way to quit asks while a session is busy, and can
+  wait for it.
 
 ## Consequences
 

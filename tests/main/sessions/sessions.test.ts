@@ -591,6 +591,7 @@ describe("Sessions", () => {
         lookedAt: null,
         passedOn: null,
         cut: false,
+        cutBeside: false,
         brief: null,
         firstMessage: null,
         activeAt: expect.any(Number),
@@ -741,6 +742,7 @@ describe("Sessions", () => {
         lookedAt: null,
         passedOn: null,
         cut: false,
+        cutBeside: false,
         brief: null,
         firstMessage: null,
         activeAt: expect.any(Number),
@@ -854,7 +856,7 @@ describe("Sessions", () => {
     expect(next.sessions.list()).toMatchObject([{ wakes: 2 }, { id: "2" }]);
   });
 
-  it("has it saved as Claude's turn starts and ends in a coordinator and a session one started, and in no other", async () => {
+  it("has it saved as Claude's turn starts and ends so a launch knows what was cut off", async () => {
     const { sessions, last, lists } = setup();
     const started = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
     last().ready();
@@ -866,9 +868,9 @@ describe("Sessions", () => {
     // The coordinator itself: its turn, with a card of its own open, can be cut off too.
     expect(sessions.open().map((s) => s.cut)).toEqual([true, false]);
     /** What a save has when main is told of a change, and null when it isn't told. */
-    const saves = (type: string) => {
+    const saves = (type: string, more = {}) => {
       const before = lists.length;
-      last().emit("message", { type });
+      last().emit("message", { type, ...more });
       return lists.length === before ? null : sessions.open().map((s) => s.cut);
     };
     expect(saves("work")).toEqual([true, true]);
@@ -879,8 +881,35 @@ describe("Sessions", () => {
     const yours = sessions.start("/work/c", null);
     last().ready();
     await yours;
+    expect(saves("work")?.at(-1)).toBe(true);
+    expect(saves("idle")?.at(-1)).toBe(false);
+    // A subagent that works on after the turn goes with MoonVane too.
+    expect(saves("background", { running: true })?.at(-1)).toBe(true);
+    expect(sessions.open()[2]).toMatchObject({ cut: true, cutBeside: true });
+    const next = setup();
+    next.sessions.bringBack(sessions.open(), "quit");
+    expect(next.sessions.list()[2]).toMatchObject({ cut: "quit", cutBeside: true });
+    // Over again, with nothing else that changed, it is saved too.
+    expect(saves("background", { running: false })?.at(-1)).toBe(false);
+  });
+
+  it("says how MoonVane closed in the middle of a turn until Claude has work again, also when it closes once more", async () => {
+    const before = setup();
+    const start = before.sessions.start("/work/a", null);
+    before.last().ready();
+    await start;
+    before.last().emit("message", { type: "work" });
+    const { sessions, last } = setup();
+    const back = sessions.bringBack(before.sessions.open(), "quit");
+    last().ready();
+    await back[0]?.ready;
+    expect(sessions.list()[0]).toMatchObject({ cut: "quit" });
+    // A crash later on didn't cut that turn off.
+    const third = setup();
+    third.sessions.bringBack(sessions.open(), "crash");
+    expect(third.sessions.list()[0]).toMatchObject({ cut: "quit" });
     last().emit("message", { type: "work" });
-    expect(sessions.open()[2]?.cut).toBe(false);
+    expect(sessions.list()[0]).not.toHaveProperty("cut");
   });
 
   it("keeps what Claude asks in the chat until it is answered, or a new process says it again", async () => {
@@ -1388,6 +1417,7 @@ describe("Sessions", () => {
       lookedAt: null,
       passedOn: null,
       cut: false,
+      cutBeside: false,
       brief: null,
       firstMessage: null,
       activeAt: null,
@@ -1462,6 +1492,7 @@ describe("Sessions", () => {
       lookedAt: null,
       passedOn: null,
       cut: false,
+      cutBeside: false,
       brief: null,
       firstMessage: null,
       activeAt: null,

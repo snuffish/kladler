@@ -23,10 +23,13 @@ import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWo
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
+import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
 import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
+import type { SurfaceStoreSnapshot } from "./surface-store.js";
 import type { ChatSlot, StageSlot, StartingSlot } from "./types.js";
+import { useUnsent } from "./unsent.js";
 import "./surface-stage.css";
 
 function extractText(m: UIMessage): string {
@@ -108,6 +111,15 @@ function useRefused(client: SessionClient, refused: string | null, draft: string
   }, [client, refused, draft, setDraft]);
 }
 
+function stageOf(stage: StageSlot | undefined, snap: SurfaceStoreSnapshot, hidden: boolean) {
+  const hasStageContent =
+    stage !== undefined || snap.stage.length > 0 || snap.pinned.length > 0 || snap.streaming !== null;
+  const showStage = hasStageContent && !hidden;
+  // A drawing with code would start over if its frame left the page, so a hidden stage that has one stays, unseen.
+  const stageInPage = showStage || [...snap.stage, ...snap.pinned].some(holdsCode);
+  return { hasStageContent, showStage, stageInPage };
+}
+
 export function SessionView({
   sessionId,
   client,
@@ -138,6 +150,7 @@ export function SessionView({
   useRefused(client, snap.state.refused, draft, setDraft);
   const [attachError, setAttachError] = useState<string | null>(null);
   const attachments = useAttachments(setAttachError);
+  useUnsent(client, snap, [draft, setDraft], attachments);
   const [stageHidden, setStageHidden] = useState(false);
   const [stageMaximized, setStageMaximized] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -146,16 +159,12 @@ export function SessionView({
   const stagePaneRef = useRef<HTMLDivElement>(null);
   const [finding, setFinding] = useState(false);
 
-  const hasStageContent =
-    stage !== undefined ||
-    surfaceSnap.stage.length > 0 ||
-    surfaceSnap.pinned.length > 0 ||
-    surfaceSnap.streaming !== null;
-  const showStage = hasStageContent && !stageHidden;
+  const { hasStageContent, showStage, stageInPage } = stageOf(stage, surfaceSnap, stageHidden);
   // Over the chat, which stays mounted: a half-written message is still there on Restore.
   const maximized = showStage && stageMaximized;
   const toggleMaximized = useCallback(() => setStageMaximized((prev) => !prev), []);
   useCoversChat(maximized && visible, stagePaneRef, toggleMaximized);
+  useLeavesFocus(stagePaneRef, !showStage);
 
   // A stage that closes or hides gives the chat back, and comes back beside it.
   useEffect(() => {
@@ -375,49 +384,48 @@ export function SessionView({
                 </SurfaceLinksContext.Provider>
               </div>
 
-              {showStage && (
-                <>
-                  {!maximized && (
-                    <Divider
-                      {...stageSize}
-                      className="kd-session-splitter"
-                      what="surface stage"
-                      dir="row"
-                      side="after"
-                      step={5}
-                      unit={shareOfParent}
-                    />
-                  )}
-                  <div
-                    ref={stagePaneRef}
-                    className="kd-session-stage-pane"
-                    tabIndex={-1}
-                    data-maximized={maximized || undefined}
-                  >
-                    {stage ? (
-                      stage(
-                        <StageTools
-                          maximized={maximized}
-                          onMaximize={toggleMaximized}
-                          onClose={() => setStageHidden(true)}
-                        />,
-                      )
-                    ) : (
-                      <SurfaceStage
-                        store={client.surfaces}
-                        sessionId={sessionId}
-                        cwd={cwd}
-                        onReopen={onReopenSurface}
-                        onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-                        onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-                        hostActions={hostActions}
+              {showStage && !maximized && (
+                <Divider
+                  {...stageSize}
+                  className="kd-session-splitter"
+                  what="surface stage"
+                  dir="row"
+                  side="after"
+                  step={5}
+                  unit={shareOfParent}
+                />
+              )}
+              {stageInPage && (
+                <div
+                  ref={stagePaneRef}
+                  {...(showStage ? { className: "kd-session-stage-pane" } : { hidden: true })}
+                  tabIndex={-1}
+                  data-maximized={maximized || undefined}
+                >
+                  {stage ? (
+                    stage(
+                      <StageTools
                         maximized={maximized}
                         onMaximize={toggleMaximized}
                         onClose={() => setStageHidden(true)}
-                      />
-                    )}
-                  </div>
-                </>
+                      />,
+                    )
+                  ) : (
+                    <SurfaceStage
+                      store={client.surfaces}
+                      sessionId={sessionId}
+                      cwd={cwd}
+                      onReopen={onReopenSurface}
+                      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                      hostActions={hostActions}
+                      maximized={maximized}
+                      onMaximize={toggleMaximized}
+                      onClose={() => setStageHidden(true)}
+                      away={!showStage}
+                    />
+                  )}
+                </div>
               )}
             </Finding.Provider>
             <FindInPage pane={containerRef} open={finding} onOpen={setFinding} />

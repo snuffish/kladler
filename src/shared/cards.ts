@@ -9,7 +9,7 @@ import type {
   NewComment,
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
-import type { Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
+import type { ApprovalCard, Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
 import type { Ended, Pull, Said } from "../main/cloud/cloud-pull.js";
 import type { CloudRow, CloudSession } from "../main/cloud/cloud-sessions.js";
 import { firstWords } from "./cloud-words.js";
@@ -121,6 +121,12 @@ export const oneLine = (s: string) => s.replace(/\s+/g, " ");
 /** `s` as one short line, for a menu. */
 const line = (s: string) => cut(oneLine(s), 60);
 
+/** What an approval asks: an edit by its file, so that two that wait differ, and anything else by its tool. */
+export function approvalAsks({ tool, change }: Pick<ApprovalCard, "tool" | "change">): string {
+  if (!change) return `Approve ${tool}?`;
+  return `${tool === "Write" ? "Write" : "Edit"} ${change.path.split(/[/\\]/).at(-1)}?`;
+}
+
 /** What each kind's words are made from. */
 type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
   mention: Discussion;
@@ -145,10 +151,10 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     body:
       more.length > 0 ? `${cut(first?.question ?? "", 160)} (+${more.length} more)` : cut(first?.question ?? "", 200),
   }),
-  approval: ({ tool, detail }) => ({
+  approval: ({ tool, detail, change }) => ({
     kind: "Approve",
     // Without the command, so a token in it never reaches the Earlier list or the file that keeps it.
-    row: `Approve ${tool}?`,
+    row: approvalAsks({ tool, ...(change && { change }) }),
     menu: `${tool}: ${line(detail)}`,
     title: `Claude wants to use ${tool}`,
     // On one line, as the system shows only the first few of them.

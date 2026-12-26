@@ -1296,3 +1296,66 @@ button.kd-session-clash:focus-visible {
   color: var(--fg-2);
   font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
 }
+
+/* What an edit that waits for approval would do to its file (DESIGN.md "Cards"). */
+.kd-change {
+  /* Whole, however long: in a column that scrolls, as a phone's page, it would shrink instead. */
+  flex: none;
+  margin: 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  overflow: hidden;
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  font-variant-ligatures: none;
+}
+.kd-change-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-half) var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font-weight: 600;
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.kd-change-line {
+  display: grid;
+  grid-template-columns: 4ch 2ch minmax(0, 1fr);
+  padding: 0 var(--space-2);
+}
+.kd-change-line[data-kind="del"] {
+  background: var(--removed-surface);
+}
+.kd-change-line[data-kind="add"] {
+  background: var(--added-surface);
+}
+.kd-change-line[data-kind="gap"] {
+  height: var(--space-2);
+  border-block: var(--rule) solid var(--line);
+}
+.kd-change-n {
+  color: var(--fg-2);
+  user-select: none;
+}
+[data-kind="del"] > .kd-change-sign {
+  color: var(--error);
+}
+[data-kind="add"] > .kd-change-sign {
+  color: var(--done);
+}
+.kd-change-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-change-more {
+  padding: var(--space-half) 0;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-change-none {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--fg-2);
+}

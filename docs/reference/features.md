@@ -318,3 +318,4 @@ claims.
 | Badge, bounce and chime | The app icon counts what waits. On a Mac it can bounce, and a chime can tell you too. | Comes when a card opens while MoonVane is out of sight. Settings › Needs you & alerts has each. | | |
 | The next waiting card, from any app | Brings MoonVane forward on the next card that waits, whatever app you are in. | The key in any app. Settings › Keyboard turns it on and off. | ⌥⌘J | |
 | moonvane . in a terminal | Opens MoonVane on New session, with the folder your terminal is in. | moonvane and a folder, in a terminal. | | |
+| Quit once they are done | Quitting while sessions are busy asks first. MoonVane can wait for them and then quit by itself. | Quit MoonVane while a session works. | | |

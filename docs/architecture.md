@@ -147,8 +147,8 @@ Code's turn, but only while one runs, then ends the CLI: a CLI still starting ne
 Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
 The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS,
 closing the window hides it and takes MoonVane out of the Dock; the sessions keep running and the Spark in the menu bar
-opens it again. Quit in the Spark's menu asks first when a session is in a turn, has background work or a card waits for
-an answer ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits.
+opens it again ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits. Every way to
+quit asks first while a session is busy (*Quitting while sessions are busy*, below).
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
@@ -549,11 +549,14 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 **After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
 failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
 
-- `open-sessions.json` has `cut` on each session a coordinator started that Claude is in a turn in. `Sessions` has it saved
-  as a turn starts and ends, so it is right after a crash too. `WorkspaceStore.freezeForQuit` writes the file one last
+- `open-sessions.json` has `cut` on each session that Claude is in a turn in, or that no coordinator has a part in and
+  still runs something beside its turns (`cutBeside` when only that was cut off). `Sessions` has it saved as either starts
+  and ends, so it is right after a crash too. `WorkspaceStore.freezeForQuit` writes the file one last
   time with `quitAt`. Every other write has that null, so a launch that reads null follows a crash.
 
-- `cut` stays until Claude has work in the session again or you rewind it. It is on no `SessionInfo`; `Wakes` asks
+- `cut` stays until Claude has work in the session again or you rewind it. `SessionInfo` has it as `quit` or `crash`, by
+  whether the file had a `quitAt`. The window says so in the row, and `withCut` (`src/renderer/session/cut-turn.ts`) in the
+  turn, since Claude Code stores that one as stopped by you, or as done after a crash. `Wakes` asks
   `Sessions.wasCut`, and core's `lastCalls` for the tool called last in the stored conversation.
 
 - A coordinator has `cut` too. Its own `ask_user` or `start_sessions` that the last turn left `open` was a card that
@@ -565,6 +568,20 @@ failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-onl
   "yesterday" is right on the day it is read.
 
 - Main sends no session on. The coordinator does so with `message_session`, which `Words.good` checks as it does any other.
+
+**Quitting while sessions are busy.** `QuitAsk` (`src/main/app/quit-ask.ts`) decides on each `before-quit` whether
+`QuitSequence` may go on. While `Alerts.atWork` has sessions it asks in the window (`quit:changed`, `QuitView.tsx`), and a
+second quit while it asks goes ahead, so a window that doesn't answer can't keep the app open. When you let them finish, it
+quits once none is busy, and none still starts that a first message waits for, and that has held for a moment. Where
+closing the window quits, its `close` asks `mayQuit` first, since a closed window can't ask. `NeedsYou.takeBackAllowed` then takes back the held answers that
+would start work, and the others are sent as before.
+
+**Messages that wait.** Only the window has the messages that wait for a turn to end, so `src/renderer/session/unsent.ts` has
+main keep them in `waiting-messages.json` (`WaitingMessages`), by the session's link. The next launch gives them to the
+message box as a draft, which is kept the same way until you send or delete it. A review has no box, so its questions
+wait among its lines again, `held` so that no turn's end sends them. The first message of a session that is still
+starting is kept too. The file is frozen as MoonVane quits: stopping a
+session ends its turn, and the window would then send what waited to a session that is about to go.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the
 turn: the error, after how many requests, and with `gone` that Claude Code itself ended. `Sessions` then sets `stoppedAt`
@@ -859,8 +876,14 @@ A drawing with code runs in a frame on the `drawing:` scheme, which main answers
 address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
 Nothing in a drawing reaches the clipboard: the frame's first script takes the old ways to copy away, main ends a drawing
 that makes a frame, where a page could find them again, and Trusted Types refuse a `javascript:` address, which would run
-before that. Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
-on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
+before that.
+A drawing makes no sound: its policy lets no sound or video in, and the frame's first script takes the ways that need no
+address. When it starts to go to another address, main tells the page which (`did-start-navigation`, since
+`will-frame-navigate` isn't told of an address that the window's own policy refuses first), and the page takes the frame away.
+Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
+on, so the window's `enableBlinkFeatures` does), nor scroll the stage around it (`vertical-scroll`, one of Chromium's
+`ExperimentalPolicies`, switched on the same way). That stops Chromium from following Tab in a drawing too, so the frame says
+where the focus went and the page scrolls there, only while a press or a key there still counts. `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
 drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
 Work on the graphics process, which the whole window shares, shows in no drawing's numbers. So the frame's first script keeps
 canvases in the drawing's own process and leaves WebGL out, and while a drawing works main asks the preload how fast the
@@ -1250,7 +1273,8 @@ At each start main asks `worktreeRepository` whether the session's folder is one
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
 worktree is the fingerprint kept for it.
 
-Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`).
+Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`). It does the same with whether
+drawings with code are on (`CodeDrawingsMsg`), so the next surface that holds one is refused as soon as you turn them off.
 A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window

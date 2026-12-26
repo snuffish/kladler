@@ -99,6 +99,7 @@ export const USES: Record<string, readonly Use[]> = {
   "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band", alone: true })],
   "model-effort-mode": [inside(".kd-session-menu-choices")],
   "compact-context": [...click("Compact context")],
+  "quit-while-busy": click("Quit now · Quit when…"),
   "rename-done-archive": [
     ...press("⌘R · ⌘D · ⌘⌫", { in: SESSION }),
     ...click("Rename · Mark done · Mark as done · Archive"),

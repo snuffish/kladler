@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { connectTab, SessionHub, type SessionHubOptions } from "@moonvane/core";
 import type { ProposalCard, SubagentInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
 import { questionText } from "../../../src/renderer/review/question.js";
@@ -15,6 +15,7 @@ import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-co
 import { Starting } from "../../../src/renderer/window/Starting.js";
 import { NOTES } from "../../../src/shared/copied.js";
 import { withHighlights } from "../../helpers/highlights.js";
+import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 
 /** The folder of a session with nothing in it yet: no git, no earlier session. */
@@ -103,11 +104,11 @@ async function mount(
   });
 
   const draw = (visible: boolean) => (
-    <div data-session="s1">
+    <main tabIndex={-1} data-session="s1">
       <SessionView {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview }} />
-    </div>
+    </main>
   );
-  const { rerender } = render(draw(true));
+  const { rerender } = renderInApp(draw(true), { onDrawingEnded: () => () => undefined });
   // What the hub says on connecting comes a moment later.
   await act(async () => undefined);
   return { hub, agent, sent, show: (visible: boolean) => rerender(draw(visible)) };
@@ -581,6 +582,102 @@ describe("a session view's stage", () => {
     act(() => void fireEvent.click(within(shown).getByRole("button", { name: /^Hide stage/ })));
     expect(stage()).toBeNull();
   };
+
+  const drawing = (id: string) => screen.queryByTitle<HTMLIFrameElement>(`Drawing ${id}`);
+  const draw = (hub: SessionHub, id: string, slot = "stage") =>
+    open(hub, id, false, slot, `sandbox label="Drawing ${id}" "<p>${id}</p>"`);
+
+  it("keeps a drawing with code in the page, unseen, while the stage is hidden", async () => {
+    const { hub } = await mount();
+    draw(hub, "a");
+    const frame = drawing("a");
+    expect(frame).not.toBeNull();
+    hide();
+    expect(document.querySelector(".kd-session-stage-pane, .kd-session-splitter")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Show stage/ }));
+    expect(stage()).not.toBeNull();
+    // The very same frame: a new one, or one that was moved, starts over.
+    expect(drawing("a")).toBe(frame);
+  });
+
+  it("gives the keyboard back from a stage or a surface that stays in the page unseen", async () => {
+    const { hub } = await mount();
+    const main = document.querySelector("main");
+    const body = 'sandbox label="Drawing a" "<p>a</p>"\ninput name="why" label="Why"';
+    open(hub, "a", false, "stage", body);
+    act(() => screen.getByRole("textbox", { name: "Why" }).focus());
+    open(hub, "words", false);
+    expect(document.activeElement).toBe(main);
+    act(() => screen.getByRole("button", { name: /^Hide stage/ }).focus());
+    hide();
+    expect(document.activeElement).toBe(main);
+  });
+
+  it("doesn't say that find leaves out a drawing or tabs that aren't in sight", async () => {
+    withHighlights();
+    const { hub } = await mount();
+    const unread = () => screen.queryByText(/aren't searched/)?.textContent;
+    draw(hub, "a");
+    open(hub, "words", false);
+    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+    const find = screen.getByRole("textbox", { name: "Find" });
+    await act(async () => fireEvent.change(find, { target: { value: "pallet" } }));
+    expect(unread()).toBe("Tabs that aren't open aren't searched.");
+    hide();
+    await act(async () => fireEvent.change(find, { target: { value: "crate" } }));
+    expect(unread()).toBeUndefined();
+  });
+
+  it("keeps the last four surfaces with a drawing with code that were shown, and no other surface", async () => {
+    const { hub } = await mount();
+    draw(hub, "a");
+    const first = drawing("a");
+    open(hub, "words", false);
+    expect(drawing("a")).toBe(first);
+    expect(first?.closest("[hidden]")).not.toBeNull();
+    draw(hub, "b");
+    expect(screen.queryByText("Body")).toBeNull();
+    draw(hub, "c");
+    fireEvent.click(screen.getByRole("tab", { name: /^a/ }));
+    expect(drawing("a")).toBe(first);
+    expect(first?.closest("[hidden]")).toBeNull();
+    draw(hub, "d");
+    expect(["a", "b", "c", "d"].filter((id) => drawing(id))).toEqual(["a", "b", "c", "d"]);
+    // One without a drawing doesn't take the place of one.
+    open(hub, "more", false);
+    expect(["a", "b", "c", "d"].filter((id) => drawing(id))).toEqual(["a", "b", "c", "d"]);
+    draw(hub, "e");
+    // b was shown longest ago.
+    expect(["a", "b", "c", "d", "e"].filter((id) => drawing(id))).toEqual(["a", "c", "d", "e"]);
+    expect(drawing("a")).toBe(first);
+  });
+
+  it("keeps a drawing in the dock while another pinned surface shows there", async () => {
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    draw(hub, "a", "pane");
+    const frame = drawing("a");
+    expect(frame).not.toBeNull();
+    open(hub, "words", false, "pane", 'text "In the dock"');
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Pinned surface" })).getByRole("tab", { name: /^words/ }),
+    );
+    expect(screen.getByText("In the dock").closest("[hidden]")).toBeNull();
+    expect(frame?.closest("[hidden]")).not.toBeNull();
+    expect(drawing("a")).toBe(frame);
+  });
+
+  it("answers no surface that isn't seen from the palette", async () => {
+    const { hub, sent } = await mount();
+    const pick = 'sandbox label="Drawing a" "<p>a</p>"\ndecision "way" { option "x" recommended=true { text "X" } }';
+    open(hub, "a", true, "stage", pick);
+    hide();
+    act(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, "s1"));
+    expect(sent).toEqual([]);
+    act(() => dispatchSurfaceCommand({ kind: "show-stage" }, "s1"));
+    act(() => dispatchSurfaceCommand({ kind: "accept-recommended" }, "s1"));
+    expect(sent).toHaveLength(1);
+  });
 
   it("leaves the chat more than half of the view, as the boards do", async () => {
     const { hub } = await mount();
