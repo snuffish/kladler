@@ -497,6 +497,11 @@ interface CloudBridge {
   /** Reads GitHub for every row now, and resolves when it has; a read that fails is on its row. */
   check(): Promise<void>;
   /**
+   * Asks in the system's folder picker where the session's folder is now, moves every row of that folder there and
+   * reads them. Does nothing when you cancel; rejects when the folder doesn't hold the session's repository.
+   */
+  findFolder(id: string): Promise<void>;
+  /**
    * The files and commits the session's branch has that the branch it started from lacks, as the last read of GitHub
    * left them in the folder's clone; null before the first push and where the start branch isn't known.
    */

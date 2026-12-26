@@ -115,7 +115,11 @@ drawings on 2026-12-26 ([#1829](https://github.com/snuffish-labs/moonvane/issues
 ([#1828](https://github.com/snuffish-labs/moonvane/issues/1828),
 [#1830](https://github.com/snuffish-labs/moonvane/issues/1830)). `CL-home-asks` was taken again from the build, since the
 drawing left the question out of Needs you's count, and so was `CL-open`, which has Bring home now. `CL-remove` is what
-removing a row asks, picked the same day ([#1832](https://github.com/snuffish-labs/moonvane/issues/1832)).
+removing a row asks, picked the same day ([#1832](https://github.com/snuffish-labs/moonvane/issues/1832)). `CL-words` is
+a longer question of Claude's: a headline, then the rest formatted
+([#1836](https://github.com/snuffish-labs/moonvane/issues/1836), picked the same day), and `CL-moved` a folder that is gone
+([#1837](https://github.com/snuffish-labs/moonvane/issues/1837), picked the same day). `CL-asks` and `CL-home-asks` were
+taken again from the build with it.
 `CL-azure`, `CL-azure-done` and `CL-azure-pull` are the same session on Azure DevOps
 ([#1631](https://github.com/snuffish-labs/moonvane/issues/1631)), taken from the build on 2026-12-24. Snuffish had three
 directions for what Claude may send and wanted no choice between them, so New session looks as it does for GitHub, and

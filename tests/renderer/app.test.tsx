@@ -2801,7 +2801,9 @@ describe("a cloud session", () => {
 
   it("says why when what the branch holds can't be listed", async () => {
     const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
-    const main = cloud([{ ...csv, pushed }], new Error("git diff failed in /work/shop-web: bad object 9a40c57"));
+    // Read since launch: before that, the clone may still get what it lacks.
+    const read = { ...csv, pushed, readAt: Date.now() };
+    const main = cloud([read], new Error("git diff failed in /work/shop-web: bad object 9a40c57"));
     await open({ sessions: two }, { cloud: main });
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     expect(await screen.findByRole("heading", { name: "MoonVane can’t list what the branch holds." })).toBeTruthy();

@@ -27,6 +27,17 @@ export const linterDone = cloudRow("eslint-10", "Upgrade the linter", clockAt(7,
   pull: { ...cloudPull(479), said: { what: "done", text: "ESLint 10 is in, and lint passes.", at: clockAt(7, 52) } },
 });
 
+/** What a longer question of Claude's looks like in its comment (board CL-words). */
+const LONG_QUESTION = `**Should the export include archived reports?** They are 40% of the rows, and the PDF export leaves them out. If they are in, \`exportReports\` needs a new column for their state.
+
+| | Rows | Time |
+| --- | --- | --- |
+| With them | 41 200 | 3.1 s |
+| Without them | 24 700 | 1.8 s |
+
+- **With them:** nothing is missing, and the file is larger.
+- **Without them:** the same rows as the PDF.`;
+
 /** The CSV session asks on its pull request (board CL-asks). */
 export const cloudAsks: BridgeData = {
   ...beforeCoordinator,
@@ -44,4 +55,14 @@ export const cloudAsks: BridgeData = {
     }),
     linterDone,
   ],
+};
+
+/** The same with a longer question, in the open session (board CL-words). */
+export const cloudAsksAtLength: BridgeData = {
+  ...cloudAsks,
+  cloud: (cloudAsks.cloud ?? []).map((row) =>
+    row.pull?.said?.what === "asks"
+      ? { ...row, pull: { ...row.pull, said: { ...row.pull.said, text: LONG_QUESTION } }, readAt: clockAt(9, 20) }
+      : row,
+  ),
 };

@@ -12,6 +12,8 @@ import type {
 import type { Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
 import type { Ended, Pull, Said } from "../main/cloud/cloud-pull.js";
 import type { CloudSession } from "../main/cloud/cloud-sessions.js";
+import { firstWords } from "./cloud-words.js";
+import { plainText } from "./plain-text.js";
 
 /** A blocking DSL surface waiting for the user's reply, as Needs you holds it beside the cards. */
 export type SurfaceAsk = WaitingSurface & { kind: "surface" };
@@ -222,7 +224,7 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     row: cloudQuestion(ask),
     menu: line(cloudQuestion(ask)),
     title: `${cut(ask.name, 60)} asks you`,
-    body: cut(ask.said.text, 200),
+    body: cut(plainText(ask.said.text), 200),
   }),
   asked: ({ question }) => ({ kind: "Asked in the chat", row: `“${question}”` }),
   decided: ({ count }) => ({ kind: "Decided without you", row: `Decided without you · ${count}` }),
@@ -335,8 +337,8 @@ export type CloudAsk = Pick<CloudSession, "id" | "name" | "repository" | "branch
   said: CloudSaid;
 };
 
-/** What Claude asks, in a line: the comment's first paragraph, or that it waits when it wrote the line alone. */
-export const cloudQuestion = (ask: CloudAsk) => ask.said.text.split(/\n\s*\n/)[0] || "Claude waits for you.";
+/** What Claude asks, in a line: its first sentence, or that it waits when it wrote none. */
+const cloudQuestion = (ask: CloudAsk) => firstWords(ask.said.text) ?? "Claude waits for you.";
 
 /** A question Claude asked as plain text in a session's chat, which waits for a message to that session (decision 0064). */
 export type AskedInChat = ChatAsk & { sessionId: string };

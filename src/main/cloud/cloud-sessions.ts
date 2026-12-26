@@ -63,9 +63,18 @@ export type CloudRow = CloudSession & {
   readAt: number | null;
   /** Why the last read failed, in git's words; null when it didn't. */
   failed: string | null;
+  /** Only when it failed because `folder` isn't there any more. */
+  gone?: true;
   /** Why the pull request couldn't be read, which leaves the row at what its branch has; null when it could. */
   unread: Unread | null;
 };
+
+/** A row's folder was moved, renamed or deleted, so there is no clone to read its branch with. */
+export class FolderGone extends Error {
+  constructor(folder: string) {
+    super(`${folder} isn't there`);
+  }
+}
 
 const NAME_MAX = 70;
 const SLUG_WORDS = 5;
@@ -258,7 +267,7 @@ export type CloudSessionsDeps = {
 export class CloudSessions {
   private sessions: CloudSession[] = [];
   // Not saved: a read is of this launch.
-  private reads = new Map<string, Pick<CloudRow, "readAt" | "failed" | "unread">>();
+  private reads = new Map<string, Pick<CloudRow, "readAt" | "failed" | "gone" | "unread">>();
   private last: Promise<unknown> = Promise.resolve();
   /** Why the file couldn't be read: nothing is saved over rows that aren't shown. */
   private unread: string | null = null;
@@ -349,11 +358,25 @@ export class CloudSessions {
     });
   }
 
+  /** A row's folder is at `folder` now, and so it is for every row of that repository opened from the same one. */
+  moved(id: string, folder: string): Promise<void> {
+    return this.change(async () => {
+      const { folder: before, repository } = this.get(id);
+      const its = (s: CloudSession) => s.folder === before && s.repository === repository;
+      const ids = this.sessions.filter(its).map((s) => s.id);
+      await this.save(this.sessions.map((s) => (its(s) ? { ...s, folder } : s)));
+      // Nothing was read there yet.
+      for (const one of ids) this.reads.delete(one);
+    });
+  }
+
   /** GitHub couldn't be read for a row, which says so until a read succeeds. */
-  failed(id: string, why: string): void {
+  failed(id: string, err: unknown): void {
     if (!this.sessions.some((s) => s.id === id)) return;
     const last = this.reads.get(id);
-    this.reads.set(id, { readAt: last?.readAt ?? null, failed: why, unread: last?.unread ?? null });
+    const failed = err instanceof Error ? err.message : String(err);
+    const gone = err instanceof FolderGone && { gone: true as const };
+    this.reads.set(id, { readAt: last?.readAt ?? null, failed, ...gone, unread: last?.unread ?? null });
     this.deps.onChange(this.list());
   }
 

@@ -103,6 +103,17 @@ when Claude asks you something or is done.
 
 `gh failed` means the CLI ran and GitHub didn't answer it. The band says why, and MoonVane tries again every minute.
 
+## MoonVane can't find a cloud session's folder
+
+MoonVane follows a cloud session with git in the folder you started it from. When that folder is moved, renamed or
+deleted, the row says **Can't read GitHub** and keeps what it last read. The session on claude.ai goes on.
+
+1. Open the cloud session and press **Find the folder…**.
+2. Pick the folder where it is now, or another clone of the same repository.
+
+All cloud sessions you started from the old folder follow the new one. MoonVane refuses a folder with another repository
+and says which it has. If you put the folder back instead, press **Check again**.
+
 ## A cloud session pushes nothing to Azure DevOps
 
 The row stays at **Opened on claude.ai** while Claude can't clone the repository or push to it. MoonVane can't see why:

@@ -1,0 +1,8 @@
+/* What Claude wrote from a cloud session, in its view and in its card in Needs you (board CL-words). */
+.kd-cloud-words:not(.kd-read) > .kd-md {
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+.kd-cloud-words[data-lines] :is(p, li) {
+  white-space: pre-line;
+}

@@ -11,8 +11,8 @@ import "../../helpers/setup-ui-sdk.js";
 import { cliCommand } from "../../../src/renderer/cli-command.js";
 import { historyRows, HistoryView as View } from "../../../src/renderer/history/HistoryView.js";
 import { atDecision, HISTORY_START, type HistoryAt, rowKey } from "../../../src/renderer/history/place.js";
-import { plainText } from "../../../src/renderer/plain-text.js";
 import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
+import { plainText } from "../../../src/shared/plain-text.js";
 
 // As the window does for every view.
 beforeAll(keepFocus);

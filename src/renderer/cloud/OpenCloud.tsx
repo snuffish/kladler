@@ -96,6 +96,11 @@ export function OpenCloud(props: {
             .catch((err: unknown) => onError(`Couldn't open the pull request: ${errorText(err)}`))
         }
         onNewPull={() => setPullOf(session.pushed?.sha ?? null)}
+        onFind={() =>
+          void bridge()
+            .cloud.findFolder(id)
+            .catch((err: unknown) => onError(errorText(err)))
+        }
         onCheck={() =>
           void bridge()
             .cloud.check()

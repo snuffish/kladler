@@ -18,12 +18,14 @@ import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import "../chat/ended.css";
 import "../chat/receipt.css";
+import { cloudHeadline } from "./headline.js";
 import "../coordinator/under-turn.css";
 import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
-import { counted } from "../window/sessions.js";
+import { counted, shortPath } from "../window/sessions.js";
 import "./cloud.css";
 import { HomeAsks, RemoveAsks } from "./CloudAsks.js";
+import { CloudWords } from "./CloudWords.js";
 
 const MINUTE = 60_000;
 
@@ -50,6 +52,8 @@ type CloudViewProps = {
   onRemove: (sure: boolean) => void;
   /** Reads GitHub again now. */
   onCheck: () => void;
+  /** Asks where the session's folder is now, when it is gone. */
+  onFind: () => void;
   /** The bridge's `moonvane.cloud.work`: what the session's branch holds. */
   readWork: (id: string) => Promise<CloudWork | null>;
   /** Opens the session's pull request in the browser. */
@@ -75,17 +79,18 @@ type CloudViewProps = {
 const SHOWN = 8;
 
 /**
- * What the session's branch holds, read again when it has a new commit: null until it is read and where there is
+ * What the session's branch holds, read again when it has a new commit or its folder was found: null until it is read and where there is
  * nothing to list, and why when the read failed.
  */
 function useWork({ session, readWork }: CloudViewProps): CloudWork | { failed: string } | null {
   const [read, setRead] = useState<{ of: string; work: CloudWork | { failed: string } | null } | null>(null);
   const { id } = session;
-  const sha = session.pushed?.sha;
+  // From another folder it is another read: the one before failed when that folder was gone.
+  const of = session.pushed && `${id} ${session.pushed.sha} ${session.folder}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new look at GitHub may bring what this lacked.
   useEffect(() => {
-    if (!sha) return;
+    if (!of) return;
     let current = true;
-    const of = `${id} ${sha}`;
     readWork(id).then(
       (work) => current && setRead({ of, work }),
       (err: unknown) => current && setRead({ of, work: { failed: errorText(err) } }),
@@ -93,8 +98,8 @@ function useWork({ session, readWork }: CloudViewProps): CloudWork | { failed: s
     return () => {
       current = false;
     };
-  }, [readWork, id, sha]);
-  return read?.of === `${id} ${sha}` ? read.work : null;
+  }, [readWork, id, of, session.readAt]);
+  return read && read.of === of ? read.work : null;
 }
 
 /** The files and commits of the branch (board CL-open), as the receipt of a turn lists what it changed. */
@@ -164,21 +169,21 @@ function WorkRead({ work }: { work: ReturnType<typeof useWork> }) {
 }
 
 /**
- * What stands large over the branch: Claude's words while it asks you or says it is done, their first paragraph as the
- * headline, else the newest commit.
+ * What stands large over the branch: Claude's first sentence while it asks you or says it is done, with the rest under
+ * it, else the newest commit.
  */
 function headlineOf(session: CloudRow & { pushed: NonNullable<CloudRow["pushed"]> }, now: number) {
   const { pushed } = session;
   const said = cloudSaid(session);
-  const [first = "", ...rest] = said ? said.text.split(/\n\s*\n/) : [];
-  if (!said || first === "")
-    return { title: pushed.subject, from: `Its newest commit, pushed at ${clockTime(pushed.at, now)}.`, more: "" };
+  if (!said || said.text.trim() === "")
+    return { title: pushed.subject, from: `Its newest commit, pushed at ${clockTime(pushed.at, now)}.`, said: null };
+  const { title, rest } = cloudHeadline(said);
   return {
-    title: first,
+    title,
+    said: rest ? { said, rest } : null,
     from: said.pull
       ? `Claude’s comment on ${said.pull.draft ? "draft " : ""}pull request ${said.pull.number}, ${clockTime(said.at, now)}.`
       : `From Claude’s newest commit, pushed at ${clockTime(said.at, now)}.`,
-    more: rest.join("\n\n"),
   };
 }
 
@@ -192,6 +197,27 @@ function NotRead({ why, host, onCheck }: { why: string; host: string; onCheck: (
       <Button variant="secondary" onClick={onCheck}>
         Check again
       </Button>
+    </div>
+  );
+}
+
+/** The folder the branch is read from isn't there (board CL-moved). */
+function FolderNotFound({ session, now, onFind, onCheck }: CloudViewProps) {
+  const at = session.readAt === null ? "when MoonVane last read it" : `at ${clockTime(session.readAt, now)}`;
+  return (
+    <div className="kd-ended-error">
+      <h4 className="kd-ended-title">MoonVane can’t find {shortPath(session.folder)}.</h4>
+      <p>
+        It was moved, renamed or deleted. This row shows what {cloudHost(session.repository)} had {at}.
+      </p>
+      <div className="kd-ended-actions">
+        <Button variant="primary" onClick={onFind}>
+          Find the folder…
+        </Button>
+        <Button variant="secondary" onClick={onCheck}>
+          Check again
+        </Button>
+      </div>
     </div>
   );
 }
@@ -234,8 +260,10 @@ function PullNotRead({
 }
 
 /** The band over what was last read: the branch that couldn't be read, else the pull request that couldn't. */
-function bandOf({ session, onCheck }: CloudViewProps) {
+function bandOf(props: CloudViewProps) {
+  const { session, onCheck } = props;
   const host = cloudHost(session.repository);
+  if (session.gone) return <FolderNotFound {...props} />;
   if (session.failed !== null) return <NotRead why={session.failed} host={host} onCheck={onCheck} />;
   if (!session.unread) return null;
   const said = cloudSaid(session) !== null || cloudEnded(session) !== null;
@@ -351,7 +379,7 @@ function OnHost(props: CloudViewProps) {
   const band = bandOf(props);
   const work = useWork(props);
   if (pushed) {
-    const { title, from, more } = headlineOf({ ...session, pushed }, now);
+    const { title, from, said } = headlineOf({ ...session, pushed }, now);
     const over = cloudEnded(session) !== null || cloudSaid(session)?.what === "done";
     return (
       <div className="kd-turn-claude">
@@ -359,10 +387,15 @@ function OnHost(props: CloudViewProps) {
         <div className="kd-result">
           <h4>{title}</h4>
         </div>
-        {more && <p className="kd-cloud-more">{more}</p>}
+        {said && (
+          <div className="kd-reply">
+            <CloudWords {...said} className="kd-msg kd-read" />
+          </div>
+        )}
         <p className="kd-under-caption">{from}</p>
         {band}
-        <WorkRead work={work} />
+        {/* Without the folder the band says why, and before GitHub is read the clone may lack the commit. */}
+        {!((session.gone || readAt === null) && work && "failed" in work) && <WorkRead work={work} />}
         {/* Done is its last word, and a merge or a close ends it, so whether it works now is no question. */}
         {readAt !== null && !over && (
           <p className="kd-under-caption">

@@ -373,6 +373,7 @@ export function installBridge(data: BridgeData): void {
       show: refused,
       remove: refused,
       check: refused,
+      findFolder: refused,
       home: async () => (data.cloudHome ? { asks: data.cloudHome } : refused()),
       work: async (id) => data.cloudWork?.[id] ?? null,
       pull: refused,

@@ -419,7 +419,7 @@ const cloudWatch = new CloudWatch({
   sessions: () => cloudSessions.list(),
   read: (session) => readOrigin(session, (its) => readAzurePull(devOps, its)),
   saw: (id, seen) => cloudSessions.saw(id, seen),
-  failed: (id, err) => cloudSessions.failed(id, err instanceof Error ? err.message : String(err)),
+  failed: (id, err) => cloudSessions.failed(id, err),
 });
 
 /** In the profile, beside the logs' folder: the sessions open when MoonVane last ran and their workspaces (plan M2, M8). */
