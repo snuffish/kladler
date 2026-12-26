@@ -167,6 +167,36 @@ describe("a drawing with code", () => {
     expect(new URL(frame().src).host).not.toBe(host);
   });
 
+  it("says where it tried to go", () => {
+    render(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);
+    const { host, href } = new URL(frame().src);
+    act(() => ends(host, { left: "mailto:gate@example.com" }));
+    expect(screen.queryByTitle("A simulation")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "MoonVane stopped this drawing: it tried to open mailto:gate@example.com.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    act(() => ends(new URL(frame().src).host, { left: href }));
+    expect(screen.getByRole("alert").textContent).toContain("it tried to load itself again.");
+  });
+
+  it("is covered in Comment mode, where a press on it is a comment on all of it", () => {
+    render(<SurfaceRenderer dsl={surface("<p>Hi</p>").replace("sandbox", 'sandbox id="map"')} />);
+    const whole = { name: "Comment on the whole drawing" };
+    const before = frame();
+    expect(screen.queryByRole("button", whole)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Comment( \(1\))?$/ }));
+    expect(frame().hasAttribute("inert")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Comment on map" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", whole));
+    fireEvent.change(screen.getByRole("textbox", { name: "Comment note for map" }), { target: { value: "Bigger" } });
+    expect(screen.getByRole("button", { name: "Edit comment on map" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Comment( \(1\))?$/ }));
+    expect(screen.queryByRole("button", whole)).toBeNull();
+    expect(frame()).toBe(before);
+    expect(frame().hasAttribute("inert")).toBe(false);
+  });
+
   it("is ended when it says so much that hearing it slows the window", () => {
     vi.useFakeTimers();
     render(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);

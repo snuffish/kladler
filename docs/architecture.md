@@ -855,6 +855,9 @@ address holds, under a policy of its own. Each drawing has its own host, and so 
 Nothing in a drawing reaches the clipboard: the frame's first script takes the old ways to copy away, main ends a drawing
 that makes a frame, where a page could find them again, and Trusted Types refuse a `javascript:` address, which would run
 before that.
+A drawing makes no sound: its policy lets no sound or video in, and the frame's first script takes the ways that need no
+address. When it starts to go to another address, main tells the page which (`did-start-navigation`, since
+`will-frame-navigate` isn't told of an address that the window's own policy refuses first), and the page takes the frame away.
 Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
 on, so the window's `enableBlinkFeatures` does), nor scroll the stage around it (`vertical-scroll`, one of Chromium's
 `ExperimentalPolicies`, switched on the same way). That stops Chromium from following Tab in a drawing too, so the frame says

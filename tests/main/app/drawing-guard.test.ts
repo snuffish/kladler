@@ -130,6 +130,14 @@ describe("the guard on drawings with code", () => {
     expect(onEnd.mock.calls).toEqual([["hog", "memory"]]);
   });
 
+  it("says where one tried to go, and shortens an address that holds a lot", () => {
+    const { onEnd, guard } = guarded();
+    guard.left("away", "mailto:gate@example.com");
+    guard.left("full", `https://example.com/${"x".repeat(5000)}`);
+    expect(onEnd.mock.calls[0]).toEqual(["away", { left: "mailto:gate@example.com" }]);
+    expect(onEnd.mock.calls[1]?.[1].left).toMatch(/^https:\/\/example\.com\/x{180}…$/);
+  });
+
   it("says when one crashed, and stops looking when none is left", () => {
     const { running, reads, end, onEnd, guard } = guarded();
     running.set("one", { pid: 11, load: 0, megabytes: 110 });

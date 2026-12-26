@@ -66,8 +66,9 @@ until you turn it on:
 
 The page runs sealed off: it has no network, and it can't reach your files, your clipboard or the rest of MoonVane. So
 you can't copy words out of it either; ask Claude for them in the chat. The keyboard goes to it when you press it or
-move into it with Tab, and Esc gives it back. MoonVane stops one that takes too much memory, keeps the processor busy or
-slows the window, and **Start again** runs it anew. When its script has a mistake, a line under it says so, and **Ask
+move into it with Tab, and Esc gives it back. It never makes a sound. To comment on one, press **Comment** and then
+anywhere on the drawing. MoonVane stops one that takes too much memory, keeps the processor busy, slows the window or
+tries to open another address, and **Start again** runs it anew. When its script has a mistake, a line under it says so, and **Ask
 Claude to fix it** sends that to Claude.
 
 ## Choose how cards reach you

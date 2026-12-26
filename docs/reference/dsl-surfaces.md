@@ -125,6 +125,11 @@ place says that they are off, with *Turn on*. Turned on again, each starts over
   since a page can change what is copied as you press the keys
   ([decision 1975](../decisions/1975-nothing-in-a-drawing-is-copied.md)). You can paste into a field. `document.execCommand`,
   `document.open` and `document.write` throw.
+- **Sound:** it makes none, also after a press, and plays no video
+  ([decision NNNN](../decisions/NNNN-a-drawing-makes-no-sound-and-stays.md)). Claude is told so.
+- **Going elsewhere:** a script that goes to another address, a `mailto:` or a reload too, ends the drawing. Its place says
+  which address, up to 200 characters of it, and offers Start again. A link to one does nothing.
+- **Comments:** they are on the whole drawing. In Comment mode it is covered, and a press anywhere on it opens the comment.
 - **No page inside it:** MoonVane ends a drawing that makes an `iframe`, `object` or `embed`.
 - **Its look:** MoonVane gives it the role tokens a [drawing](#drawings) has, as CSS variables with the colours showing now,
   and `--font-ui` and `--font-mono`. The page starts with no margin, on the tile's own ground, in 13px `--font-ui` and

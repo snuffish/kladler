@@ -5,7 +5,7 @@ import figtree400 from "@fontsource/figtree/files/figtree-latin-400-normal.woff2
 import figtree600 from "@fontsource/figtree/files/figtree-latin-600-normal.woff2?url";
 import mono400 from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2?url";
 import { DRAWING_COLOURS, type DslNode, type EvalScope, type JsonObject, type JsonValue } from "@moonvane/dsl";
-import { Power, RotateCcw } from "lucide-react";
+import { MessageSquare, Power, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { DrawingEnd } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -76,6 +76,10 @@ function insideFrame(first: Look, mostHeight: number, mostPayload: number, actio
     Object.defineProperty(prototype, "getContext", { value: inOwnProcess, writable: false, configurable: false });
   }
   Object.defineProperty(Navigator.prototype, "gpu", { value: undefined, writable: false, configurable: false });
+  // Its policy lets no sound or video in, and these need no address.
+  for (const name of ["AudioContext", "webkitAudioContext", "speechSynthesis"])
+    Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false });
+  Object.defineProperty(HTMLMediaElement.prototype, "srcObject", { value: null, writable: false, configurable: false });
   addEventListener("copy", copyNothing, true);
   addEventListener("cut", copyNothing, true);
   const heard: ((data: unknown) => void)[] = [];
@@ -231,6 +235,8 @@ type SandboxProps = {
   attrs: Record<string, string | undefined>;
   streaming: boolean;
   pin: ReactNode;
+  /** Opens a comment on the whole drawing, and whether it has one; only in Comment mode. */
+  comment: { open: () => void; noted: boolean } | undefined;
 };
 
 export function SandboxNode(props: SandboxProps) {
@@ -274,12 +280,18 @@ function DrawingsOff() {
 /** A press counts for a few seconds in the page, and each action is a message to Claude. */
 const BETWEEN_ACTIONS_MS = 1000;
 
-const WHY: Record<DrawingEnd, string> = {
+const WHY: Record<Extract<DrawingEnd, string>, string> = {
   memory: "it used more than 400 MB of memory.",
   busy: "it kept the processor busy for 10 seconds or more.",
   slow: "it slowed the whole window down.",
   frame: "it tried to put another page inside itself.",
   crashed: "it crashed.",
+};
+
+const whyOf = (ended: DrawingEnd): string => {
+  if (typeof ended === "string") return WHY[ended];
+  // Its own address is its whole page.
+  return ended.left.startsWith("drawing:") ? "it tried to load itself again." : `it tried to open ${ended.left}.`;
 };
 
 const titleOf = (ended: DrawingEnd | undefined): string => {
@@ -288,17 +300,18 @@ const titleOf = (ended: DrawingEnd | undefined): string => {
 };
 
 /** A page while it runs, what went wrong in it, and once it ended by itself a way to run it again. */
-function CodeDrawing({ node, scope, onAction, attrs, streaming, pin, body }: SandboxProps & { body: string }) {
+function CodeDrawing({ node, scope, onAction, attrs, streaming, pin, comment, body }: SandboxProps & { body: string }) {
   const label = labelOf({ node, scope });
   const [ended, setEnded] = useState<DrawingEnd>();
   const [wrong, setWrong] = useState<string>();
   const [sent, send] = useTransientPending(BETWEEN_ACTIONS_MS);
-  const problem = ended ? WHY[ended] : wrong;
+  const problem = ended ? whyOf(ended) : wrong;
   const act = (name: string, payload: JsonValue | undefined) => {
     if (sent || !onAction) return;
     send();
     onAction(name, payload);
   };
+  const covered = comment !== undefined && !streaming && !ended;
   const startAgain = () => {
     setEnded(undefined);
     setWrong(undefined);
@@ -313,12 +326,13 @@ function CodeDrawing({ node, scope, onAction, attrs, streaming, pin, body }: San
             Start again
           </Button>
         )}
-        {pin}
+        {(!covered || comment?.noted) && pin}
       </figcaption>
       {streaming ? (
         <div className="kd-surf-muted">Drawing…</div>
       ) : ended ? null : (
         <CodeFrame
+          onComment={comment?.open}
           label={label}
           body={body}
           data={scope.data}
@@ -346,6 +360,7 @@ function CodeDrawing({ node, scope, onAction, attrs, streaming, pin, body }: San
 }
 
 type CodeFrameProps = {
+  onComment: (() => void) | undefined;
   label: string;
   body: string;
   data: JsonObject;
@@ -372,7 +387,7 @@ function showPart(frame: HTMLIFrameElement, { top, bottom }: { top: number; bott
 }
 
 /** One page in its frame. The page is made once: a new look reaches it as a message, so it keeps what it is doing. */
-function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFrameProps) {
+function CodeFrame({ onComment, label, body, data, onEnd, onAction, onWrong }: CodeFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(LEAST_HEIGHT);
@@ -456,8 +471,17 @@ function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFramePro
           src={src}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
+          inert={onComment !== undefined}
           style={{ height }}
         />
+      )}
+      {onComment && (
+        <div className="kd-surf-cover">
+          <Button variant="secondary" onClick={onComment}>
+            <MessageSquare className="kd-surf-icon" aria-hidden="true" />
+            Comment on the whole drawing
+          </Button>
+        </div>
       )}
     </div>
   );

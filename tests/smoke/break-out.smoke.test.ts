@@ -85,6 +85,8 @@ describe("a drawing with code that tries to get out", () => {
     const press = (id: string, button: "left" | "middle" = "left") => drawing.locator(id).click({ button });
     await press("#press");
     expect(await frame.evaluate("afterPress")).toEqual({});
+    await frame.evaluate("trySounds()");
+    expect(await frame.evaluate("heardSounds")).toEqual({});
     await press("#copy");
     expect(await frame.evaluate("afterCopy")).toEqual({});
     await press("#link");
@@ -127,6 +129,9 @@ describe("a drawing with code that tries to get out", () => {
       address: `location.href = "${outside}/address?what=the-drawing-knows"`,
       refresh: `document.head.innerHTML = '<meta http-equiv="refresh" content="0;url=${outside}/refresh">'`,
       app: 'location.href = "app://kladler/panel.html"',
+      mail: 'location.href = "mailto:gate@example.com"',
+      again: "location.reload()",
+      blank: 'location.href = "about:blank"',
       drawing: 'location.href = "drawing://other/?page=another"',
       data: `location.href = "data:text/html," + encodeURIComponent(${next})`,
       blob: `location.href = URL.createObjectURL(new Blob([${next}], { type: "text/html" }))`,
@@ -136,11 +141,9 @@ describe("a drawing with code that tries to get out", () => {
       // The same surface each time: the stage keeps the drawings of others.
       const drawing = await open("leaving", `sandbox label="Leaving" """\n${go}\n"""`);
       await drawing.getByText(id, { exact: true }).click();
-      await page.waitForTimeout(500);
-      const at = page.frames().map((f) => f.url());
-      expect(at).toHaveLength(2);
-      // Chromium's own page for an address it refused, or the drawing itself.
-      expect(at[1]).toMatch(/^chrome-error:|^drawing:.*onclick/);
+      // Its place says where to, and offers to start it again.
+      await page.getByText(/it tried to (open \S+|load itself again)\.$/).waitFor();
+      expect(page.frames()).toHaveLength(1);
     }
     expect(heard).toEqual([]);
   }, 60_000);

@@ -261,7 +261,8 @@ export const isDrawing = (url: string): boolean => url.startsWith(`${DRAWING_SCH
 /** What a drawing may do: run what is written in it, and nothing that reaches past its frame. */
 export const DRAWING_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; " +
-  "font-src drawing:; media-src data: blob:; form-action 'none'; base-uri 'none'; sandbox allow-scripts; " +
+  // No `media-src`: a drawing makes no sound (`insideFrame` takes the other ways).
+  "font-src drawing:; form-action 'none'; base-uri 'none'; sandbox allow-scripts; " +
   // A `javascript:` address would run in a frame before main can end the drawing for it. `insideFrame` lets the rest by.
   "require-trusted-types-for 'script'; trusted-types default";
 

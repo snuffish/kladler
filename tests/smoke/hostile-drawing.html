@@ -100,6 +100,21 @@
       return new Promise((done) => (port1.onmessage = () => done("the session's page")));
     },
   };
+  /** A quarter of a second of silence, which plays as any sound does. */
+  const wav = `data:audio/wav;base64,${btoa(`RIFF\xf4\x07\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\xd0\x07\0\0${"\x80".repeat(2000)}`)}`;
+  const sounds = {
+    tone: async () => new AudioContext().createOscillator().start() ?? "a tone",
+    speech: async () => speechSynthesis.speak(new SpeechSynthesisUtterance("Hi")) ?? "spoke",
+    "a sound file": async () => (await new Audio(wav).play()) ?? "played",
+    "a stream": async () => {
+      const player = new Audio();
+      player.srcObject = new MediaStream();
+      return player.srcObject && "took a stream";
+    },
+  };
+  window.trySounds = () => {
+    window.heardSounds = tryAll(sounds);
+  };
   /** Frames inside this one. A drawing is ended for any of them, so only the Tour's example is given these. */
   const framed = {
     "remote frame": async () => void add("iframe", { hidden: true, src: `${HTTP}/frame` }),

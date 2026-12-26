@@ -2858,6 +2858,20 @@ button.kd-surf-asks:focus-visible {
 .kd-surf-sandbox-place {
   position: relative;
 }
+/* In Comment mode, a press anywhere on a drawing with code is a comment on all of it. */
+.kd-surf-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: var(--rule) dashed var(--accent);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+}
+.kd-surf-cover > .kd-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
 .kd-surf-sandbox {
   display: block;
   width: 100%;
