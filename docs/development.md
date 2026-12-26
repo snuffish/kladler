@@ -211,6 +211,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   (`tests/visual/labels.ts`) fails on a tab, button or key chip whose label takes a second line or spills out. It sees
   only what is drawn, so give the example data every tab a view can have. The palette has a test of its own, in a wide
   and a narrow window.
+- **The order of the styles.** A view's rules win over the shared ones in `src/ui/components.css` because they load after
+  them, and the build decides that order, not the imports. `tests/visual/style-order.visual.test.ts` fails when a built
+  page loads any other stylesheet first. The `small` group in `vite.renderer.config.ts` keeps the shared ones first.
 - **Compare.** The side-by-sides below.
 
 CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--shard`
