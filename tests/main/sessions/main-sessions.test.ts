@@ -902,7 +902,7 @@ describe("serveSessions IPC handlers", () => {
     h.sessions.say.mockReturnValueOnce(false);
     await expect(h.invoke("cloud:get", id, true, null)).rejects.toThrow("isn't running");
     expect(await h.invoke("cloud:get", id, true, null)).toBeNull();
-    const told = expect.stringMatching(/after I brought it home[\s\S]*Merge origin\/claude\/add-a-csv-export into it/);
+    const told = expect.stringMatching(/after it was brought home[\s\S]*Merge origin\/claude\/add-a-csv-export into it/);
     expect(h.sessions.say).toHaveBeenLastCalledWith("2", told, { who: "moonvane", label: "from the cloud" });
     expect(await row()).toMatchObject({ home: { left: "ccc3333" } });
     // Not moved, but with GitHub's branch there to merge.
