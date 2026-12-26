@@ -214,7 +214,9 @@ in the repository, the review opens in Pull requests instead and has no row.
 When a push comes while the review is open, Claude reads it, and the session's row says **Needs you** with how many of
 the open threads the push answers. Open the session: Ask Claude shows what changed, and what it says of each thread.
 
-Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
+Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them. If MoonVane closes while
+it posts them, the ones that went out are gone from your drafts when you open it again, and **Finish review** says which
+one may have gone out too.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
 ↵ to comment, the tree's ↑ ↓, ↵ and V. Press `?` for every key the review answers to.

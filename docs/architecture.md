@@ -1004,6 +1004,14 @@ merge `origin`'s branch first, or to leave both, as you chose. `src/renderer/clo
 view, also when you pressed Bring home in the row's menu. A question Claude had is answered in the session here from
 then on: the row saves when Claude asked it (`took`), and `cloudSaid` leaves that one out.
 
+**What the cloud pushed since.** For a row that was brought home, each read also lists the commits that the local branch
+lacks (`lacks`, of this launch only). `pushedSince` in `src/shared/cards.ts` says whether to offer them: not when the
+newest is the one you know of (`left` on the saved row), nor once the work is merged. `cloud:get` moves the worktree
+forward with `Worktrees.makeOn`. Where `Worktrees.apart` finds that both sides moved on, it answers with what each has
+and does nothing until it is asked again to merge; then it has the session there merge them, with a message of
+MoonVane's marked *from the cloud*. It refuses while Claude works in that worktree. `cloud:leave` is Not now.
+`src/renderer/cloud/FromCloud.tsx` is the band in the session here.
+
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, `PATH`, then Homebrew's folders, which an app started from the Dock doesn't have on its `PATH`;
 sessions find it the same way, by `claudePath` in `packages/core/src/env.ts`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
@@ -1462,7 +1470,9 @@ you have answered. A draft waits until it is ready, and an abandoned pull reques
 offers off (`followPulls`).
 
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
-(`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Only a change that
+(`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes
+are written to `devops-outbox.json` as going before they leave and removed once Azure DevOps answers, so quitting before
+an answer comes holds them as unsure too. Only a change that
 surely wasn't sent waits: one that got no answer is unsure, as above. Before each one the item is read again. When it
 isn't as you saw it, the change is held with what changed, and so are those after it to the same item; your own earlier
 change to it doesn't count, and what you approve while one still waits goes after it. An item that Azure DevOps fails on
@@ -1489,7 +1499,9 @@ removes it. A file that is broken or from an older MoonVane, lacking a field the
 each blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
-and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. How Files
+and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. While a review is
+posted, `pull-posting.json` says after each answer what is in Azure DevOps, and the window drops those drafts at the next
+launch when it closed before it had the outcome. How Files
 lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/file-order.ts`).
 
 **Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or

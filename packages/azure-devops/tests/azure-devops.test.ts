@@ -1167,6 +1167,45 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });
 
+  it("knows after a crash what of a review went out, and which comment may have, until its drafts are put away", async () => {
+    let answers = 0;
+    const stopsAtThird = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== "POST") return devOpsFetch(url, init);
+      return ++answers < 3 ? Response.json({}) : new Promise<Response>(() => undefined);
+    }) as typeof fetch;
+    const { d, profile } = await syncedWith([pull(1)], stopsAtThird);
+    const comments = [1, 2, 3, 4].map((thread) => ({ path: "a.ts", line: 1, removed: false, text: "Why?", thread }));
+    void d.post(keyOf(1), { comments, settles: [], vote: "approve" });
+    await vi.waitFor(() => expect(answers).toBe(3));
+    // The window still waits for this one's outcome.
+    expect(await d.postedReviews()).toEqual([]);
+
+    const next = devOps(devOpsFetch, undefined, profile).d;
+    expect(await next.postedReviews()).toEqual([
+      {
+        pull: keyOf(1),
+        comments: comments.slice(0, 2),
+        settles: [],
+        unsure: expect.stringMatching(/^MoonVane closed while .* comment 3 of 4 may have been posted\. Check/),
+      },
+    ]);
+    await next.postedPutAway();
+    expect(await devOps(devOpsFetch, undefined, profile).d.postedReviews()).toEqual([]);
+  });
+
+  it("posts a review though the file of what was being posted is broken, and sets that aside", async () => {
+    const { d, profile } = await syncedWith([pull(1)]);
+    writeFileSync(join(profile, "pull-posting.json"), '{"half');
+    const comments = [{ path: "a.ts", line: 1, removed: false, text: "Why?", thread: 1 }];
+    expect(await d.post(keyOf(1), { comments, settles: [], vote: "approve" })).toMatchObject({
+      posted: 1,
+      error: null,
+    });
+    expect(readFileSync(join(profile, "pull-posting.json.corrupt"), "utf8")).toBe('{"half');
+    // The window may quit before it has this outcome.
+    expect(await d.postedReviews()).toEqual([{ pull: keyOf(1), comments, settles: [], unsure: null }]);
+  });
+
   it("takes your vote as a review of the push you voted on, also when it is the vote you had", async () => {
     const at = (head: string): Pull => ({
       ...pull(1),
@@ -2616,6 +2655,81 @@ describe("a work item you open", () => {
     expect(existsSync(join(first.profile, "devops-outbox.json"))).toBe(false);
   });
 
+  it("keeps an online comment or move as unsure when MoonVane quits before Azure DevOps answers, and never sends it twice", async () => {
+    let posts = 0;
+    let patches = 0;
+    const stall = () => new Promise<Response>(() => undefined);
+    const first = await opened([
+      [
+        "/comments?format=html",
+        () => {
+          posts += 1;
+          return stall();
+        },
+      ],
+    ]);
+    await first.d.item(KEY);
+    const seen: unknown[][] = [];
+    first.d.onWaiting((w) => seen.push([...w]));
+    void first.d.comment(KEY, { draft: "d", text: "In flight", mentions: [] });
+    await vi.waitFor(() => expect(posts).toBe(1));
+    // An online send doesn't flash the offline outbox band while it is in flight.
+    expect(first.d.waiting()).toEqual([]);
+    expect(seen).toEqual([]);
+    first.d.stop();
+
+    let resends = 0;
+    const second = devOps(
+      (async (input, init) => {
+        if (init?.method === "POST" && String(input).includes("/comments?format=html")) resends += 1;
+        return devOpsFetch(input, init);
+      }) as typeof fetch,
+      undefined,
+      first.profile,
+    );
+    await second.d.start();
+    expect(second.d.waiting().map((w) => [w.id, w.held, w.approved])).toEqual([
+      [9012, { why: "unsure" }, { comment: { draft: "d", text: "In flight", mentions: [] } }],
+    ]);
+    const child = await second.asked();
+    await vi.waitFor(() => expect(child.work.length).toBeGreaterThan(0));
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    await vi.waitFor(() => expect(second.d.workState().state).toBe("synced"));
+    expect(resends).toBe(0);
+    expect(second.d.waiting().map((w) => w.held)).toEqual([{ why: "unsure" }]);
+    second.d.stop();
+
+    const third = await opened([
+      [
+        "/workitems/9012?api-version=7.1",
+        () => {
+          patches += 1;
+          return stall();
+        },
+      ],
+    ]);
+    await third.d.item(KEY);
+    const move = {
+      what: "state" as const,
+      rev: 1,
+      from: "Active",
+      to: "Resolved",
+      comment: { text: "Ready to test", mentions: [] },
+      filled: [],
+    };
+    void third.d.change(KEY, move);
+    await vi.waitFor(() => expect(patches).toBe(1));
+    expect(third.d.waiting()).toEqual([]);
+    third.d.stop();
+
+    const fourth = devOps(devOpsFetch, undefined, third.profile);
+    await fourth.d.start();
+    expect(fourth.d.waiting().map((w) => [w.id, w.held, w.approved])).toEqual([
+      [9012, { why: "unsure" }, { change: move }],
+    ]);
+    fourth.d.stop();
+  });
+
   it("says that an earlier try may have arrived when the next one can't even start", async () => {
     let up = true;
     const { d } = await opened([
@@ -3084,18 +3198,23 @@ describe("Claude's check of an item's acceptance criteria", () => {
       expect(hosts).toEqual([]);
     });
 
-    it("sums up the comments before the last ones, without tools", async () => {
+    it("sums up the comments before the last ones, without tools, noting later comments that follow", async () => {
       const own = [...comments];
       const { d, hosts } = await linked({ comments: own });
       const summary = d.sumUp(KEY, 2);
       await vi.waitFor(() => expect(hosts).toHaveLength(1));
       const asked = hosts[0]?.child.sent[0] as { prompt: string; noTools?: true };
       expect(asked.noTools).toBe(true);
-      expect(asked.prompt).toContain("A setting?");
-      expect(asked.prompt).not.toContain("Whose language?");
+      const earlier = asked.prompt.match(/<earlier>\n([\s\S]*?)<\/earlier>/)?.[1] ?? "";
+      const later = asked.prompt.match(/<later>\n([\s\S]*?)<\/later>/)?.[1] ?? "";
+      expect(earlier).toContain("A setting?");
+      expect(earlier).not.toContain("Whose language?");
+      expect(later).toContain("Whose language?");
+      expect(asked.prompt).toContain("1 later message follows");
+      expect(asked.prompt).toContain("overturned");
       hosts[0]?.child.reply(done({ summary: "It is a setting." }));
       expect(await summary).toEqual({ upTo: 2, text: "It is a setting." });
-      // The same words aren't summed up twice, and an edit is.
+      // The same words aren't summed up twice, and an edit to an earlier or later comment is.
       expect(await d.sumUp(KEY, 2)).toEqual({ upTo: 2, text: "It is a setting." });
       expect(hosts).toHaveLength(1);
       own[0] = said(1, "No setting.");
@@ -3104,6 +3223,12 @@ describe("Claude's check of an item's acceptance criteria", () => {
       await vi.waitFor(() => expect(hosts).toHaveLength(2));
       hosts[1]?.child.reply(done({ summary: "It isn't a setting." }));
       expect((await edited)?.text).toBe("It isn't a setting.");
+      own.push(said(4, "Actually let's change it back."));
+      await d.item(KEY);
+      const overturned = d.sumUp(KEY, 2);
+      await vi.waitFor(() => expect(hosts).toHaveLength(3));
+      hosts[2]?.child.reply(done({ summary: "It was dropped at first, then changed later." }));
+      expect((await overturned)?.text).toBe("It was dropped at first, then changed later.");
       await expect(d.sumUp(KEY, 9)).rejects.toThrow("has changed since");
     });
 

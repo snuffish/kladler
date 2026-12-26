@@ -117,7 +117,7 @@ import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./parts/Avatar.js";
 import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
-import { onDrafts } from "./pulls/drafts.js";
+import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import { keyOf } from "./pulls/next.js";
@@ -2657,21 +2657,38 @@ function App({ views }: { views: SessionViews }) {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("MoonVane's page has no #root");
-const views = new SessionViews();
-bridge().sessions((list) => views.sync(list));
-const { saveTemplate, onDrawingEnded } = bridge();
-const surfaceHost = { saveTemplate, onDrawingEnded };
-createRoot(root).render(
-  <StrictMode>
-    {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
-    <ErrorBoundary view="MoonVane" line="Your sessions still run.">
-      <ReadImage value={bridge().pulls.image}>
-        <SurfaceHostContext value={surfaceHost}>
-          <App views={views} />
-        </SurfaceHostContext>
-      </ReadImage>
-    </ErrorBoundary>
-  </StrictMode>,
-);
+const { posted, postedPutAway } = bridge().pulls;
+const draftsKept = () =>
+  void postedPutAway().catch((err: unknown) => bridge().viewFailed("your drafts after a post", errorText(err)));
+/** Draws the window. A function, since an `await` of the module itself has the build load most views up front. */
+async function draw(at: HTMLElement): Promise<void> {
+  // Before a review reads its drafts: one that shows what already went out would post it twice.
+  try {
+    const reviews = await posted();
+    putAway(reviews);
+    if (reviews.length > 0) draftsKept();
+  } catch (err) {
+    void bridge().viewFailed("your drafts after a post", errorText(err));
+  }
+  // A post's outcome drops its drafts at once, so any change to them comes after that.
+  onDrafts(draftsKept);
+  const views = new SessionViews();
+  bridge().sessions((list) => views.sync(list));
+  const { saveTemplate, onDrawingEnded } = bridge();
+  const surfaceHost = { saveTemplate, onDrawingEnded };
+  createRoot(at).render(
+    <StrictMode>
+      {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
+      <ErrorBoundary view="MoonVane" line="Your sessions still run.">
+        <ReadImage value={bridge().pulls.image}>
+          <SurfaceHostContext value={surfaceHost}>
+            <App views={views} />
+          </SurfaceHostContext>
+        </ReadImage>
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+}
+void draw(root);
 // The Tour marks what you have used, which the first paint needn't wait for.
 requestIdleCallback(() => void import("./tour/noticing.js"));

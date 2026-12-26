@@ -141,6 +141,20 @@ async function open(data: Partial<BridgeData>, changes: Changes = {}) {
   return { heard, list, say };
 }
 
+it("drops the drafts that went out before the window closed, and tells main once they are kept without", async () => {
+  const pull = { organization: "contoso", repositoryId: "r1", id: 7 };
+  const comment = { path: "a.ts", line: 1, removed: false, text: "Why?" };
+  writeDrafts(draftsKey(pull), [
+    { ...comment, head: "c1" },
+    { ...comment, line: 2, head: "c1" },
+  ]);
+  const postedPutAway = vi.fn(async () => undefined);
+  const posted = async () => [{ pull, comments: [comment], settles: [], unsure: null }];
+  await open({}, { pulls: { posted, postedPutAway } });
+  await waitFor(() => expect(postedPutAway).toHaveBeenCalled());
+  expect(readDrafts(draftsKey(pull)).map((d) => d.line)).toEqual([2]);
+});
+
 const status = () => document.querySelector(".kd-window-status")?.textContent;
 const says = (text: string) => waitFor(() => expect(status()).toBe(text));
 const click = (name: string | RegExp, within_: HTMLElement = document.body) =>
@@ -2178,7 +2192,11 @@ describe("a cloud session", () => {
   };
   /** Main's cloud sessions, which the test changes as main would. */
   function cloud(saved: CloudRow[], held: CloudWork | Error | null = null) {
-    let push: (list: CloudRow[]) => void = () => undefined;
+    // The window has the rows, and each session's view what is for it.
+    const watching = new Set<(list: CloudRow[]) => void>();
+    const push = (list: CloudRow[]) => {
+      for (const fn of watching) fn(list);
+    };
     const show = vi.fn(async () => undefined);
     const remove = vi.fn(async (id: string) => act(async () => push(saved.filter((s) => s.id !== id))));
     const start = vi.fn(async () => {
@@ -2186,9 +2204,9 @@ describe("a cloud session", () => {
       return csv.id;
     });
     const on = (fn: (list: CloudRow[]) => void) => {
-      push = fn;
+      watching.add(fn);
       fn(saved);
-      return () => undefined;
+      return () => void watching.delete(fn);
     };
     const check = vi.fn(async () => undefined);
     const work = vi.fn(async () => {
@@ -2197,7 +2215,7 @@ describe("a cloud session", () => {
     });
     const pull = vi.fn(async () => undefined);
     const diff = vi.fn(async () => []);
-    return { on, start, show, remove, check, work, pull, diff, push: (list: CloudRow[]) => push(list) };
+    return { on, start, show, remove, check, work, pull, diff, push };
   }
 
   it("says so in its own place when its view can't be drawn, and the next one shows", async () => {
@@ -2556,6 +2574,34 @@ describe("a cloud session", () => {
     const band = await screen.findByRole("heading", { name: "MoonVane can’t read the pull request." });
     const lists = await screen.findByRole("heading", { name: /^Changed 9 files/ });
     expect(band.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says in its session here what the cloud pushed since, while Claude isn't at work there (plan CF12)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const worktree = "/profile/worktrees/shop-web/claude-csv-export";
+    const pushed = { sha: "e27d810", subject: "Quote the header row", at: minutes(6), ahead: null };
+    const home = { cwd: worktree, at: minutes(30), left: "9a40c57" };
+    const since = { ...csv, pushed, home, readAt: minutes(1), lacks: ["Quote the header row"] };
+    const main = cloud([since]);
+    const w = await open(
+      { sessions: [...two, info("c", { cwd: worktree, title: "The export here" })] },
+      { cloud: main },
+    );
+    const title = "The cloud session pushed 1 commit after you brought it home";
+    expect(row("CSV export for reports").textContent).toContain("Brought home · 1 pushed since");
+    await act(async () => void fireEvent.click(row("The export here")));
+    expect(await screen.findByRole("region", { name: title })).toBeTruthy();
+    await w.say("c", { type: "busy", busy: true });
+    await waitFor(() => expect(screen.queryByRole("region", { name: title })).toBeNull());
+    await w.say("c", { type: "busy", busy: false });
+    await screen.findByRole("region", { name: title });
+    await click("Show the cloud session");
+    expect(sidebar().querySelector('[aria-current="true"]')?.textContent).toContain("Brought home");
+    // Got there: nothing more to say.
+    await act(async () => main.push([{ ...since, home: { ...home, left: "e27d810" }, lacks: [] }]));
+    expect(row("CSV export for reports").textContent).not.toContain("pushed since");
+    await act(async () => void fireEvent.click(row("The export here")));
+    expect(screen.queryByRole("region", { name: title })).toBeNull();
   });
 
   it("is brought home to a session on this computer, which its view then shows the way to (plan CL9)", async () => {

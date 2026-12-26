@@ -1929,6 +1929,7 @@ app.whenReady().then(async () => {
       startOwn: (found) =>
         showStart(all.own(found.cwd, reviewPullOf(found), found.checkout), `on your pull request !${found.pull.id}`),
       reviewSent: (pull) => all.reviewSent(pull),
+      keepPageStorage: () => session.defaultSession.flushStorageData(),
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,
       openExternal: (url) => shell.openExternal(url),

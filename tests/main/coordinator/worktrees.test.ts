@@ -694,6 +694,13 @@ describe("a worktree on a branch that came from GitHub", () => {
     expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
     expect(existsSync(join(tree, "export.csv"))).toBe(true);
     expect(existsSync(join(tree, "export.test.csv"))).toBe(true);
+    // Asked last, right before its files change.
+    push("more.csv");
+    const still = () => {
+      throw new Error("Claude is at work");
+    };
+    await expect(worktrees.makeOn(web, BRANCH, { still })).rejects.toThrow("Claude is at work");
+    expect(existsSync(join(tree, "more.csv"))).toBe(false);
 
     // Its branch deleted since: both are made anew from GitHub's.
     await worktrees.remove(tree, () => []);

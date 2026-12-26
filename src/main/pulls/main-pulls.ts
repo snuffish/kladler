@@ -70,6 +70,8 @@ const PULLS_READ_AGAIN = "pulls:read-again";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_POST = "pulls:post";
+const PULLS_POSTED = "pulls:posted";
+const PULLS_POSTED_PUT_AWAY = "pulls:posted-put-away";
 const PULLS_VIEWED = "pulls:viewed";
 const PULLS_MARK_VIEWED = "pulls:mark-viewed";
 
@@ -193,6 +195,8 @@ export interface ServePullsDeps {
     | "iterations"
     | "readPush"
     | "post"
+    | "postedReviews"
+    | "postedPutAway"
     | "readPullsNow"
     | "viewedFiles"
     | "markViewed"
@@ -203,6 +207,8 @@ export interface ServePullsDeps {
   startOwn: (found: NonNullable<ReturnType<AzureDevOps["own"]>>) => string;
   /** A review went out whole, vote and all. */
   reviewSent: (pull: PullKey) => void;
+  /** Has the page's own storage written to disk now; Chromium otherwise waits some seconds. */
+  keepPageStorage: () => void;
   repoFileLink: MainSettings["repoFileLink"];
   repoCheckouts: () => MainSettings["current"]["repoCheckouts"];
   openExternal: (url: string) => Promise<void>;
@@ -210,7 +216,17 @@ export interface ServePullsDeps {
 
 /** The PR inbox for MoonVane's page; the pushes on `pulls:changed` follow. Each value is checked here, at the edge. */
 export function servePulls(deps: ServePullsDeps): void {
-  const { handle, devOps, startReview, startOwn, reviewSent, repoFileLink, repoCheckouts, openExternal } = deps;
+  const {
+    handle,
+    devOps,
+    startReview,
+    startOwn,
+    reviewSent,
+    keepPageStorage,
+    repoFileLink,
+    repoCheckouts,
+    openExternal,
+  } = deps;
 
   handle(PULLS_GET, () => devOps.state());
   handle(PULLS_SYNC, () => devOps.readPullsNow());
@@ -261,6 +277,11 @@ export function servePulls(deps: ServePullsDeps): void {
     const outcome = await devOps.post(key, postOf(value));
     if (outcome.error === null) reviewSent(key);
     return outcome;
+  });
+  handle(PULLS_POSTED, () => devOps.postedReviews());
+  handle(PULLS_POSTED_PUT_AWAY, () => {
+    keepPageStorage();
+    return devOps.postedPutAway();
   });
   handle("pulls:open-file", (repoKey, path, line) => openExternal(repoFileLink(repoKey, path, line)));
   handle("pulls:repo-checkouts", () => repoCheckouts());

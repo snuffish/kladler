@@ -95,6 +95,8 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onNewPull={vi.fn()}
         onCheck={vi.fn()}
         onFind={vi.fn()}
+        onGet={vi.fn()}
+        apart={null}
       />,
     );
     await act(async () => undefined);
@@ -129,6 +131,8 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onNewPull={vi.fn()}
         onCheck={vi.fn()}
         onFind={vi.fn()}
+        onGet={vi.fn()}
+        apart={null}
       />
     );
     const { rerender } = render(shown({ ...row, pull }));
@@ -140,6 +144,75 @@ describe("OpenCloud and CloudView (CS7)", () => {
     const { pushed } = row;
     rerender(shown({ ...row, pushed: pushed && { ...pushed, said: { what: "asks", text } } }));
     expect(screen.getByText(/A: comma/).closest("[data-lines]")).toBeNull();
+  });
+
+  it("gets what was pushed after it was brought home, and asks when both sides moved on (plan CF12)", async () => {
+    const get = vi.fn(async (_id: string, merge: boolean) => (merge ? null : { mine: 1, theirs: 2 }));
+    vi.stubGlobal("moonvane", { cloud: { work: vi.fn(async () => null), get } });
+    const onError = vi.fn();
+    const shown = (session: CloudRow, local = true) => (
+      <OpenCloud
+        session={session}
+        now={2_000}
+        onOpen={vi.fn()}
+        onRemove={vi.fn()}
+        onHome={vi.fn(async () => undefined)}
+        asked={null}
+        keys={true}
+        onNotNow={vi.fn()}
+        onShowLocal={local ? vi.fn() : null}
+        onError={onError}
+      />
+    );
+    const home = { cwd: "/worktrees/csv", at: 1_100, left: "aaa" };
+    const behind = { ...row, home, lacks: ["Escape line breaks", "Quote the header"] };
+    const { rerender } = render(shown(behind));
+    expect(document.body.textContent).toMatch(
+      /The cloud session pushed 2 commits after you brought it home at .+?\. Get 2 commits puts them in the worktree\./,
+    );
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Get 2 commits" })));
+    const asks = screen.getByRole("group", { name: "Get 2 commits" });
+    expect(asks.textContent).toContain("The worktree has 1 commit that GitHub lacks, and GitHub has 2 that it lacks.");
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Merge them/ })));
+    expect(get.mock.calls).toEqual([
+      ["cl-1", false, null],
+      ["cl-1", true, null],
+    ]);
+    expect(screen.queryByRole("group", { name: "Get 2 commits" })).toBeNull();
+    get.mockRejectedValueOnce(new Error("Error invoking remote method 'cloud:get': Error: Claude is at work"));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Get 2 commits" })));
+    expect(onError).toHaveBeenCalledExactlyOnceWith("Claude is at work");
+
+    // While it merges, a second press does nothing. Another push by then makes the question an old one.
+    let merged = () => {};
+    get.mockResolvedValueOnce({ mine: 1, theirs: 2 });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Get 2 commits" })));
+    get.mockImplementationOnce(() => new Promise((done) => (merged = () => done(null))));
+    get.mockClear();
+    const merge = screen.getByRole("button", { name: /^Merge them/ });
+    fireEvent.click(merge);
+    fireEvent.click(merge);
+    // Past the moment in which a new question takes no key.
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5_000);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    later.mockRestore();
+    expect(get).toHaveBeenCalledOnce();
+    await act(async () => merged());
+    get.mockResolvedValueOnce({ mine: 1, theirs: 2 });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Get 2 commits" })));
+    const more = { sha: "def5678", subject: "One more", at: 1_900, ahead: null };
+    rerender(shown({ ...behind, pushed: more, lacks: [...behind.lacks, "One more"] }));
+    expect(screen.getByRole("button", { name: "Get 3 commits" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Get 3 commits" })).toBeNull();
+
+    // Left where they are, they can still be got; the cloud session may not have pushed them.
+    rerender(shown({ ...behind, pushed: more, home: { ...home, left: "def5678" }, lacks: ["Quote the header"] }));
+    expect(document.body.textContent).toContain(
+      "GitHub has 1 commit that the worktree lacks. Get 1 commit puts it there.",
+    );
+    // Without its session open, Bring home gets them.
+    rerender(shown(behind, false));
+    expect(screen.queryByRole("button", { name: /^Get/ })).toBeNull();
   });
 
   it("offers to find a folder that is gone, and lists the branch from where it is then (plan CF14)", async () => {
@@ -210,6 +283,8 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onNewPull={vi.fn()}
         onCheck={vi.fn()}
         onFind={vi.fn()}
+        onGet={vi.fn()}
+        apart={null}
       />,
     );
     scrolled.mockClear();
@@ -240,6 +315,8 @@ describe("OpenCloud and CloudView (CS7)", () => {
         onNewPull={vi.fn()}
         onCheck={vi.fn()}
         onFind={vi.fn()}
+        onGet={vi.fn()}
+        apart={null}
       />
     );
     const { rerender } = render(view(text));
