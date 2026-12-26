@@ -22,7 +22,7 @@ export type FollowSource = Pick<ItemsBridge, "link" | "move"> &
   };
 
 /** What came of a change: `over` when sending it again can't help. */
-type Result = { state: "sent" } | { state: "not"; why: string; over: boolean; refused?: true };
+type Result = { state: "sent" } | { state: "not"; why: string; over: boolean };
 
 function resultOf(answer: Linked | Moved | Waits): Result {
   switch (answer.state) {
@@ -34,7 +34,7 @@ function resultOf(answer: Linked | Moved | Waits): Result {
       return { state: "not", why: `It changed since, and is ${answer.now} now. It wasn't moved.`, over: true };
     case "refused":
       if (answer.mayNot) return { state: "not", why: "This sign-in may not change it.", over: true };
-      return { state: "not", why: `Azure DevOps didn't take it: ${answer.error}`, over: false, refused: true };
+      return { state: "not", why: `Azure DevOps didn't take it: ${answer.error}`, over: false };
     case "waits":
       return { state: "not", why: "You are offline, so it waits, and goes out when you are back.", over: true };
     case "unsure":
@@ -82,8 +82,13 @@ export function useFollow(source: FollowSource) {
   const sendOne = async (c: FollowChange): Promise<Result> => {
     try {
       if (c.kind === "link") return resultOf(await link(c.item, pull));
-      const filled = c.hours && withHours(c) ? [{ field: c.hours.field, value: "0" }] : [];
-      return resultOf(await move(c.item, { ...c.move, filled }));
+      const hours = c.hours && withHours(c) ? c.hours : null;
+      const filled = hours ? [{ field: hours.field, value: "0" }] : [];
+      const first = await move(c.item, { ...c.move, filled });
+      // Agile and Basic processes empty Remaining Work on close themselves and refuse 0 (TF401320).
+      if (hours && first.state === "refused" && first.mayNot === null && first.asks.length === 0)
+        return resultOf(await move(c.item, { ...c.move, filled: [] }));
+      return resultOf(first);
     } catch (err) {
       return { state: "not", why: errorText(err), over: false };
     }
@@ -95,13 +100,7 @@ export function useFollow(source: FollowSource) {
     for (const c of left) {
       const result = await sendOne(c);
       if (result.state !== "sent") all = false;
-      // Some processes empty the hours of a finished task themselves, and refuse a 0.
-      const alone = result.state === "not" && result.refused && withHours(c);
-      if (alone) result.why += " Try again moves it without the hours.";
-      change((was) => ({
-        results: new Map(was.results).set(triedOf(c), result),
-        ...(alone && { off: new Set(was.off).add(hoursOf(c)) }),
-      }));
+      change((was) => ({ results: new Map(was.results).set(triedOf(c), result) }));
     }
     change(() => ({ busy: false }));
     if (all && changes.every((c) => !on(c) || left.includes(c) || resultOn(c)?.state === "sent")) close();
