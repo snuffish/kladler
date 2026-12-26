@@ -29,7 +29,7 @@ import {
   upToOf,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
-import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
+import type { Builds, InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
@@ -105,6 +105,7 @@ import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
 import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktrees.js";
+import { branchOfSession, buildsWithSessions } from "./devops/build-items.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
@@ -1587,9 +1588,20 @@ devOps.onDiscussions((discussions, added) => {
   entries.onDiscussions(discussions, added);
 });
 devOps.onWaiting((waiting) => win?.webContents.send(OUTBOX_CHANGED, waiting));
+const enrichBuilds = (builds: Builds) =>
+  buildsWithSessions(builds, sessions?.list() ?? [], (s) =>
+    branchOfSession(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
+  );
+let buildSeq = 0;
 devOps.onBuilds((builds) => {
-  win?.webContents.send(BUILDS_CHANGED, builds);
-  entries.onBuilds(builds);
+  const seq = ++buildSeq;
+  void enrichBuilds(builds)
+    .catch(() => builds)
+    .then((enriched) => {
+      if (seq !== buildSeq) return;
+      win?.webContents.send(BUILDS_CHANGED, enriched);
+      entries.onBuilds(enriched);
+    });
 });
 
 const setMenu = (): void => windows.setMenu();
@@ -1882,7 +1894,7 @@ app.whenReady().then(async () => {
     handle(WORK_READ, () => devOps.readWorkNow());
     handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());
-    handle(BUILDS_GET, () => devOps.buildsState());
+    handle(BUILDS_GET, () => enrichBuilds(devOps.buildsState()));
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(OUTBOX_GET, () => devOps.waiting());
