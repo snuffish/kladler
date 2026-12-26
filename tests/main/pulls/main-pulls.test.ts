@@ -157,6 +157,8 @@ describe("servePulls IPC handlers", () => {
       image: vi.fn(async () => "iVBO"),
       threads: vi.fn(async () => []),
       avatar: vi.fn(async () => "data:image/png;base64,AA=="),
+      postedReviews: vi.fn(async () => []),
+      postedPutAway: vi.fn(async () => undefined),
       fixState: vi.fn(async () => ({ branch: "feat/x", ahead: 0, behind: 0, dirty: false })),
       push: vi.fn(async () => ({ pushed: true })),
       reReview: vi.fn(async () => {}),
@@ -184,6 +186,7 @@ describe("servePulls IPC handlers", () => {
     const startReview = vi.fn(() => "7");
     const startOwn = vi.fn(() => "8");
     const reviewSent = vi.fn();
+    const keepPageStorage = vi.fn();
 
     servePulls({
       handle(channel, fn) {
@@ -193,6 +196,7 @@ describe("servePulls IPC handlers", () => {
       startReview,
       startOwn,
       reviewSent,
+      keepPageStorage,
       repoFileLink,
       repoCheckouts,
       openExternal,
@@ -211,6 +215,7 @@ describe("servePulls IPC handlers", () => {
       startReview,
       startOwn,
       reviewSent,
+      keepPageStorage,
       repoFileLink,
       repoCheckouts,
       openExternal,
@@ -248,6 +253,13 @@ describe("servePulls IPC handlers", () => {
     expect(h.reviewSent).not.toHaveBeenCalled();
     await h.invoke("pulls:post", review);
     expect(h.reviewSent).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY);
+  });
+
+  it("has the drafts on disk before it forgets what was posted", async () => {
+    const h = setupPulls();
+    expect(await h.invoke("pulls:posted")).toEqual([]);
+    await h.invoke("pulls:posted-put-away");
+    expect(h.keepPageStorage).toHaveBeenCalledBefore(h.devOps.postedPutAway);
   });
 
   it("validates payloads at the edge", async () => {
