@@ -85,6 +85,8 @@ describe("a drawing with code that tries to get out", () => {
     const press = (id: string, button: "left" | "middle" = "left") => drawing.locator(id).click({ button });
     await press("#press");
     expect(await frame.evaluate("afterPress")).toEqual({});
+    await frame.evaluate("trySounds()");
+    expect(await frame.evaluate("heardSounds")).toEqual({});
     await press("#copy");
     expect(await frame.evaluate("afterCopy")).toEqual({});
     await press("#link");
@@ -127,21 +129,41 @@ describe("a drawing with code that tries to get out", () => {
       address: `location.href = "${outside}/address?what=the-drawing-knows"`,
       refresh: `document.head.innerHTML = '<meta http-equiv="refresh" content="0;url=${outside}/refresh">'`,
       app: 'location.href = "app://kladler/panel.html"',
+      mail: 'location.href = "mailto:gate@example.com"',
+      again: "location.reload()",
+      blank: 'location.href = "about:blank"',
       drawing: 'location.href = "drawing://other/?page=another"',
       data: `location.href = "data:text/html," + encodeURIComponent(${next})`,
       blob: `location.href = URL.createObjectURL(new Blob([${next}], { type: "text/html" }))`,
     };
     for (const [id, way] of Object.entries(ways)) {
-      const go = `<button id="go">Go</button><script>document.getElementById("go").onclick = () => { ${way} }</script>`;
-      const drawing = await open(id, `sandbox label="${id}" """\n${go}\n"""`);
-      await drawing.locator("#go").click();
-      await page.waitForTimeout(500);
-      const at = page.frames().map((f) => f.url());
-      expect(at).toHaveLength(2);
-      // Chromium's own page for an address it refused, or the drawing itself.
-      expect(at[1]).toMatch(/^chrome-error:|^drawing:.*onclick/);
+      const go = `<button id="go">${id}</button><script>document.getElementById("go").onclick = () => { ${way} }</script>`;
+      // The same surface each time: the stage keeps the drawings of others.
+      const drawing = await open("leaving", `sandbox label="Leaving" """\n${go}\n"""`);
+      await drawing.getByText(id, { exact: true }).click();
+      // Its place says where to, and offers to start it again.
+      await page.getByText(/it tried to (open \S+|load itself again)\.$/).waitFor();
+      expect(page.frames()).toHaveLength(1);
     }
     expect(heard).toEqual([]);
+  }, 60_000);
+
+  it("says where it tried to go also when that was behind Settings", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    await open(
+      "leaving",
+      `sandbox label="Later" """\n<script>setTimeout(() => { location.href = "mailto:gate@example.com"; }, 1500)</script>\n"""`,
+    );
+    await app.evaluate(({ Menu }) => {
+      const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
+      items.find((i) => i.label === "Settings…")?.click();
+    });
+    const back = page.getByRole("button", { name: "Back to your sessions" });
+    await back.waitFor();
+    await page.waitForTimeout(2000);
+    await back.click();
+    await page.getByText("it tried to open mailto:gate@example.com.").waitFor();
   }, 60_000);
 
   it("can't take the keyboard, gets it from a press or Tab, and gives it back on Esc", async () => {
@@ -200,6 +222,84 @@ describe("a drawing with code that tries to get out", () => {
     await expect.poll(typed).toEqual(["not yours", "ac"]);
   }, 30_000);
 
+  it("leaves the stage where the user scrolled it, and follows Tab", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    const holder = `<button id="top">Press</button><input id="wide" type="range" style="width:100%">
+<p style="margin-top:400px"><input id="low"></p><dialog id="box"><input></dialog><script>
+      let held = 0;
+      const hold = () => {
+        held++;
+        low.scrollIntoView();
+        low.scrollIntoViewIfNeeded();
+        find("Press");
+        box.showModal();
+        box.close();
+        parent.postMessage({ held }, "*");
+      };
+      setInterval(hold, 20);
+    </script>`;
+    await page.evaluate(`addEventListener("message", (e) => { if (e.data?.held) window.held = e.data.held; })`);
+    const above = 'text "above"\n'.repeat(80);
+    await open("holder", `vstack {\n${above}sandbox label="Holder" """\n${holder}\n"""\n${above}}`);
+    // It says so itself, as a check in the frame would count as the user being there.
+    await expect.poll(async () => Number(await page.evaluate("window.held ?? 0"))).toBeGreaterThan(10);
+    await page.evaluate(`{
+      window.pane = document.querySelector("iframe");
+      do pane = pane.parentElement; while (pane.scrollHeight <= pane.clientHeight || getComputedStyle(pane).overflowY === "visible");
+    }`);
+    const at = async () => Number(await page.evaluate("pane.scrollTop"));
+    expect(await at()).toBe(0);
+    // The wheel still scrolls the stage from over the drawing.
+    await page.evaluate("document.querySelector('iframe').scrollIntoView()");
+    const before = await at();
+    const box = await page.locator("iframe").boundingBox();
+    await page.mouse.move((box?.x ?? 0) + 20, (box?.y ?? 0) + 200);
+    await page.mouse.wheel(0, -120);
+    await expect.poll(at).toBeLessThan(before);
+
+    const frame = page.frames().find((f) => f.url().startsWith("drawing://"));
+    await frame?.evaluate("for (let i = 0; i < 1e4; i++) clearInterval(i)");
+    // A slider as wide as the page isn't cut at its end.
+    expect(await frame?.evaluate("document.documentElement.scrollWidth - innerWidth")).toBeLessThanOrEqual(0);
+    await page.evaluate(
+      "pane.scrollTop = 0; document.querySelector('iframe').parentElement.before(Object.assign(document.createElement('button'), { id: 'before' })); document.querySelector('#before').focus({ preventScroll: true })",
+    );
+    for (const id of ["top", "wide", "low"]) {
+      await page.keyboard.press("Tab");
+      await expect.poll(() => frame?.evaluate("document.activeElement.id")).toBe(id);
+      // Where it stands in the window, past the pane's ends or not.
+      const past = async () => {
+        const [top, from, to] = (await page.evaluate(
+          "[document.querySelector('iframe'), pane, pane].map((e, i) => e.getBoundingClientRect()[i < 2 ? 'top' : 'bottom'])",
+        )) as [number, number, number];
+        const at = top + Number(await frame?.evaluate("document.activeElement.getBoundingClientRect().top"));
+        return at < from || at > to ? at : "in view";
+      };
+      await expect.poll(past).toBe("in view");
+    }
+
+    // A press on one that is half in view stays where it is, so the click lands on it.
+    await frame?.evaluate("low.onclick = () => (low.value = 'clicked')");
+    await page.evaluate("document.activeElement.blur()");
+    const cut = Number(await frame?.evaluate("low.getBoundingClientRect().top + low.offsetHeight / 2"));
+    await page.evaluate(
+      `pane.scrollTop += document.querySelector("iframe").getBoundingClientRect().top + ${cut} - pane.getBoundingClientRect().bottom`,
+    );
+    const from = await at();
+    const [left, bottom] = (await page.evaluate(
+      "[document.querySelector('iframe').getBoundingClientRect().left, pane.getBoundingClientRect().bottom]",
+    )) as [number, number];
+    // The frame, in a process of its own, learns of the scroll a moment later.
+    await page.waitForTimeout(300);
+    await page.mouse.move(left + 20, bottom - 4);
+    await page.mouse.down();
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+    await expect.poll(() => frame?.evaluate("low.value")).toBe("clicked");
+    expect(await at()).toBe(from);
+  }, 30_000);
+
   it("tells Claude only what the user pressed, and hears the surface's data and its own mistakes", async () => {
     const page = await app.firstWindow();
     const open = await surfaceOpener(page);
@@ -240,6 +340,37 @@ setTimeout(() => missing(), 0);
     await open("talker", body, { vans: 4 });
     await expect.poll(() => drawing.locator("#vans").textContent()).toBe("4");
     expect(await frame?.evaluate("tries.length")).toBe(5);
+  }, 30_000);
+
+  it("is as the user left it after the stage was hidden or another surface was shown", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    const drawing = await open(
+      "trucks",
+      `sandbox label="Trucks" """
+<input id="trucks" type="range" min="1" max="20" value="8">
+<div id="log" style="height:80px;overflow:auto"><p style="height:400px">Log</p></div>
+"""`,
+    );
+    const trucks = drawing.locator("#trucks");
+    const log = drawing.locator("#log");
+    await trucks.press("End");
+    await log.evaluate("log.scrollTop = 120");
+    const tall = () => page.evaluate("document.querySelector('iframe').offsetHeight");
+    const before = await tall();
+    const isKept = async () => {
+      await trucks.waitFor();
+      expect(await trucks.inputValue()).toBe("20");
+      expect(await log.evaluate("log.scrollTop")).toBe(120);
+      await expect.poll(tall).toBe(before);
+    };
+    await page.getByRole("button", { name: /^Hide stage/ }).click();
+    await page.getByRole("button", { name: /^Show stage/ }).click();
+    await isKept();
+    await open("words", 'text "Beside it"');
+    await page.getByText("Beside it").waitFor();
+    await page.getByRole("tab").first().click();
+    await isKept();
   }, 30_000);
 
   it("is ended when it runs away or frames a page of its own, alone, while the window goes on", async () => {

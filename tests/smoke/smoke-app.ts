@@ -61,6 +61,6 @@ export async function surfaceOpener(page: Page): Promise<SurfaceOpener> {
     const chunk = { type: "CUSTOM", name: "moonvane.surface.open", value, timestamp: value.openedAt };
     const sent = JSON.stringify(JSON.stringify({ type: "chunk", chunk }));
     await page.evaluate(`smokePort.dispatchEvent(new MessageEvent("message", { data: ${sent} }))`);
-    return page.frameLocator("iframe").first();
+    return page.frameLocator(".kd-stage-held:not([hidden]) iframe").first();
   };
 }

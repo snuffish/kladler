@@ -13,6 +13,8 @@ const MOST_OVER = 10 * (1 - FAIR);
 const SLOW_FRAME_MS = 50;
 const MOST_SLOW_MS = 10_000;
 const CHECK_MS = 1000;
+/** An address can hold all that a drawing knows, and it is shown to the user. */
+const MOST_ADDRESS = 200;
 
 /** `over` is what it took beyond its fair share. A rest pays that back at the same rate, and doesn't clear it. */
 type Seen = { at: number; cpuSeconds: number; over: number };
@@ -104,6 +106,12 @@ export class DrawingGuard {
       return;
     }
     this.stop(host, pid, why);
+  }
+
+  /** A drawing tried to go to `address`. The page takes its frame away as it hears that, and its process goes with it. */
+  left(host: string, address: string): void {
+    const shown = address.length > MOST_ADDRESS ? `${address.slice(0, MOST_ADDRESS)}…` : address;
+    this.deps.onEnd(host, { left: shown });
   }
 
   /** Ends a drawing now, and says why in its place. */

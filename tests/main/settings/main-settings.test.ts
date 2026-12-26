@@ -103,6 +103,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const followPulls = vi.fn();
   const phone = vi.fn();
   const limits = vi.fn();
+  const codeDrawings = vi.fn();
   const onZoomed = vi.fn();
   const onSettingsChanged = vi.fn();
   const onQueueSettingsChanged = vi.fn();
@@ -145,6 +146,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       followPulls,
       phone,
       limits,
+      codeDrawings,
     },
     onZoomed,
     onSettingsChanged,
@@ -194,6 +196,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     followPulls,
     phone,
     limits,
+    codeDrawings,
     repoCheckouts,
     onSettingsChanged,
     onQueueSettingsChanged,
@@ -790,6 +793,16 @@ describe("MainSettings errors", () => {
     expect(h.store.current.reduceMotion).toBe("on");
     expect(h.target.emulated).toEqual([]);
     expect(logged(h)).toContain("Another debugger is already attached");
+  });
+});
+
+describe("Drawings with code", () => {
+  it("tells the running sessions at once when they are turned on or off, and not of another setting", async () => {
+    const h = harness();
+    await h.store.set("codeDrawings", "on");
+    await h.store.set("theme", "latte");
+    await h.store.set("codeDrawings", "off");
+    expect(h.codeDrawings.mock.calls).toEqual([[true], [false]]);
   });
 });
 
