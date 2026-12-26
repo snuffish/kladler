@@ -26,6 +26,8 @@ import {
   type WindowInputEvent,
   type WindowRect,
 } from "../../../src/main/windows/main-windows.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import { KEYS_ARGUMENT, type KeyMap } from "../../../src/shared/key-map.js";
 
 const dirs: string[] = [];
 function tempDir(prefix: string): string {
@@ -350,6 +352,7 @@ function createHarness(
     workArea?: WindowRect;
     failWindowLoad?: Error;
     openExternalError?: Error;
+    keys?: KeyMap;
   } = {},
 ) {
   const root = tempDir("kladler-main-windows-");
@@ -395,7 +398,7 @@ function createHarness(
       main: join(root, "dist", "preload", "preload.cjs"),
       panel: join(root, "dist", "preload", "preload-panel.cjs"),
     },
-    jumpKey: "Alt+CommandOrControl+J",
+    keys: () => overrides.keys ?? DEFAULT_KEYS,
     jumpChannel: "needs-you:jump",
     isQuitting: () => quitting,
     mayQuit: () => mayQuit,
@@ -453,6 +456,7 @@ function createHarness(
         registeredShortcuts.set(acc, cb);
         return true;
       },
+      unregister: (acc) => void registeredShortcuts.delete(acc),
     },
     alerts: {
       onMainWindowFocused,
@@ -679,6 +683,16 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     expect(h.windows.panelWindow).toBeNull();
   });
 
+  it("gives a new window the keys as they are bound now, so its first paint shows them", () => {
+    const h = createHarness({ keys: { ...DEFAULT_KEYS, "window.palette": "%" } });
+    const given = h.windows.createWindow(PAGE_URL).options.webPreferences.additionalArguments?.[0] ?? "";
+    expect(given.startsWith(KEYS_ARGUMENT)).toBe(true);
+    expect(JSON.parse(decodeURIComponent(given.slice(KEYS_ARGUMENT.length)))).toEqual({
+      ...DEFAULT_KEYS,
+      "window.palette": "%",
+    });
+  });
+
   it("uses a frameless window with a hidden menu bar on Linux, closes normally, and runs window controls", () => {
     const h = createHarness({ platform: "linux" });
     // Safe no-op before a main window exists.
@@ -737,7 +751,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       appName: "MoonVane",
       iconsDir: join(closing.root, "icons"),
       preloads: { main: "p1", panel: "p2" },
-      jumpKey: "Alt+CommandOrControl+J",
+      keys: () => DEFAULT_KEYS,
       jumpChannel: "needs-you:jump",
       isQuitting: () => false,
       mayQuit: () => true,
@@ -767,7 +781,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
         getCursorScreenPoint: () => ({ x: 0, y: 0 }),
         getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1000, height: 800 } }),
       },
-      globalShortcut: { isRegistered: () => false, register: () => true },
+      globalShortcut: { isRegistered: () => false, register: () => true, unregister: () => undefined },
       alerts: { onMainWindowFocused: vi.fn(), answerFromOutside: vi.fn(), refreshTray: vi.fn() },
     });
     custom.createWindow(PAGE_URL);
@@ -1162,17 +1176,25 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     const h = createHarness({ systemJump: true });
     h.windows.createWindow(PAGE_URL);
     h.windows.applyJump();
-    expect(h.registeredShortcuts.has("Alt+CommandOrControl+J")).toBe(true);
+    expect(h.registeredShortcuts.has("CommandOrControl+Alt+J")).toBe(true);
     // Calling holdJump again returns true without re-registering
-    expect(h.windows.holdJump()).toBe(true);
-    h.registeredShortcuts.get("Alt+CommandOrControl+J")?.();
+    expect(h.windows.holdJump("Mod+Alt+J")).toBe(true);
+    h.registeredShortcuts.get("CommandOrControl+Alt+J")?.();
     expect(h.windows.mainWindow?.sent).toEqual([{ channel: "needs-you:jump", args: [null] }]);
 
     const taken = createHarness({ systemJump: true });
     taken.setRegisterShortcutReturns(false);
-    expect(taken.windows.holdJump()).toBe(false);
+    expect(taken.windows.holdJump("Mod+Alt+J")).toBe(false);
     taken.windows.applyJump();
     expect(taken.registeredShortcuts.size).toBe(0);
+  });
+
+  it("holds the key that is bound for every app, and lets go of one", () => {
+    const h = createHarness({ systemJump: true, keys: { ...DEFAULT_KEYS, "window.nextCardAnywhere": "Ctrl+Alt+F5" } });
+    h.windows.applyJump();
+    expect([...h.registeredShortcuts.keys()]).toEqual(["Control+Alt+F5"]);
+    h.windows.releaseJump("Ctrl+Alt+F5");
+    expect(h.registeredShortcuts.size).toBe(0);
   });
 });
 
@@ -1322,6 +1344,17 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(linux.createdWindows[0]?.buttonPositions).toEqual([]);
   });
 
+  it("shows the keys as they are bound in its menu, but for one that types or that not every layout has", () => {
+    const keys = { ...DEFAULT_KEYS, "window.settings": "Mod+Shift+U", "window.tour": "%", "window.feedback": "Mod+Ö" };
+    const h = createHarness({ platform: "darwin", keys });
+    h.windows.setMenu();
+    const items = (h.getAppMenu()?.template ?? []).flatMap(submenuOf);
+    const itemOf = (label: string) => items.find((i) => "label" in i && i.label === label);
+    expect(itemOf("Settings…")).toMatchObject({ accelerator: "CommandOrControl+Shift+U" });
+    expect(itemOf("Tour")).not.toHaveProperty("accelerator");
+    expect(itemOf("Send feedback…")).not.toHaveProperty("accelerator");
+  });
+
   it("builds the Linux File menu with Settings… and Quit instead of a macOS app menu", () => {
     const linuxTemplate = appMenuTemplate({
       platform: "linux",
@@ -1332,6 +1365,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
       zoom: vi.fn(),
+      keys: DEFAULT_KEYS,
     });
     expect(linuxTemplate[0]).toMatchObject({ label: "File" });
     const labels = submenuOf(linuxTemplate[0]).map((i) => ("label" in i ? i.label : "role" in i ? i.role : i.type));

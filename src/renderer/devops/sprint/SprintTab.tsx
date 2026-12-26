@@ -5,6 +5,7 @@ import type { SprintBridge } from "../../../shared/ipc.js";
 import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
+import { useKeys } from "../../bound-keys.js";
 import { modKey } from "../../keys.js";
 import type { TabWords } from "../groups.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
@@ -116,12 +117,13 @@ export function SprintPage(props: {
     onAllItems,
   } = props;
   const { read, error } = state;
+  const chips = useKeys(mac);
   const fix = error?.noAccess ? (
     <Button variant="secondary" onClick={onPickTeam}>
       Pick another team
     </Button>
   ) : error?.refused ? (
-    <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
+    <Button variant="secondary" kbd={chips("window.settings")} onClick={onSettings}>
       Sign in again
     </Button>
   ) : (
@@ -145,7 +147,7 @@ export function SprintPage(props: {
   if (!team)
     return (
       <EmptyState scene="sessions" line="Pick the team whose sprint you follow, and it shows here.">
-        <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
+        <Button variant="secondary" kbd={chips("window.settings")} onClick={onSettings}>
           Open Settings
         </Button>
       </EmptyState>

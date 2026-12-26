@@ -7,6 +7,7 @@ import type { CoordinatorHere, SessionFolder, WorktreeOffer } from "../../../src
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import { SetupChecks } from "../../../src/renderer/home/SetupChecks.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -620,6 +621,32 @@ describe("home", () => {
     await act(async () => void fireEvent.keyDown(await folders(), { key: "O", ctrlKey: true, shiftKey: true }));
     await press("O", { ctrlKey: true, shiftKey: true });
     expect(onResume).toHaveBeenCalledTimes(2);
+  });
+
+  it("acts on its shortcuts' changed keys alone, and shows them", async () => {
+    bindKeys({ "home.folder": "%", "home.resume": "F2", "home.worktree": "Mod+Alt+U" });
+    const none = { names: [], more: 0 };
+    const worktree: WorktreeOffer = { always: false, beside: [], brings: none, misses: none };
+    const { onResume } = await home({ readFolder: async () => ({ ...folderWith("Old work"), worktree }) });
+    const where = () => button(/^Where it runs/).textContent;
+    const before = where();
+    await press("o", { ctrlKey: true });
+    await press("O", { ctrlKey: true, shiftKey: true });
+    await press("t", { ctrlKey: true });
+    expect([screen.queryByRole("menu"), where()]).toEqual([null, before]);
+    expect(onResume).not.toHaveBeenCalled();
+    await press("u", { ctrlKey: true, altKey: true, code: "KeyU" });
+    expect(where()).toBe("New worktree▾");
+    await press("F2");
+    expect(onResume).toHaveBeenCalledOnce();
+    // A key with no Ctrl or Alt never acts while you type.
+    await press("%");
+    expect(screen.queryByRole("menu")).toBeNull();
+    button(/^kladler/).focus();
+    await press("%");
+    const menu = await screen.findByRole("menu", { name: "Folder" });
+    expect(within(menu).getByRole("menuitem", { name: /^Choose another/ }).textContent).toBe("Choose another folder…%");
+    expect(within(menu).getByRole("menuitem", { name: /^Resume a CLI/ }).textContent).toBe("Resume a CLI session…F2");
   });
 
   it("leaves its keys to a sheet that covers it", async () => {

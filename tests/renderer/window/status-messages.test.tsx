@@ -12,7 +12,6 @@ import {
 } from "../../../src/renderer/window/messages.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { Window as Bare } from "../../../src/renderer/window/Window.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import "../../helpers/setup-ui-sdk.js";
 import { routeTo } from "../../helpers/routes.js";
@@ -71,7 +70,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
       onNotice={vi.fn()}
-      vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
+      vim={vimOf(DEFAULT_SETTINGS)}
       messages={messages}
     >
       <p>stage</p>
@@ -177,7 +176,6 @@ describe("the status bar's earlier messages", () => {
       settings: vi.fn(),
       tour: vi.fn(),
       vimKeys: true,
-      keyMap: DEFAULT_KEY_MAP,
     });
     act(() => items.find((i) => i.label === "Show earlier messages")?.run());
     expect(list()).not.toBeNull();

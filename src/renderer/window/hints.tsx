@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { HintLetters } from "../../shared/settings.js";
 import { isAside } from "../../ui/sheet-open.js";
-import { pressed, typing } from "../keys.js";
+import { isKey } from "../bound-keys.js";
+import { typing } from "../keys.js";
 
 /** Settings › Vim's Hint letters: home row first, so the commonest labels sit under the fingers, or a to z. */
 const LETTERS: Record<HintLetters, string> = {
@@ -117,23 +118,19 @@ function press(el: HTMLElement | SVGElement): void {
   else el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 }
 
-/** The hint key (f, unless the key map says otherwise) with no modifier, outside a text field. */
-const opensHints = (e: KeyboardEvent, key: string) =>
-  pressed(e, key) && !(e.metaKey || e.ctrlKey || e.altKey || e.repeat) && !typing(e.target);
-
 /**
- * f shows the hints; while they show, keys spell a label, Backspace takes a letter back, and anything else (Esc, a
- * key no label starts with, a click, the wheel) closes them without clicking. The listeners are added once, before
- * the Space leader's, so a key typed into a label never reaches the leader or the view, while f under Space (feedback)
- * is the leader's: it stops the key before it bubbles to the opener here. With Settings › Vim's Vim keys off, f opens
- * nothing.
+ * f, or the key bound to it, shows the hints; while they show, keys spell a label, Backspace takes a letter back, and
+ * anything else (Esc, a key no label starts with, a click, the wheel) closes them without clicking. The listeners are
+ * added once, before the Space leader's, so a key typed into a label never reaches the leader or the view, while f
+ * under Space (feedback) is the leader's: it stops the key before it bubbles to the opener here. With Settings › Vim's
+ * Vim keys off, f opens nothing.
  */
-export function useHints(on: boolean, letters: HintLetters, key: string): { hints: Hint[] | null; typed: string } {
+export function useHints(on: boolean, letters: HintLetters, mac: boolean): { hints: Hint[] | null; typed: string } {
   const [state, setState] = useState<{ hints: Hint[] | null; typed: string }>({ hints: null, typed: "" });
   const now = useRef(state);
   // Read through a ref, so the listeners stay added once, ahead of the leader's, when Settings › Vim changes.
-  const settings = useRef({ on, letters, key });
-  settings.current = { on, letters, key };
+  const settings = useRef({ on, letters, mac });
+  settings.current = { on, letters, mac };
   useEffect(() => {
     const set = (next: { hints: Hint[] | null; typed: string }) => {
       now.current = next;
@@ -141,11 +138,11 @@ export function useHints(on: boolean, letters: HintLetters, key: string): { hint
     };
     const close = () => now.current.hints && set({ hints: null, typed: "" });
     const onOpen = (e: KeyboardEvent) => {
-      if (!settings.current.on || now.current.hints || e.defaultPrevented || !opensHints(e, settings.current.key))
-        return;
+      const { on, letters, mac } = settings.current;
+      if (!on || now.current.hints || e.defaultPrevented || e.repeat || !isKey(e, "hints", mac)) return;
       if ([...document.querySelectorAll('[role="menu"], [role="listbox"]')].some((m) => !isAside(m))) return;
       const sheet = [...document.querySelectorAll('[role="dialog"]')].filter((d) => !isAside(d));
-      const hints = hintsFor(sheet.at(-1) ?? document, LETTERS[settings.current.letters]);
+      const hints = hintsFor(sheet.at(-1) ?? document, LETTERS[letters]);
       if (hints.length === 0) return;
       e.preventDefault();
       set({ hints, typed: "" });

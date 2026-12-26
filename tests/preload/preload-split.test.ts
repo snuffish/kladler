@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { runInThisContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MoonVaneBridge, NeedsYouBridge } from "../../src/shared/ipc.js";
+import { KEYS_ARGUMENT } from "../../src/shared/key-map.js";
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
 
@@ -32,8 +33,9 @@ function loadPreloadFile<T>(relPath: string) {
   );
   if (cjsSource === source) throw new Error(`Expected ${relPath} to import electron via CommonJS require`);
   const code = stripTypeScriptTypes(cjsSource);
-  const run = runInThisContext(`(function(require) {\n${code}\n})`, { filename: fullPath }) as (
+  const run = runInThisContext(`(function(require, process) {\n${code}\n})`, { filename: fullPath }) as (
     req: (id: string) => unknown,
+    process: { argv: string[] },
   ) => void;
 
   const listeners = new Map<string, Set<Listener>>();
@@ -70,16 +72,20 @@ function loadPreloadFile<T>(relPath: string) {
     },
     contextBridge: {
       exposeInMainWorld(name: string, api: unknown) {
-        exposedName = name;
-        bridge = api;
+        // The window's keys come after its bridge.
+        exposedName ??= name;
+        bridge ??= api;
       },
     },
   };
 
-  run((id) => {
-    if (id !== "electron") throw new Error(`Sandboxed preload may only require "electron", got "${id}"`);
-    return electron;
-  });
+  run(
+    (id) => {
+      if (id !== "electron") throw new Error(`Sandboxed preload may only require "electron", got "${id}"`);
+      return electron;
+    },
+    { argv: [`${KEYS_ARGUMENT}%7B%7D`] },
+  );
 
   if (!bridge) throw new Error(`${relPath} did not expose a bridge`);
 

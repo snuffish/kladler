@@ -2076,6 +2076,43 @@ Snuffish picked *Untangle and enforce* over new packages on 2026-12-26, after
 - ✓ **BV3.** A boundary test and a decision record
   ([#1849](https://github.com/snuffish-labs/moonvane/issues/1849)).
 
+## KB · Change any shortcut
+
+Every shortcut that is one key for one thing can be changed in Settings › Keyboard, in the same tabs as the `?` sheet.
+Snuffish asked for it on 2026-12-26 and picked *The key is the button* from
+[three directions](https://claude.ai/artifact/SdocaUmMDK9NxoFrdfnxRq). The tracking issue, with what was found first,
+is [#1986](https://github.com/snuffish-labs/moonvane/issues/1986). In order, landed in three groups: KB1–KB3, KB4–KB7 and KB8–KB10.
+
+- ✓ **KB1.** One list of shortcuts, with an id, a place and a reason for each
+  ([#1987](https://github.com/snuffish-labs/moonvane/issues/1987)).
+
+- ✓ **KB2.** `keys.json` binds any shortcut, and one lookup reads it
+  ([#1988](https://github.com/snuffish-labs/moonvane/issues/1988)).
+
+- ✓ **KB3.** Everywhere and Space read the map, with the menu and the system-wide key
+  ([#1989](https://github.com/snuffish-labs/moonvane/issues/1989)).
+
+- **KB4.** Needs you and PRs read the map
+  ([#1990](https://github.com/snuffish-labs/moonvane/issues/1990)).
+
+- **KB5.** Session, Coordinator and Surface read the map
+  ([#1991](https://github.com/snuffish-labs/moonvane/issues/1991)).
+
+- **KB6.** Review reads the map
+  ([#1992](https://github.com/snuffish-labs/moonvane/issues/1992)).
+
+- **KB7.** DevOps reads the map
+  ([#1993](https://github.com/snuffish-labs/moonvane/issues/1993)).
+
+- **KB8.** Change a key in Settings › Keyboard
+  ([#1994](https://github.com/snuffish-labs/moonvane/issues/1994)).
+
+- **KB9.** The guide, its pictures and the Tour
+  ([#1995](https://github.com/snuffish-labs/moonvane/issues/1995)).
+
+- **KB10.** Test changed keys for real in the built app
+  ([#1996](https://github.com/snuffish-labs/moonvane/issues/1996)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -2181,8 +2218,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Layout:** breakpoints (inspector sheet below 1200, rail below 960). (The docked inspector moved into MM3; split
   view moved into M8 as workspaces.)
-
-- **Keyboard rebinding** with conflict checks. The Vim keys (Space, f, :) move into K6e; the rest stay here.
 
 - **Update notice.** (About moved into MM6a.)
 

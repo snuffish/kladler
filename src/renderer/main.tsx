@@ -27,7 +27,7 @@ import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { useSessionPull } from "./review/use-session-pull.js";
-import { type SettingMsg, sessionShortcuts } from "./session/types.js";
+import type { SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
 import "@ui-sdk/core/web.css";
@@ -84,12 +84,13 @@ import {
 } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
-import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
+import type { KeyMap, VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
 import type { Quitting } from "../shared/quitting.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { underSheet } from "../ui/sheet-open.js";
+import { boundKeys, setKeys } from "./bound-keys.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
@@ -353,11 +354,18 @@ function useLimits(views: SessionViews, onError: (message: string) => void): voi
   );
 }
 
-/** Settings › Vim's settings, which main pushes again whenever one changes; the defaults until main answers. */
+/** Settings › Vim's settings and the keys, which main pushes again whenever one changes. */
 function useVimKeys(onError: (message: string) => void): VimKeys {
-  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }));
+  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: boundKeys() }));
   useEffect(
-    () => bridge().onVimKeys(setVim, (err) => onError(`Couldn't read the Vim settings: ${err.message}`)),
+    () =>
+      bridge().onVimKeys(
+        (next) => {
+          setKeys(next.keys);
+          setVim(next);
+        },
+        (err) => onError(`Couldn't read the Vim settings: ${err.message}`),
+      ),
     [onError],
   );
   return vim;
@@ -1021,7 +1029,6 @@ function Overlays(props: {
       <Suspense fallback={null}>
         <ShortcutsSheet
           mac={mac}
-          session={sessionShortcuts()}
           keys={props.keys}
           scope={scope}
           onKeyboardSettings={() => {
@@ -2650,7 +2657,6 @@ function App({ views }: { views: SessionViews }) {
           settings: openSettings,
           tour: openTour,
           vimKeys: vim.vimKeys,
-          keyMap: vim.keys,
         }}
       />
       {/* The shown session's view; its Review tab and Needs you hide it. */}

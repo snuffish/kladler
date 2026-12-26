@@ -2,7 +2,7 @@
 
 import type { Named, SessionFolder, WorktreeOffer } from "../../main/sessions/session-folder.js";
 import { Button } from "../../ui/components/Button.js";
-import { modKey } from "../keys.js";
+import { useKeys } from "../bound-keys.js";
 import { folderName } from "../window/sessions.js";
 import type { Where } from "./WhereMenu.js";
 
@@ -65,7 +65,7 @@ function Suggestion(props: { name: string; beside: readonly Busy[]; mac: boolean
       <p data-warns="">
         {`${who} working in ${name} now. A new worktree keeps ${beside.length === 1 ? "the two" : "them"} apart.`}
       </p>
-      <Button variant="secondary" kbd={modKey(mac, "T")} onClick={onPick}>
+      <Button variant="secondary" kbd={useKeys(mac)("home.worktree")} onClick={onPick}>
         New worktree
       </Button>
     </div>

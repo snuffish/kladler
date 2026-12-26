@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { notice } from "../../../src/renderer/tour/notice.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 
 const used = vi.fn((_id: string) => undefined);
 let stop = () => undefined as void;
@@ -16,7 +16,7 @@ beforeAll(() => {
   };
 });
 beforeEach(() => {
-  stop = notice({ mac: true, keys: () => DEFAULT_KEY_MAP, used });
+  stop = notice({ mac: true, keys: () => DEFAULT_KEYS, used });
   window.addEventListener("keydown", app);
 });
 afterEach(() => {
@@ -64,6 +64,20 @@ describe("noticing what you use", () => {
     await press("w");
     used.mockClear();
     expect(await press("z")).toEqual(["maximize-a-pane"]);
+  });
+
+  it("notices the leader on whatever key it is", async () => {
+    for (const [leader, key, more] of [
+      ["F2", "F2", {}],
+      ["Mod+Shift+U", "u", { metaKey: true, shiftKey: true }],
+      ["Mod+Alt+J", "∆", { metaKey: true, altKey: true, code: "KeyJ" }],
+    ] as const) {
+      stop();
+      stop = notice({ mac: true, keys: () => ({ ...DEFAULT_KEYS, leader }), used });
+      takes = [key];
+      expect(await press(key, document.body, more)).toContain("leader");
+      used.mockClear();
+    }
   });
 
   it("notices them also once the leader's panel has come up over what they are for", async () => {

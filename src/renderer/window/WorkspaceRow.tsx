@@ -12,6 +12,7 @@ import {
   StatusLine,
 } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import type { SessionDrag } from "./drag.js";
 import type { Words as RailWords } from "./rail-words.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
@@ -63,11 +64,9 @@ function placeKeyOf(e: KeyboardEvent): "v" | "s" | "t" | null {
   return bare(e) && !e.shiftKey && (e.key === "v" || e.key === "s" || e.key === "t") ? e.key : null;
 }
 
-/** d with no modifier, on a row that counts what changed since you looked. */
-const diffKey = (s: SessionEntry, e: KeyboardEvent) => s.since !== undefined && bare(e) && !e.shiftKey && e.key === "d";
-
 interface UnderProps {
   session: SessionEntry;
+  mac: boolean;
   shown: boolean;
   vimKeys: boolean;
   actions: RowActions;
@@ -78,14 +77,19 @@ interface UnderProps {
  * Diff since I looked on the shown row (board 3C). The rail has no room under a row, so the row holds the lines as
  * words too, and the styles show one of the two.
  */
-function Under({ session, shown, vimKeys, actions }: UnderProps) {
+function Under({ session, mac, shown, vimKeys, actions }: UnderProps) {
+  const chips = useKeys(mac);
   const diff = shown && session.since !== undefined;
   if (!session.clashes && !diff) return null;
   return (
     <div className="kd-workspace-under">
       <ClashLines clashes={session.clashes} onPick={(clash) => actions.reviewFile(session.id, clash.path)} />
       {diff && (
-        <Button variant="secondary" {...(vimKeys ? { kbd: "D" } : {})} onClick={() => actions.diffSince(session.id)}>
+        <Button
+          variant="secondary"
+          {...(vimKeys ? { kbd: chips("sidebar.diff") } : {})}
+          onClick={() => actions.diffSince(session.id)}
+        >
           Diff since I looked
         </Button>
       )}
@@ -93,7 +97,7 @@ function Under({ session, shown, vimKeys, actions }: UnderProps) {
   );
 }
 
-type KeyContext = Pick<WorkspaceRowProps, "vimKeys" | "actions" | "onPlace">;
+type KeyContext = Pick<WorkspaceRowProps, "mac" | "vimKeys" | "actions" | "onPlace">;
 
 /**
  * Whether the key was v, s or t, which places the row's session. Ahead of the window's listeners, so a view's own s
@@ -109,9 +113,10 @@ function places(session: string | null, e: KeyboardEvent, { vimKeys, onPlace }: 
   return true;
 }
 
-/** Whether the key was d, which opens what changed. A single letter, so it acts only with Vim keys on, as v, s and t do. */
-function diffs(s: SessionEntry, e: KeyboardEvent, { vimKeys, actions }: KeyContext): boolean {
-  if (!vimKeys || !diffKey(s, e)) return false;
+/** Whether the key was d, or what is bound to it, on a row that counts what changed since you looked: it opens that. */
+function diffs(s: SessionEntry, e: KeyboardEvent, { mac, vimKeys, actions }: KeyContext): boolean {
+  // Only with Vim keys on, as v, s and t.
+  if (!vimKeys || s.since === undefined || !isKey(e.nativeEvent, "sidebar.diff", mac)) return false;
   e.preventDefault();
   e.stopPropagation();
   actions.diffSince(s.id);
@@ -169,7 +174,7 @@ function PlainRow({ session, kbd, listed, called, pinned, takes, ...p }: PlainRo
         onSelect={() => onSelect(session.id)}
         onKeyDown={(e) => diffs(session, e, p) || places(session.id, e, p)}
       />
-      <Under session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
+      <Under mac={mac} session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
     </RowMenu>
   );
 }

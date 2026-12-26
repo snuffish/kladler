@@ -1,12 +1,28 @@
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import { DEFAULT_KEYS } from "./src/shared/default-keys.ts";
+
+/** `vite preview` has the page in a browser, for the visual tests and the demo, where no preload gives it its keys. */
+const previewKeys: Plugin = {
+  name: "preview-keys",
+  configurePreviewServer({ middlewares }) {
+    middlewares.use((req, res, next) => {
+      if (!/^\/(index\.html)?(\?|$)/.test(req.url ?? "")) return next();
+      readFile(resolve(import.meta.dirname, "dist/renderer/index.html"), "utf8").then((html) => {
+        res.setHeader("Content-Type", "text/html");
+        res.end(html.replace("<head>", `<head><script>moonvaneKeys = ${JSON.stringify(DEFAULT_KEYS)}</script>`));
+      }, next);
+    });
+  },
+};
 
 // MoonVane's renderer (src/renderer) to dist/renderer, which main serves on app://kladler.
 export default defineConfig({
   root: "src/renderer",
   base: "/",
-  plugins: [react()],
+  plugins: [react(), previewKeys],
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,

@@ -2,8 +2,9 @@
 // gone with the frame. Nothing of it reaches the settings you have.
 
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
+import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import type { MoonVaneBridge, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
-import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
+import { isKeyRow, KEY_ROWS } from "../../shared/key-map.js";
 import type { PhoneState } from "../../shared/phone.js";
 import { codeLookOf, DEFAULT_SETTINGS, type Settings, vimOf } from "../../shared/settings.js";
 import { isDark, wearOwn } from "./look.js";
@@ -33,7 +34,6 @@ type Asked = {
 };
 
 const phoneOff: PhoneState = { tailscale: "off", address: { state: "waiting" }, code: null, phones: [] };
-const isKeyRow = (key: string): key is KeyRow => key in KEY_ROWS;
 
 /** Has the example's bridge keep and tell what Settings changes. Gives what changes the phones from outside it. */
 export function answerSettings(
@@ -109,7 +109,7 @@ export function answerSettings(
         inClaude({ rules: { ...now.claude.rules, [list]: now.claude.rules[list].filter((r) => r !== rule) } });
     },
     forgetFolder: async (cwd) => save({ trustedFolders: without(now.trustedFolders, cwd) }),
-    resetKeyMap: async () => save({ keyMap: DEFAULT_KEY_MAP }),
+    resetKeyMap: async () => save({ keyMap: DEFAULT_KEYS }),
     repos: async () => REPOS,
     neverRead: async (key) => {
       const name = REPOS.find((r) => r.key === key)?.name ?? key;

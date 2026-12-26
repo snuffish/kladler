@@ -77,11 +77,11 @@ Space, F and `:` can each be another key.
 A key the window, Needs you or Review already uses is refused, and the dialog says what holds it.
 
 The three keys are kept in `keys.json` in the [profile folder](../reference/profile.md). **Open** opens it in your
-editor, and **Reset to defaults** puts the defaults back. You can edit the file yourself; each key is `Space` or one
-character ([decision 0022](../decisions/0022-key-map-file.md)):
+editor, and **Reset to defaults** puts the defaults back. You can edit the file yourself, also to change other shortcuts
+than these three, as [*Rebinding*](../reference/keys.md#rebinding) says:
 
 ```json
-{ "leader": ",", "hints": "t", "command": ";" }
+{ "leader": ",", "window.palette": "Mod+Shift+K" }
 ```
 
 The rest of Settings › Vim turns the Vim keys off, hides the mode chip, and sets the leader's pause, the hint letters,

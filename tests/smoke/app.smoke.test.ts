@@ -836,6 +836,42 @@ sandbox label="Another" "<p>Beside it</p>"`,
     await search.waitFor({ state: "detached" });
   });
 
+  it("takes the keys of keys.json as it is saved, in the window, in the menu and for every app", async () => {
+    const page = await app.firstWindow();
+    const file = join(profileDir, "keys.json");
+    const held = () =>
+      app.evaluate(({ globalShortcut, Menu }) => {
+        const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
+        return {
+          settings: items.find((i) => i.label === "Settings…")?.accelerator,
+          before: globalShortcut.isRegistered("Alt+CommandOrControl+J"),
+          now: globalShortcut.isRegistered("Alt+CommandOrControl+U"),
+        };
+      });
+    const palette = page.getByRole("dialog").getByRole("combobox");
+    const search = () => page.getByRole("button", { name: /^Search sessions/ }).textContent();
+    const keys = { "window.settings": "F8", "window.nextCardAnywhere": "Mod+Alt+U", "window.palette": "Mod+Shift+U" };
+    writeFileSync(file, JSON.stringify(keys));
+    await expect.poll(held).toEqual({ settings: "F8", before: false, now: true });
+    await expect.poll(search).toMatch(/U$/);
+    await page.keyboard.press("ControlOrMeta+k");
+    expect(await palette.count()).toBe(0);
+    await page.keyboard.press("ControlOrMeta+Shift+U");
+    await palette.waitFor();
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "detached" });
+    // A window made now has them from the start, before main sends any.
+    await page.reload();
+    await expect.poll(search).toMatch(/U$/);
+    writeFileSync(file, "{}");
+    await expect.poll(held).toEqual({ settings: "CommandOrControl+,", before: true, now: false });
+    await expect.poll(search).toMatch(/K$/);
+    await page.keyboard.press("ControlOrMeta+k");
+    await palette.waitFor();
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "detached" });
+  });
+
   it("keeps its profile in its own folder, not loose in the parent config dir", async () => {
     expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(profileDir);
     if (!isMac) expect(readdirSync(join(home, ".config"))).toEqual(["moonvane"]);

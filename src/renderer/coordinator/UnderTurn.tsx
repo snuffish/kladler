@@ -4,6 +4,7 @@
 
 import type { UIMessage } from "@tanstack/ai";
 import { Button } from "../../ui/components/Button.js";
+import { useKeys } from "../bound-keys.js";
 import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
 import { saidBy } from "../chat/said.js";
 import { clockTime } from "../clock.js";
@@ -119,6 +120,7 @@ export function UnderTurn(props: {
   onLanding: (() => void) | undefined;
 }) {
   const { cards, question, drafted, stopped, limit, messages, decided, keys, onNeedsYou, onRaise, onLanding } = props;
+  const chips = useKeys();
   const acts = cards || question !== undefined || stopped !== undefined;
   const caption = ruleWords(drafted, question) ?? (acts || decided || limit ? null : wokenWords(messages, Date.now()));
   if (!acts && onLanding) return <ToLanding keys={keys} onLanding={onLanding} />;
@@ -128,7 +130,7 @@ export function UnderTurn(props: {
       {acts && (
         <div className="kd-under-actions">
           {cards && (
-            <Button variant="primary" kbd={modKey(isMac(), "0")} onClick={onNeedsYou}>
+            <Button variant="primary" kbd={chips("window.needsYou")} onClick={onNeedsYou}>
               Answer in Needs you
             </Button>
           )}

@@ -24,6 +24,7 @@ export default defineConfig({
     // built gallery and a Chromium (`npm run test:visual`).
     exclude: ["tests/smoke/**", "tests/visual/**"],
     environment: "node",
+    setupFiles: ["tests/helpers/default-keys.ts"],
     coverage: coverage({ lines: 91, statements: 90, functions: 87, branches: 87 }),
   },
 });

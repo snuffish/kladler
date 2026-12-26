@@ -6,7 +6,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { modKey, typing } from "../keys.js";
+import { isKey, useKeys } from "../bound-keys.js";
+import { typing } from "../keys.js";
 import { Example } from "./Example.js";
 import type { Demonstration } from "./features/demonstration.js";
 import { type Feature, type FeatureGroup, written } from "./features/feature.js";
@@ -53,14 +54,16 @@ type Props = {
   mac: boolean;
 };
 
-/** Whether a key is pressed once, by itself, in the Tour: not in a field or a sheet over it. */
-const isPlain = (e: KeyboardEvent) =>
-  !(e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) &&
-  !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
+/** Whether a key is pressed once in the Tour, not in a sheet over it. */
+const isFree = (e: KeyboardEvent) =>
+  !e.defaultPrevented && !e.repeat && !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
+/** Whether it is also by itself, and not typed in a field. */
+const isPlain = (e: KeyboardEvent) => isFree(e) && !(e.metaKey || e.ctrlKey || e.altKey || typing(e.target));
 
 export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) {
   const { feature, group } = pickedIn(at.feature);
   const say = (text: string) => written(text, mac, keys);
+  const chips = useKeys(mac);
   const name = say(feature.name);
   const search = useRef<HTMLInputElement>(null);
   const finding = at.query.trim() !== "";
@@ -84,12 +87,12 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   const place = feature.place && placeAt(feature.place, acts, onBack);
 
   const mark = marks && markOf(feature, marks);
-  const page = { feature, group: group.name, name, say, keys, place, untried: mark?.tried === false };
+  const page = { feature, group: group.name, name, say, keys, mac, place, untried: mark?.tried === false };
 
   useEffect(() => onShown(name), [onShown, name]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "f" || !(mac ? e.metaKey : e.ctrlKey)) return;
+      if (!isKey(e, "window.find", mac)) return;
       e.preventDefault();
       search.current?.focus();
     };
@@ -98,8 +101,8 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   }, [mac]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isPlain(e)) return;
-      const act = e.key === "Escape" ? onBack : e.key === "g" ? place?.open : undefined;
+      const opens = isKey(e, "tour.open", mac) && isFree(e);
+      const act = opens ? place?.open : e.key === "Escape" && isPlain(e) ? onBack : undefined;
       if (!act) return;
       e.preventDefault();
       act();
@@ -129,7 +132,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
               find("");
             }}
           />
-          <Kbd keys={modKey(mac, "F")} />
+          <Kbd keys={chips("window.find")} />
         </div>
         {marks && (
           <RadioGroup
@@ -188,6 +191,7 @@ type PageProps = {
   name: string;
   say: (text: string) => string;
   keys: KeyMap;
+  mac: boolean;
   place: { name: string; open: () => void } | undefined;
   /** You haven't used it yet, as far as MoonVane can tell. */
   untried: boolean;
@@ -199,10 +203,12 @@ function Head({
   group,
   name,
   say,
+  mac,
   place,
   untried,
   children,
 }: Omit<PageProps, "keys"> & { children?: ReactNode }) {
+  const chips = useKeys(mac);
   return (
     <>
       <header className="kd-tour-head">
@@ -217,7 +223,7 @@ function Head({
         <div className="kd-tour-acts">
           {children}
           {place && (
-            <Button variant="secondary" kbd="G" onClick={place.open}>
+            <Button variant="secondary" kbd={chips("tour.open")} onClick={place.open}>
               Open {place.name}
             </Button>
           )}
