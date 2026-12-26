@@ -190,4 +190,20 @@ describe("the handoff file", () => {
     const cut = handoffMarkdown(handoff).replace("## Read first", "## Reading");
     expect(() => readHandoff(cut)).toThrow('no "Read first" section');
   });
+
+  it("writes and reads a standalone handoff without phase numbers or plan wording (PL13)", () => {
+    const standalone: Handoff = { ...handoff, title: "Fix login redirect", from: null, to: null };
+    const md = handoffMarkdown(standalone);
+    expect(md).toMatch(/^# Handoff · Fix login redirect\n/);
+    expect(md).toContain("## Goal\n\n");
+    expect(md).toContain("## Done\n\n");
+    expect(md).not.toContain("Goal of the plan");
+    expect(md).not.toContain("Done in this phase");
+    expect(readHandoff(md)).toEqual(standalone);
+
+    const req = handoffReadRequest({ cwd: "/repo", sessionId: "s-1", inPlan: false });
+    expect(req.prompt).not.toContain("goal of the plan");
+    expect(req.prompt).not.toContain("phase");
+    expect(JSON.stringify(req.schema)).not.toContain("whole plan");
+  });
 });

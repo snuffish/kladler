@@ -74,7 +74,11 @@ function handoffText({ handoff }: Ran): string {
 
 /** The phase a handoff handed to, once it ran. */
 const nextPhase = (plan: PastPlan, phase: Ran) =>
-  plan.ran.find((p) => p.number === (phase.handoff && "to" in phase.handoff ? phase.handoff.to : phase.number + 1));
+  plan.ran.find(
+    (p) =>
+      p.number ===
+      (phase.handoff && "to" in phase.handoff && phase.handoff.to !== null ? phase.handoff.to : phase.number + 1),
+  );
 
 /** The tokens of the sessions whose transcript says, added up; one that ran several phases counts once. */
 const total = (plan: PastPlan) =>
@@ -104,7 +108,7 @@ export function planLine({ plan, phase, handoff }: PlanRow, session: PastSession
     const h = phase.handoff;
     return {
       icon: <LinkIcon />,
-      title: `Handoff ${phase.number} → ${"to" in h ? h.to : phase.number + 1}`,
+      title: `Handoff ${phase.number} → ${"to" in h && h.to !== null ? h.to : phase.number + 1}`,
       number: h.name.split("/").at(-1) ?? h.name,
       cells: ["tokens" in h ? `${(h.tokens / 1000).toFixed(1)}k tokens` : "Can't be read"],
     };
@@ -201,7 +205,7 @@ export function HandoffPreview(props: { plan: PastPlan; phase: Ran; act: Handoff
   const [asking, setAsking] = useState(false);
   const h = phase.handoff;
   if (!h) return null;
-  const to = "to" in h ? h.to : phase.number + 1;
+  const to = "to" in h && h.to !== null ? h.to : phase.number + 1;
   const ranNext = nextPhase(plan, phase);
   // The next phase can be reopened only while its transcript is there.
   const next = ranNext && act.reopenable(ranNext.session) ? ranNext : undefined;

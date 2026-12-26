@@ -220,3 +220,7 @@ a plan, drawn in Mocha and Latte after direction A that Snuffish picked for
 `PL12-compact-pause` shows the **Paused before compact** strip pill and **Hand off or compact?** band while Claude is
 paused inside `PreCompact`, drawn in Mocha and Latte after direction A that Snuffish picked for
 [#1916](https://github.com/snuffish-labs/moonvane/issues/1916).
+
+`PL13-standalone-handoff` shows a handoff from a session without a plan ("Started from the earlier session's handoff",
+**Ask earlier session**, **Goal**/**Done** headings, and **Earlier session used**), drawn in Mocha and Latte after
+direction A that Snuffish picked for [#1917](https://github.com/snuffish-labs/moonvane/issues/1917).

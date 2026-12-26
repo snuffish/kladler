@@ -480,7 +480,13 @@ function linkOf(value: unknown, file: string): HandoffLink | null {
     at,
   } = typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
   const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
-  if (typeof path !== "string" || !count(phase) || !count(tokens) || !count(at) || typeof from !== "string") {
+  if (
+    typeof path !== "string" ||
+    (phase !== null && !count(phase)) ||
+    !count(tokens) ||
+    !count(at) ||
+    typeof from !== "string"
+  ) {
     throw new Error(`${file}: a session's handoff is not one`);
   }
   return { file: path, phase, tokens, from, at };

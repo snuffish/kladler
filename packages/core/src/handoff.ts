@@ -37,23 +37,34 @@ export type HandoffChecks = {
   pull: OpenPull | "none" | null;
 };
 
-/** A handoff as its file holds it: what it joins (`title`, phase `from` to phase `to`), the outline and the checks. */
-export type Handoff = { title: string; from: number; to: number; outline: HandoffOutline; checks: HandoffChecks };
+/** A handoff as its file holds it: what it joins (`title`, phase `from` to phase `to` or null without a plan), the outline and the checks. */
+export type Handoff = {
+  title: string;
+  from: number | null;
+  to: number | null;
+  outline: HandoffOutline;
+  checks: HandoffChecks;
+};
 
-/** Main's input to build a handoff query: the Claude Code session to fork, and its folder. */
-export type HandoffRequest = { cwd: string; sessionId: string };
+/** Main's input to build a handoff query: the Claude Code session to fork, its folder, and whether it runs a plan. */
+export type HandoffRequest = { cwd: string; sessionId: string; inPlan?: boolean };
 /** Ask phase N (HO3c): the same, with the question to ask the fork. */
-export type AskRequest = HandoffRequest & { question: string };
+export type AskRequest = { cwd: string; sessionId: string; question: string };
 
 /** A handoff or Ask phase N query that runs longer than this is stopped and shown as failed. */
 export const HANDOFF_TIMEOUT_MS = 5 * 60_000;
 
 const list = (description: string) => ({ type: "array", description, items: { type: "string" } });
 
-const SCHEMA = {
+const schemaFor = (inPlan: boolean) => ({
   type: "object",
   properties: {
-    goal: { type: "string", description: "The goal of the whole plan, in one or two sentences." },
+    goal: {
+      type: "string",
+      description: inPlan
+        ? "The goal of the whole plan, in one or two sentences."
+        : "The goal of this work, in one or two sentences.",
+    },
     done: { type: "string", description: "What this session finished, naming files, functions and pull requests." },
     decisions: list("Each decision this session took, with why, in one sentence each."),
     didntWork: list("Each approach tried and dropped, and why, so the next session doesn't try it again."),
@@ -62,15 +73,24 @@ const SCHEMA = {
     questions: list("Questions still open for the user or the next session."),
   },
   required: ["goal", "done", "decisions", "didntWork", "next", "readFirst", "questions"],
-};
+});
 
-const PROMPT = [
-  "This session's phase of work ends here, and a fresh session will go on from a handoff you write now. It will not",
-  "see this conversation, only the handoff. Fill the outline from what happened in this session: the goal of the plan,",
-  "what was done, the decisions taken and why, what didn't work, the next steps, the files to read first, and the",
-  "questions still open. Be specific and short. Leave out what every session loads anyway: CLAUDE.md, the user's",
-  "settings and plan.md. Change nothing; read a file only to check a detail.",
-].join("\n");
+const promptFor = (inPlan: boolean) =>
+  inPlan
+    ? [
+        "This session's phase of work ends here, and a fresh session will go on from a handoff you write now. It will not",
+        "see this conversation, only the handoff. Fill the outline from what happened in this session: the goal of the plan,",
+        "what was done, the decisions taken and why, what didn't work, the next steps, the files to read first, and the",
+        "questions still open. Be specific and short. Leave out what every session loads anyway: CLAUDE.md, the user's",
+        "settings and plan.md. Change nothing; read a file only to check a detail.",
+      ].join("\n")
+    : [
+        "This session ends here, and a fresh session will go on from a handoff you write now. It will not see this",
+        "conversation, only the handoff. Fill the outline from what happened in this session: the goal of this work, what",
+        "was done, the decisions taken and why, what didn't work, the next steps, the files to read first, and the",
+        "questions still open. Be specific and short. Leave out what every session loads anyway: CLAUDE.md and the user's",
+        "settings. Change nothing; read a file only to check a detail.",
+      ].join("\n");
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 /** One line each: in the file a list item is one line, and a line can't start a section. */
@@ -99,11 +119,11 @@ export function outlineOf(output: unknown): HandoffOutline {
 }
 
 /** Builds the read-only request that forks a session and asks it for the handoff outline (HO1a). */
-export function handoffReadRequest({ cwd, sessionId }: HandoffRequest): ReadOnlyRequest {
+export function handoffReadRequest({ cwd, sessionId, inPlan = true }: HandoffRequest): ReadOnlyRequest {
   return {
     cwd,
-    prompt: PROMPT,
-    schema: SCHEMA,
+    prompt: promptFor(inPlan),
+    schema: schemaFor(inPlan),
     resume: sessionId,
     forkSession: true,
     maxTurns: 20,
@@ -127,30 +147,31 @@ export function askSessionReadRequest({ cwd, sessionId, question }: AskRequest):
     forkSession: true,
     maxTurns: 20,
     timeoutMs: HANDOFF_TIMEOUT_MS,
-    what: "The earlier phase's answer",
+    what: "The earlier session's answer",
   };
 }
 
 /** The trimmed plain-text answer from Ask phase N, rejecting an empty reply. */
 export function askAnswerOf(result: string): string {
   const answer = result.trim();
-  if (!answer) throw new Error("The earlier phase answered with nothing");
+  if (!answer) throw new Error("The earlier session answered with nothing");
   return answer;
 }
 
-/** The outline's sections in the file, in order, with their headings. */
-const SECTIONS = [
-  ["goal", "Goal of the plan"],
-  ["done", "Done in this phase"],
-  ["decisions", "Decisions and why"],
-  ["didntWork", "What didn't work"],
-  ["next", "Next steps"],
-  ["readFirst", "Read first"],
-  ["questions", "Open questions"],
-] as const;
+/** The outline's sections in the file, in order, with their plan and standalone headings. */
+const SECTIONS: readonly [keyof HandoffOutline, string, string][] = [
+  ["goal", "Goal of the plan", "Goal"],
+  ["done", "Done in this phase", "Done"],
+  ["decisions", "Decisions and why", "Decisions and why"],
+  ["didntWork", "What didn't work", "What didn't work"],
+  ["next", "Next steps", "Next steps"],
+  ["readFirst", "Read first", "Read first"],
+  ["questions", "Open questions", "Open questions"],
+];
 const CHECKS = "MoonVane's checks";
 const NONE = "None.";
-const TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
+const PHASE_TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
+const STANDALONE_TITLE = /^# Handoff · (.+)$/;
 
 /**
  * "passed · 212 · 2026-12-16T21:04:00.000Z · npm test": the command last, since it may hold anything, on one line so
@@ -183,7 +204,9 @@ function pullOf(text: string): OpenPull | "none" | null {
 
 /** The handoff as Markdown, as `readHandoff` reads it back. */
 export function handoffMarkdown(h: Handoff): string {
-  const body = SECTIONS.map(([key, heading]) => {
+  const hasPhases = h.from !== null && h.to !== null;
+  const body = SECTIONS.map(([key, planHeading, standaloneHeading]) => {
+    const heading = hasPhases ? planHeading : standaloneHeading;
     const value = h.outline[key];
     const text = typeof value === "string" ? value || NONE : value.map((s) => `- ${s}`).join("\n") || NONE;
     return `## ${heading}\n\n${text}\n`;
@@ -198,14 +221,23 @@ export function handoffMarkdown(h: Handoff): string {
     `- Tests: ${c.tests ? testsText(c.tests) : "none"}`,
     `- Pull request: ${c.pull === null ? "unknown" : c.pull === "none" ? "none" : `${c.pull.number} · ${c.pull.url}`}`,
   ];
-  return [`# Handoff ${h.from} → ${h.to} · ${h.title}\n`, ...body, `## ${CHECKS}\n\n${checks.join("\n")}\n`].join("\n");
+  const header = hasPhases ? `# Handoff ${h.from} → ${h.to} · ${h.title}\n` : `# Handoff · ${h.title}\n`;
+  return [header, ...body, `## ${CHECKS}\n\n${checks.join("\n")}\n`].join("\n");
+}
+
+function parseTitle(first: string): { title: string; from: number | null; to: number | null } {
+  const trimmed = first.trim();
+  const phased = PHASE_TITLE.exec(trimmed);
+  if (phased) return { title: (phased[3] ?? "").trim(), from: Number(phased[1]), to: Number(phased[2]) };
+  const standalone = STANDALONE_TITLE.exec(trimmed);
+  if (standalone) return { title: (standalone[1] ?? "").trim(), from: null, to: null };
+  throw new Error("Not a handoff: the first line isn't its title");
 }
 
 /** A handoff file read back; throws with what is missing when the file isn't one. */
 export function readHandoff(markdown: string): Handoff {
   const [first = "", ...rest] = markdown.split("\n");
-  const title = TITLE.exec(first.trim());
-  if (!title) throw new Error("Not a handoff: the first line isn't its title");
+  const { title, from, to } = parseTitle(first);
   const sections = new Map<string, string[]>();
   let lines: string[] = [];
   for (const l of rest) {
@@ -216,9 +248,9 @@ export function readHandoff(markdown: string): Handoff {
     lines = [];
     sections.set(l.slice(3).trim(), lines);
   }
-  const section = (heading: string) => {
-    const got = sections.get(heading);
-    if (!got) throw new Error(`Not a handoff: it has no "${heading}" section`);
+  const section = (primary: string, alt?: string) => {
+    const got = sections.get(primary) ?? (alt ? sections.get(alt) : undefined);
+    if (!got) throw new Error(`Not a handoff: it has no "${primary}" section`);
     const text = got.join("\n").trim();
     return text === NONE ? "" : text;
   };
@@ -227,8 +259,13 @@ export function readHandoff(markdown: string): Handoff {
       .split("\n")
       .filter((l) => l.startsWith("- "))
       .map((l) => l.slice(2).trim());
+  const hasPhases = from !== null && to !== null;
   const outline = Object.fromEntries(
-    SECTIONS.map(([key, heading]) => [key, key === "goal" || key === "done" ? section(heading) : items(heading)]),
+    SECTIONS.map(([key, planHeading, standaloneHeading]) => {
+      const primary = hasPhases ? planHeading : standaloneHeading;
+      const alt = hasPhases ? standaloneHeading : planHeading;
+      return [key, key === "goal" || key === "done" ? section(primary, alt) : items(primary)];
+    }),
   ) as HandoffOutline;
   const said = (label: string) =>
     items(CHECKS)
@@ -245,9 +282,9 @@ export function readHandoff(markdown: string): Handoff {
   const orNull = (v: string) => (v === "none" || v === "unknown" ? null : v);
   const tokens = orNull(check("Tokens used"));
   return {
-    title: (title[3] ?? "").trim(),
-    from: Number(title[1]),
-    to: Number(title[2]),
+    title,
+    from,
+    to,
     outline,
     checks: {
       branch: orNull(check("Branch")),
