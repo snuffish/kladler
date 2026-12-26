@@ -537,10 +537,10 @@ interface CloudBridge {
   home(id: string, answer: HomeAnswer | null): Promise<{ session: string } | { asks: HomeAsk }>;
   /**
    * Gets what the session's branch got after it was brought home into the worktree there. Where both sides moved on it
-   * does nothing without `merge` and resolves with what each has; with it, main has the session there merge them.
-   * Rejects while Claude works in the worktree, and when no session is open there.
+   * does nothing without `merge` and resolves with what each has; with it, main has the session there merge them:
+   * `into` when that is one that asked, else one that runs. Rejects while Claude works in the worktree, and when no session is open there.
    */
-  get(id: string, merge: boolean): Promise<Apart | null>;
+  get(id: string, merge: boolean, into: string | null): Promise<Apart | null>;
   /** Leaves that on GitHub: the session there says no more of it until the branch gets another commit. */
   leave(id: string): Promise<void>;
 }

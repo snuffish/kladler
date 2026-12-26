@@ -222,10 +222,10 @@ export async function readDiff(session: Pick<CloudSession, "folder" | "from" | "
   return withGenerated(folder, await diffTrees(folder, base, pushed.sha));
 }
 
-/** The first lines of the commits up to `sha` that the branch on this computer lacks, oldest first. */
+/** The first lines of the commits up to `sha` that the branch on this computer lacks, oldest first; none where the clone lacks `sha`. */
 async function lackedHere({ folder, branch }: CloudSession, sha: string): Promise<string[]> {
   const here = `refs/heads/${branch}`;
-  if (!(await has(folder, here))) return [];
+  if (!(await has(folder, here)) || !(await has(folder, sha))) return [];
   return (await git(folder, ["log", "--reverse", "--format=%s", `${here}..${sha}`])).split("\n").filter(Boolean);
 }
 
@@ -241,8 +241,9 @@ export async function readOrigin(
   const gitHub = cloudHost(session.repository) === "GitHub";
   const pushed = await readPushed(session);
   if (pushed) {
-    const lacks = session.home ? await lackedHere(session, pushed.sha) : [];
     const pull = await (gitHub ? onGitHub : onAzure)(session);
+    // Last, as they can be got meanwhile.
+    const lacks = session.home ? await lackedHere(session, pushed.sha) : [];
     return { pushed, pull, ...(lacks.length > 0 && { lacks }) };
   }
   // The branch may have been merged and deleted before MoonVane looked: GitHub keeps its commits under the pull

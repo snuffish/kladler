@@ -351,22 +351,23 @@ export class CloudSessions {
   }
 
   /**
-   * A session starts in `cwd` on this computer to go on with a row's branch, and with the question asked at `took` when
-   * there is one. Resolves once that is in the file.
+   * A session starts in `cwd` on this computer to go on with a row's branch at its commit `sha`, and with the question
+   * asked at `took` when there is one. `got` when the worktree has that commit. Resolves once that is in the file.
    */
-  broughtHome(id: string, cwd: string, took: number | null): Promise<void> {
+  broughtHome(id: string, how: { cwd: string; took: number | null; sha: string | undefined; got: boolean }) {
     return this.change(async () => {
-      const { home: before, pushed } = this.get(id);
-      const sha = before ? before.sha : pushed?.sha;
-      const left = pushed && { left: pushed.sha };
+      const { cwd, took, sha: left, got } = how;
+      const { home: before } = this.get(id);
+      const sha = before ? before.sha : left;
       const home = {
         cwd,
         at: this.deps.now(),
         ...(sha !== undefined && { sha }),
         ...(took !== null && { took }),
-        ...left,
+        ...(left !== undefined && { left }),
       };
       await this.save(this.sessions.map((s) => (s.id === id ? { ...s, home } : s)));
+      if (got) this.lacksNone(id);
     });
   }
 
@@ -385,11 +386,14 @@ export class CloudSessions {
       if (!home) throw new Error("This cloud session wasn't brought home");
       const next = { ...home, left: sha };
       await this.save(this.sessions.map((s) => (s.id === id ? { ...s, home: next } : s)));
-      const last = this.reads.get(id);
-      if (!got || !last) return;
-      const { lacks: _, ...read } = last;
-      this.reads.set(id, read);
+      if (got) this.lacksNone(id);
     });
+  }
+
+  /** Its worktree has what the last read said it lacked. */
+  private lacksNone(id: string): void {
+    const { lacks: _, ...read } = this.reads.get(id) ?? { readAt: null, failed: null, unread: null };
+    this.reads.set(id, read);
   }
 
   /** A row's folder is at `folder` now, and so it is for every row of that repository opened from the same one. */
@@ -410,7 +414,8 @@ export class CloudSessions {
     const last = this.reads.get(id);
     const failed = err instanceof Error ? err.message : String(err);
     const gone = err instanceof FolderGone && { gone: true as const };
-    this.reads.set(id, { unread: null, ...last, readAt: last?.readAt ?? null, failed, ...gone });
+    const lacks = last?.lacks && { lacks: last.lacks };
+    this.reads.set(id, { readAt: last?.readAt ?? null, failed, ...gone, unread: last?.unread ?? null, ...lacks });
     this.deps.onChange(this.list());
   }
 

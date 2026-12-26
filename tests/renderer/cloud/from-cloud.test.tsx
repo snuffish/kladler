@@ -25,7 +25,7 @@ it("says what the cloud pushed since, gets it, and asks when both sides moved on
   const leave = vi.fn(async () => undefined);
   vi.stubGlobal("moonvane", { cloud: { get, leave } });
   const onShow = vi.fn();
-  render(<FromCloud session={row} onShow={onShow} />);
+  render(<FromCloud session={row} here="2" onShow={onShow} />);
   const band = screen.getByRole("region", { name: "The cloud session pushed 2 commits after you brought it home" });
   expect(band.textContent).toContain("6 min");
   expect(band.textContent).toContain("This worktree lacks them: Escape line breaks, Quote the header.");
@@ -41,15 +41,23 @@ it("says what the cloud pushed since, gets it, and asks when both sides moved on
   expect(screen.queryByRole("alert")).toBeNull();
   expect(band.textContent).toContain("in files that GitHub has changed in 2 newer commits");
   await click("Merge them");
-  expect(get.mock.calls.map(([, merge]) => merge)).toEqual([false, false, true]);
+  expect(get.mock.calls).toEqual([
+    ["cloud-1", false, "2"],
+    ["cloud-1", false, "2"],
+    ["cloud-1", true, "2"],
+  ]);
 });
 
 it("names GitHub when the newest commit isn't the cloud session's, and only the newest of many", () => {
   const pushed = row.pushed && { ...row.pushed, ownAt: 1 };
-  const { rerender } = render(<FromCloud session={{ ...row, pushed, lacks: ["Fix a typo"] }} onShow={vi.fn()} />);
+  const { rerender } = render(
+    <FromCloud session={{ ...row, pushed, lacks: ["Fix a typo"] }} here="2" onShow={vi.fn()} />,
+  );
   expect(screen.getByRole("heading").textContent).toBe("GitHub got 1 commit after you brought it home");
   expect(document.body.textContent).toContain("This worktree lacks it: Fix a typo.");
   expect(screen.getByRole("button", { name: "Get it" })).toBeTruthy();
-  rerender(<FromCloud session={{ ...row, lacks: ["One", "Two", "Three", "Four", "Five"] }} onShow={vi.fn()} />);
+  rerender(
+    <FromCloud session={{ ...row, lacks: ["One", "Two", "Three", "Four", "Five"] }} here="2" onShow={vi.fn()} />,
+  );
   expect(document.body.textContent).toContain("This worktree lacks them: Three, Four, Five and 2 more.");
 });

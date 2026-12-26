@@ -132,17 +132,19 @@ export function GetAsks(props: {
   apart: Apart;
   keys: boolean;
   listed: boolean;
+  /** They are being merged. */
+  busy: boolean;
   onMerge: () => void;
   onNotNow: () => void;
 }) {
-  const { session, name, apart, keys, listed, onMerge, onNotNow } = props;
+  const { session, name, apart, keys, listed, busy, onMerge, onNotNow } = props;
   const words: Words = [
     `Your worktree and ${cloudHost(session.repository)} have both moved on.`,
     movedOn(session, "The worktree", apart),
   ];
   return (
-    <Notice {...{ name, words, keys, listed }} acts={{ Enter: onMerge, Escape: onNotNow }}>
-      <Button variant="primary" kbd="↵" onClick={onMerge}>
+    <Notice {...{ name, words, keys, listed }} acts={busy ? {} : { Enter: onMerge, Escape: onNotNow }}>
+      <Button variant="primary" kbd="↵" disabled={busy} onClick={onMerge}>
         Merge them
       </Button>
       <Button variant="quiet" kbd="Esc" onClick={onNotNow}>

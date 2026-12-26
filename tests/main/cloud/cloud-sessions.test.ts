@@ -154,7 +154,7 @@ describe("the saved cloud sessions", () => {
       });
     const since = () => sessions.list().map(pushedSince);
     await saw("aaa");
-    await sessions.broughtHome(id, "/tmp/csv", null);
+    await sessions.broughtHome(id, { cwd: "/tmp/csv", took: null, sha: "aaa", got: false });
     // Both sides had moved on when it came home, and you had it brought home as it is.
     await saw("aaa", ["One"]);
     expect(since()).toEqual([[]]);
@@ -175,6 +175,31 @@ describe("the saved cloud sessions", () => {
     expect(since()).toEqual([[]]);
   });
 
+  it("knows of the commit it was brought home at, not of one pushed meanwhile (plan CF12)", async () => {
+    const { sessions } = store();
+    const { id } = await sessions.add({ repository: "acme/shop-web", folder: "/work", from: "main" }, TASK, []);
+    const saw = (sha: string, lacks: string[]) =>
+      sessions.saw(id, { pushed: { sha, subject: "One", at: 900, ahead: null }, pull: { pull: null }, lacks });
+    await saw("bbb", ["Two"]);
+    await sessions.broughtHome(id, { cwd: "/tmp/csv", took: null, sha: "aaa", got: false });
+    expect(sessions.list().map(pushedSince)).toEqual([["Two"]]);
+    // Its worktree has them now, so they aren't offered until the next read says otherwise.
+    await sessions.broughtHome(id, { cwd: "/tmp/csv", took: null, sha: "bbb", got: true });
+    expect(sessions.list()[0]?.lacks).toBeUndefined();
+  });
+
+  it("says that the folder is gone only while the newest read said so", async () => {
+    const { sessions } = store();
+    const { id } = await sessions.add({ repository: "acme/shop-web", folder: "/work", from: "main" }, TASK, []);
+    const pushed = { sha: "aaa", subject: "One", at: 900, ahead: null };
+    await sessions.saw(id, { pushed, pull: { pull: null }, lacks: ["One"] });
+    sessions.failed(id, new FolderGone("/work"));
+    expect(sessions.list()[0]).toMatchObject({ gone: true, lacks: ["One"] });
+    sessions.failed(id, new Error("Could not resolve host: github.com"));
+    expect(sessions.list()[0]).toMatchObject({ failed: "Could not resolve host: github.com", lacks: ["One"] });
+    expect(sessions.list()[0]?.gone).toBeUndefined();
+  });
+
   it("removes a row, and says when there is none to remove", async () => {
     const { sessions, file } = store();
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
@@ -188,14 +213,18 @@ describe("the saved cloud sessions", () => {
   it("keeps the worktree a row was brought home to, and reads a row saved before rows could be", async () => {
     const { sessions, onChange, file } = store();
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
-    await sessions.broughtHome(one.id, "/profile/worktrees/shop-web/claude-csv", 950);
+    await sessions.broughtHome(one.id, {
+      ...{ cwd: "/profile/worktrees/shop-web/claude-csv", took: 950, sha: undefined, got: true },
+    });
     const home = { cwd: "/profile/worktrees/shop-web/claude-csv", at: 1_001, took: 950 };
     expect(onChange).toHaveBeenLastCalledWith([unread({ ...one, home })]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, home }] });
     const again = store(file);
     await again.sessions.read();
     expect(again.sessions.list()).toEqual([unread({ ...one, home })]);
-    await expect(sessions.broughtHome("cloud-9", "/tmp", null)).rejects.toThrow("No cloud session cloud-9");
+    await expect(
+      sessions.broughtHome("cloud-9", { cwd: "/tmp", took: null, sha: undefined, got: true }),
+    ).rejects.toThrow("No cloud session cloud-9");
 
     const { home: _, ...before } = one;
     writeFileSync(file, JSON.stringify({ sessions: [before] }));
@@ -213,9 +242,9 @@ describe("the saved cloud sessions", () => {
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     const seen = (sha: string) => ({ pushed: { sha, subject: "Add it", at: 900, ahead: null }, pull: { pull: null } });
     await sessions.saw(one.id, seen("3f9c2a1"));
-    await sessions.broughtHome(one.id, "/tmp/csv", null);
+    await sessions.broughtHome(one.id, { cwd: "/tmp/csv", took: null, sha: "3f9c2a1", got: true });
     await sessions.saw(one.id, seen("9a40c57"));
-    await sessions.broughtHome(one.id, "/tmp/csv", null);
+    await sessions.broughtHome(one.id, { cwd: "/tmp/csv", took: null, sha: "9a40c57", got: true });
     const next = store(file);
     await next.sessions.read();
     expect(next.sessions.get(one.id).home).toEqual({ cwd: "/tmp/csv", at: 1_001, sha: "3f9c2a1", left: "9a40c57" });

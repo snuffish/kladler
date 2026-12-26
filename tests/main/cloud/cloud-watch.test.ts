@@ -404,6 +404,17 @@ describe("readOrigin", () => {
     git(cloud, "push", "-q", "origin", BRANCH);
     expect((await read()).lacks).toEqual(["Escape line breaks", "Quote the header row"]);
     expect((await readOrigin({ ...row, home: null }, vi.fn(), async () => ({ pull: null }))).lacks).toBeUndefined();
+    // Got while the pull request was read.
+    const got = async () => {
+      git(work, "branch", "-f", BRANCH, `origin/${BRANCH}`);
+      return { pull: null };
+    };
+    expect((await readOrigin(row, vi.fn(), got)).lacks).toBeUndefined();
+    // Gone from GitHub, with a newest commit that this clone never had or has cleaned away.
+    git(cloud, "push", "-q", "origin", `:${BRANCH}`);
+    const pushed = { sha: "1".repeat(40), subject: "Quote the header row", at: 410_000, ahead: null };
+    const lost = await readOrigin({ ...row, pushed }, vi.fn(), async () => ({ pull: null }));
+    expect(lost).toEqual({ pushed, pull: { pull: null } });
   });
 
   it("says that the folder is gone, apart from a GitHub that can't be read (plan CF14)", async () => {

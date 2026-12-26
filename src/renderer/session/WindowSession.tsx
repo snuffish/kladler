@@ -174,7 +174,7 @@ export const WindowSession = memo(function WindowSession(props: {
             key: `cloud ${since.id} ${since.pushed?.sha}`,
             card: (
               <Suspense fallback={null}>
-                <FromCloud session={since} onShow={() => acts.current.go({ view: "cloud", id: since.id })} />
+                <FromCloud session={since} here={id} onShow={() => acts.current.go({ view: "cloud", id: since.id })} />
               </Suspense>
             ),
           },

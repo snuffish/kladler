@@ -46,7 +46,7 @@ import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
 import type { Words } from "../coordinator/words.js";
-import type { Worktrees } from "../coordinator/worktrees.js";
+import type { Apart, Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
@@ -829,7 +829,7 @@ export function serveSessions<
       failed: err instanceof Error ? err.message : String(err),
     }));
     // The row first: a session that doesn't get ready, or not before MoonVane quits, is listed all the same.
-    await cloudSessions.broughtHome(session.id, cwd, questionOf(session));
+    await cloudSessions.broughtHome(session.id, { cwd, took: questionOf(session), sha, got: apart === null });
     const brief = homeBrief(session, work, await readBefore(session), apart && { ...apart, merge: answer === "merge" });
     return { session: await sessions.startWith(cwd, session.name, brief) };
   };
@@ -842,22 +842,42 @@ export function serveSessions<
     comingHome.set(session.id, coming);
     return coming;
   });
-  handle(CLOUD_GET, async (arg, merge) => {
-    if (typeof merge !== "boolean")
-      throw new Error("MoonVane got a cloud session's commits asked for in a way it can't read.");
-    const session = cloudSessions.get(idOf(arg));
+  const getting = new Map<string, Promise<Apart | null>>();
+  /** Gets what the branch got since; `into` is the session that is to merge it where one asked, by its id. */
+  const getSince = async (session: CloudSession, merge: boolean, into: string | null) => {
     const { folder, branch, pushed, home } = session;
-    const there = sessions.list().find((s) => s.cwd === home?.cwd);
-    if (!pushed || !there) throw new Error("The session it was brought home to isn't open. Bring it home again.");
+    const there = sessions.list().filter((s) => s.cwd === home?.cwd);
+    const cwd = there[0]?.cwd;
+    if (!pushed || cwd === undefined)
+      throw new Error("The session it was brought home to isn't open. Bring it home again.");
     // New files under a turn that runs aren't the ones Claude has read.
-    if (sessions.worksIn(there.cwd)) throw new Error("Claude is at work in that worktree. Get them when it is done.");
+    const still = () => {
+      if (sessions.worksIn(cwd)) throw new Error("Claude is at work in that worktree. Get them when it is done.");
+    };
+    still();
     const apart = await worktrees.apart(folder, branch, pushed.sha);
     if (apart && !merge) return apart;
-    if (!apart) await worktrees.makeOn(folder, branch, { sha: pushed.sha });
-    else if (!sessions.say(there.id, mergeWords(session, apart), { who: "moonvane", label: "from the cloud" }))
-      throw new Error("The session it was brought home to isn't running. Start it again first.");
+    // Apart it moves nothing, and has origin's branch there to merge.
+    await worktrees.makeOn(folder, branch, { sha: pushed.sha, asItIs: apart !== null, still });
+    if (apart) {
+      const words = mergeWords(session, apart);
+      const asked = there.filter((s) => into === null || s.id === into);
+      if (!asked.some((s) => sessions.say(s.id, words, { who: "moonvane", label: "from the cloud" })))
+        throw new Error("The session it was brought home to isn't running. Start it again first.");
+    }
     await cloudSessions.caughtUp(session.id, pushed.sha, apart === null);
+    // A read that was under way may have listed them from before.
+    void cloudWatch.look();
     return null;
+  };
+  handle(CLOUD_GET, (arg, merge, into) => {
+    if (typeof merge !== "boolean" || (into !== null && typeof into !== "string"))
+      throw new Error("MoonVane got a cloud session's commits asked for in a way it can't read.");
+    const session = cloudSessions.get(idOf(arg));
+    // Pressed twice, it is told once.
+    const get = getting.get(session.id) ?? getSince(session, merge, into).finally(() => getting.delete(session.id));
+    getting.set(session.id, get);
+    return get;
   });
   handle(CLOUD_LEAVE, (arg) => {
     const { id, pushed } = cloudSessions.get(idOf(arg));

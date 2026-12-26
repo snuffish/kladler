@@ -327,7 +327,8 @@ const RemoveRowAsks = ({ session, keys, listed, onRemove, onNotNow }: ListedProp
 /** Under Get N commits: what the worktree lacks, or what that asks first. */
 function UnderGet({ gets, ...props }: ListedProps & { gets: string }) {
   const { session, apart, keys, listed, onGet, onNotNow } = props;
-  if (apart) return <GetAsks {...{ session, name: gets, apart, keys, listed, onNotNow }} onMerge={() => onGet(true)} />;
+  const asks = { session, name: gets, keys, listed, busy: props.bringing, onNotNow };
+  if (apart) return <GetAsks {...asks} apart={apart} onMerge={() => onGet(true)} />;
   return <p className="kd-under-caption">{sinceWords(session, gets, props.now)}</p>;
 }
 

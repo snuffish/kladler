@@ -175,16 +175,38 @@ describe("OpenCloud and CloudView (CS7)", () => {
     expect(asks.textContent).toContain("The worktree has 1 commit that GitHub lacks, and GitHub has 2 that it lacks.");
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Merge them/ })));
     expect(get.mock.calls).toEqual([
-      ["cl-1", false],
-      ["cl-1", true],
+      ["cl-1", false, null],
+      ["cl-1", true, null],
     ]);
     expect(screen.queryByRole("group", { name: "Get 2 commits" })).toBeNull();
     get.mockRejectedValueOnce(new Error("Error invoking remote method 'cloud:get': Error: Claude is at work"));
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Get 2 commits" })));
     expect(onError).toHaveBeenCalledExactlyOnceWith("Claude is at work");
 
+    // While it merges, a second press does nothing. Another push by then makes the question an old one.
+    let merged = () => {};
+    get.mockResolvedValueOnce({ mine: 1, theirs: 2 });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Get 2 commits" })));
+    get.mockImplementationOnce(() => new Promise((done) => (merged = () => done(null))));
+    get.mockClear();
+    const merge = screen.getByRole("button", { name: /^Merge them/ });
+    fireEvent.click(merge);
+    fireEvent.click(merge);
+    // Past the moment in which a new question takes no key.
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5_000);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    later.mockRestore();
+    expect(get).toHaveBeenCalledOnce();
+    await act(async () => merged());
+    get.mockResolvedValueOnce({ mine: 1, theirs: 2 });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Get 2 commits" })));
+    const more = { sha: "def5678", subject: "One more", at: 1_900, ahead: null };
+    rerender(shown({ ...behind, pushed: more, lacks: [...behind.lacks, "One more"] }));
+    expect(screen.getByRole("button", { name: "Get 3 commits" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Get 3 commits" })).toBeNull();
+
     // Left where they are, they can still be got; the cloud session may not have pushed them.
-    rerender(shown({ ...behind, home: { ...home, left: "abc1234" }, lacks: ["Quote the header"] }));
+    rerender(shown({ ...behind, pushed: more, home: { ...home, left: "def5678" }, lacks: ["Quote the header"] }));
     expect(document.body.textContent).toContain(
       "GitHub has 1 commit that the worktree lacks. Get 1 commit puts it there.",
     );

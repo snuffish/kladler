@@ -23,7 +23,8 @@ function lackedWords(lacks: string[]): string {
   return `This worktree lacks ${lacks.length === 1 ? "it" : "them"}: ${named}${more > 0 ? ` and ${more} more` : ""}.`;
 }
 
-export function FromCloud({ session, onShow }: { session: CloudRow; onShow: () => void }) {
+/** `here` is the id of the session it stands in. */
+export function FromCloud({ session, here, onShow }: { session: CloudRow; here: string; onShow: () => void }) {
   const lacks = pushedSince(session);
   const time = useWaited(session.pushed?.at);
   const [apart, setApart] = useState<Apart | null>(null);
@@ -45,7 +46,11 @@ export function FromCloud({ session, onShow }: { session: CloudRow; onShow: () =
       <p>{apart ? movedOn(session, "This worktree", apart) : lackedWords(lacks)}</p>
       {failed && <p role="alert">{failed}</p>}
       <div className="kd-from-cloud-actions">
-        <Button variant="primary" disabled={busy} onClick={() => act(bridge().cloud.get(session.id, apart !== null))}>
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => act(bridge().cloud.get(session.id, apart !== null, here))}
+        >
           {apart ? "Merge them" : lacks.length === 1 ? "Get it" : "Get them"}
         </Button>
         <Button variant="secondary" onClick={onShow}>
