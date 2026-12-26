@@ -1890,6 +1890,36 @@ describe("what a session's chat asks of the window", () => {
     await says("Stopped the next phase. Its handoff stays in /work/a/docs/handoffs/phase-1.md.");
   });
 
+  it("keeps the active session, composer focus, and typed text when another plan starts its next phase (PL14)", async () => {
+    let next: (step: PhaseNext) => void = () => undefined;
+    const handoff = { file: "/work/b/docs/handoffs/phase-1.md", phase: 1, tokens: 520, from: "p", at: 1 };
+    const plan = { onPhaseNext: (fn: typeof next) => ((next = fn), () => undefined) };
+    const w = await open({ sessions: [info("a"), info("b"), info("c", { handoff })] }, { plan });
+    expect(front()).toBe("Session a");
+    const box = (await screen.findByRole("textbox", { name: /^Message/ })) as HTMLTextAreaElement;
+    box.focus();
+    fireEvent.change(box, { target: { value: "Also check query params" } });
+    expect(document.activeElement).toBe(box);
+
+    await act(async () =>
+      next({ from: "b", step: "started", id: "c", message: "Phase 2", plan: "Checkout rewrite", phase: 2 }),
+    );
+    expect(front()).toBe("Session a");
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("Also check query params");
+    await says("Checkout rewrite started phase 2 in the background.");
+    await waitFor(() => expect(w.heard).toContainEqual(["c", expect.objectContaining({ text: "Phase 2" })]));
+
+    // Staying on the Review tab of the plan's own session also keeps Review open instead of jumping away.
+    await press("R", { ctrlKey: true, shiftKey: true });
+    expect(document.querySelector(".kd-window-review:not([hidden])")).toBeTruthy();
+    await act(async () =>
+      next({ from: "a", step: "started", id: "c", message: "Phase 3", plan: "Checkout rewrite", phase: 3 }),
+    );
+    expect(document.querySelector(".kd-window-review:not([hidden])")).toBeTruthy();
+    await says("Checkout rewrite started phase 3 in the background.");
+  });
+
   it("opens a surface again in a new session in the same folder", async () => {
     const start = vi.fn(async () => "b");
     const w = await open({ sessions: two }, { start });

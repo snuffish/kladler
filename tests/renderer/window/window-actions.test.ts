@@ -44,6 +44,7 @@ describe("afterPhase", () => {
     views: { startedOnItsOwn: vi.fn() },
     handOff: sheet(open),
     started: vi.fn(),
+    sendBackground: vi.fn(),
     notice: vi.fn(),
   });
 
@@ -115,6 +116,23 @@ describe("afterPhase", () => {
     expect(t.views.startedOnItsOwn).toHaveBeenCalledWith("2");
     expect(t.started).toHaveBeenCalledWith("2", "Go on");
     expect(t.notice).not.toHaveBeenCalled();
+  });
+
+  it("keeps the current view and sends the first message in the background when viewing another session (PL14)", () => {
+    const cases: readonly [{ plan?: string; phase?: number }, string][] = [
+      [{ plan: "Checkout rewrite", phase: 3 }, "Checkout rewrite started phase 3 in the background."],
+      [{ plan: "Checkout rewrite" }, "Checkout rewrite started the next phase in the background."],
+      [{ phase: 3 }, "Started phase 3 in the background."],
+      [{}, "Started the next phase in the background."],
+    ];
+    for (const [extra, expected] of cases) {
+      const t = { ...to(), viewing: () => false };
+      afterPhase({ step: "started", from: "1", id: "2", message: "Go on", ...extra }, t);
+      expect(t.views.startedOnItsOwn).toHaveBeenCalledWith("2");
+      expect(t.started).not.toHaveBeenCalled();
+      expect(t.sendBackground).toHaveBeenCalledWith("2", "Go on");
+      expect(t.notice).toHaveBeenCalledWith(expected);
+    }
   });
 });
 

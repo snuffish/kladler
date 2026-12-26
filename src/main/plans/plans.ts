@@ -142,6 +142,21 @@ function finished(view: PlanView, phase: number): string | null {
   return view.phases.every((p) => p.done || p.number === phase) ? (view.title ?? view.file) : null;
 }
 
+function startedPhaseNext(
+  from: string,
+  started: { id: string; message: string },
+  plan: string | null,
+  phase: number | undefined,
+): Extract<PhaseNext, { step: "started" }> {
+  return {
+    from,
+    step: "started",
+    ...started,
+    ...(plan ? { plan } : {}),
+    ...(phase !== undefined ? { phase } : {}),
+  };
+}
+
 /** The plan files a run picks without asking, in the order it looks for them. */
 const DEFAULT_PLANS = [join("docs", "plan.md"), "plan.md"];
 /** Upper bound on a question passed to `handoff:ask` (16 KiB), rejecting oversized IPC prompts. */
@@ -2051,7 +2066,7 @@ export class Plans {
         return;
       }
       const started = await this.startHandoff(file, null, null);
-      this.#deps.onPhaseNext({ from, step: "started", ...started });
+      this.#deps.onPhaseNext(startedPhaseNext(from, started, this.planTitleFor(from), next?.phase));
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       this.#setNeed(
