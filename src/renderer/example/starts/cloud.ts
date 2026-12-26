@@ -24,17 +24,17 @@ import { list, type Start } from "../start.js";
 
 /** The cloud sessions' rows in the window, as main tells it of them: `on` for its bridge, `are` for what it says next. */
 function rows(first: CloudRow[]) {
-  let hear: (rows: CloudRow[]) => void = () => undefined;
+  const told = new Set<(rows: CloudRow[]) => void>();
   let now = first;
   return {
     on: (fn: (rows: CloudRow[]) => void) => {
-      hear = fn;
+      told.add(fn);
       fn(now);
-      return () => undefined;
+      return () => void told.delete(fn);
     },
     are: (next: CloudRow[]) => {
       now = next;
-      hear(next);
+      for (const fn of told) fn(next);
     },
   };
 }

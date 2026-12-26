@@ -27,7 +27,7 @@ interface SessionRowProps {
   since?: Since | undefined;
   /** What a cloud session that is done pushed, against the branch it started from: a line under the status. */
   pushed?: Ahead | undefined;
-  /** When a cloud session was brought home, "09:40": a line under what it pushed. */
+  /** When a cloud session was brought home, "09:40", or what it "2 pushed since": a line under what it pushed. */
   home?: string | undefined;
   /** The sessions its work would conflict with: a line of words each, under what changed. */
   clashes?: readonly Clash[] | undefined;

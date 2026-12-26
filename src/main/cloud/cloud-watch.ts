@@ -129,7 +129,7 @@ export async function readPushed(
   };
 }
 
-/** Whether the clone has commit `sha`: a row pointed at another clone names one that this may never have fetched. */
+/** Whether the clone has commit `sha`, or a ref by that name: a row pointed at another clone names one that this may never have fetched. */
 const has = (folder: string, sha: string) =>
   git(folder, ["cat-file", "-e", `${sha}^{commit}`]).then(
     () => true,
@@ -222,6 +222,13 @@ export async function readDiff(session: Pick<CloudSession, "folder" | "from" | "
   return withGenerated(folder, await diffTrees(folder, base, pushed.sha));
 }
 
+/** The first lines of the commits up to `sha` that the branch on this computer lacks, oldest first; none where the clone lacks `sha`. */
+async function lackedHere({ folder, branch }: CloudSession, sha: string): Promise<string[]> {
+  const here = `refs/heads/${branch}`;
+  if (!(await has(folder, here)) || !(await has(folder, sha))) return [];
+  return (await git(folder, ["log", "--reverse", "--format=%s", `${here}..${sha}`])).split("\n").filter(Boolean);
+}
+
 type ReadPull = (session: CloudSession) => Promise<PullRead>;
 
 /** Everything origin has of a session: its branch, and once that is pushed, its pull request there. */
@@ -233,7 +240,12 @@ export async function readOrigin(
   if (!existsSync(session.folder)) throw new FolderGone(session.folder);
   const gitHub = cloudHost(session.repository) === "GitHub";
   const pushed = await readPushed(session);
-  if (pushed) return { pushed, pull: await (gitHub ? onGitHub : onAzure)(session) };
+  if (pushed) {
+    const pull = await (gitHub ? onGitHub : onAzure)(session);
+    // Last, as they can be got meanwhile.
+    const lacks = session.home ? await lackedHere(session, pushed.sha) : [];
+    return { pushed, pull, ...(lacks.length > 0 && { lacks }) };
+  }
   // The branch may have been merged and deleted before MoonVane looked: GitHub keeps its commits under the pull
   // request. One that can't be read says nothing yet of a session that may not have pushed.
   const read = gitHub ? await onGitHub(session) : null;
