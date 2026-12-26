@@ -1792,7 +1792,8 @@ In a session's Review, ask Claude about the code selected, or about the cursor's
 request's review does. The question is a turn in the session's own chat
 ([decision 2008](../decisions/2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md)). Snuffish picked *Under the
 lines, and the session answers* from three drawn directions on 2026-12-26; the boards are `AQ-select`, `AQ-line`,
-`AQ-menu`, `AQ-answer` and `AQ-waits` in [`boards`](boards) (`AQ-chat`, picked from three the same day, for the chat), and the tracking issue is
+`AQ-menu`, `AQ-answer` and `AQ-waits` in [`boards`](boards). How the chat shows a question, board `AQ-chat`, Snuffish
+picked from three more the same day. The tracking issue is
 [#1999](https://github.com/snuffish-labs/moonvane/issues/1999). In order; AQ3 to AQ5 wait for
 [#1936](https://github.com/snuffish-labs/moonvane/issues/1936), which changes the same files.
 
