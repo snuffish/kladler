@@ -255,6 +255,8 @@ const CLOUD_CHANGED = "cloud:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
 const DRAWING_ENDED = "drawing:ended";
+const DRAWING_ASK_FRAMES = "drawing:ask-frames";
+const DRAWING_FRAMES = "drawing:frames";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -775,6 +777,9 @@ const drawingGuard = new DrawingGuard({
   onEnd: (host, why) => {
     if (why !== "crashed") log.warn(`ended a drawing with code: ${why}`);
     if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ENDED, host, why);
+  },
+  askFrames: () => {
+    if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ASK_FRAMES);
   },
 });
 
@@ -1638,6 +1643,10 @@ app.whenReady().then(async () => {
     handle: (channel: string, listener: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
       ipcMain.handle(channel, listener),
   };
+  ipcMain.on(DRAWING_FRAMES, (e, ms: unknown) => {
+    if (fromPage(e, PAGE_URL)) return drawingGuard.frames(typeof ms === "number" ? ms : null);
+    log.warn(`refused ${DRAWING_FRAMES} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
+  });
   serveSettings({
     ipcMain: ipc,
     fromSettings,

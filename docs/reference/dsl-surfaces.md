@@ -140,8 +140,11 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
 - **Mistakes:** an error its script doesn't catch shows under the drawing, the first one only, with its line. Ask Claude
   to fix it sends the live action `fix-drawing` with `{ drawing, problem }`, where `drawing` is its `label`. The button is
   there when MoonVane stopped the drawing too.
-- **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, and 10 seconds on end of keeping a processor core
-  busy. MoonVane ends a drawing that goes past the last two, says so in its place and offers Start again.
+- **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, 0.8 of a processor core over time, and 10 seconds
+  of slowing the whole window. An endless loop goes past the second after 10 seconds, and a short rest doesn't start the
+  count over. MoonVane ends a drawing that goes past one of the last three, says so in its place and offers Start again.
+- **Canvas:** the `2d` context only. WebGL and WebGPU aren't there, and a canvas counts as the drawing's own memory
+  ([decision 1979](../decisions/1979-a-drawing-keeps-its-pictures-in-its-own-process.md)).
 
 A page starts over when its text changes, and not when anything else in the surface does.
 
