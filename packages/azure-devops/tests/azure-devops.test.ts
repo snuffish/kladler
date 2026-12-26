@@ -1167,6 +1167,45 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
   });
 
+  it("knows after a crash what of a review went out, and which comment may have, until its drafts are put away", async () => {
+    let answers = 0;
+    const stopsAtThird = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== "POST") return devOpsFetch(url, init);
+      return ++answers < 3 ? Response.json({}) : new Promise<Response>(() => undefined);
+    }) as typeof fetch;
+    const { d, profile } = await syncedWith([pull(1)], stopsAtThird);
+    const comments = [1, 2, 3, 4].map((thread) => ({ path: "a.ts", line: 1, removed: false, text: "Why?", thread }));
+    void d.post(keyOf(1), { comments, settles: [], vote: "approve" });
+    await vi.waitFor(() => expect(answers).toBe(3));
+    // The window still waits for this one's outcome.
+    expect(await d.postedReviews()).toEqual([]);
+
+    const next = devOps(devOpsFetch, undefined, profile).d;
+    expect(await next.postedReviews()).toEqual([
+      {
+        pull: keyOf(1),
+        comments: comments.slice(0, 2),
+        settles: [],
+        unsure: expect.stringMatching(/^MoonVane closed while .* comment 3 of 4 may have been posted\. Check/),
+      },
+    ]);
+    await next.postedPutAway();
+    expect(await devOps(devOpsFetch, undefined, profile).d.postedReviews()).toEqual([]);
+  });
+
+  it("posts a review though the file of what was being posted is broken, and sets that aside", async () => {
+    const { d, profile } = await syncedWith([pull(1)]);
+    writeFileSync(join(profile, "pull-posting.json"), '{"half');
+    const comments = [{ path: "a.ts", line: 1, removed: false, text: "Why?", thread: 1 }];
+    expect(await d.post(keyOf(1), { comments, settles: [], vote: "approve" })).toMatchObject({
+      posted: 1,
+      error: null,
+    });
+    expect(readFileSync(join(profile, "pull-posting.json.corrupt"), "utf8")).toBe('{"half');
+    // The window may quit before it has this outcome.
+    expect(await d.postedReviews()).toEqual([{ pull: keyOf(1), comments, settles: [], unsure: null }]);
+  });
+
   it("takes your vote as a review of the push you voted on, also when it is the vote you had", async () => {
     const at = (head: string): Pull => ({
       ...pull(1),

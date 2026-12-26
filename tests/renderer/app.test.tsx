@@ -141,6 +141,20 @@ async function open(data: Partial<BridgeData>, changes: Changes = {}) {
   return { heard, list, say };
 }
 
+it("drops the drafts that went out before the window closed, and tells main once they are kept without", async () => {
+  const pull = { organization: "contoso", repositoryId: "r1", id: 7 };
+  const comment = { path: "a.ts", line: 1, removed: false, text: "Why?" };
+  writeDrafts(draftsKey(pull), [
+    { ...comment, head: "c1" },
+    { ...comment, line: 2, head: "c1" },
+  ]);
+  const postedPutAway = vi.fn(async () => undefined);
+  const posted = async () => [{ pull, comments: [comment], settles: [], unsure: null }];
+  await open({}, { pulls: { posted, postedPutAway } });
+  await waitFor(() => expect(postedPutAway).toHaveBeenCalled());
+  expect(readDrafts(draftsKey(pull)).map((d) => d.line)).toEqual([2]);
+});
+
 const status = () => document.querySelector(".kd-window-status")?.textContent;
 const says = (text: string) => waitFor(() => expect(status()).toBe(text));
 const click = (name: string | RegExp, within_: HTMLElement = document.body) =>

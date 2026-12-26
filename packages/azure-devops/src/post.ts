@@ -76,7 +76,7 @@ const replyOf = (c: PostComment) => ({ parentCommentId: 0, content: c.text.trim(
  * Posts `comments` in order (a reply into its thread, the rest as new threads), then each thread state in `settles`,
  * then `vote` as `reviewerId` (the signed-in user's Azure DevOps id). Throws `PostError` with how many comments and
  * states surely went out if one fails, so the caller keeps only the rest as drafts; when Azure DevOps didn't answer, it
- * says so, since the next one may be there too.
+ * says so, since the next one may be there too. `onSent` hears how many are there after each, before the next goes.
  */
 export async function postReview(
   ref: PullRef,
@@ -86,6 +86,7 @@ export async function postReview(
   vote: PostVote,
   auth: string,
   fetcher: typeof fetch,
+  onSent: (posted: number, settled: number) => Promise<void> = async () => undefined,
 ): Promise<void> {
   const base = pullUrl(ref);
   let posted = 0;
@@ -100,6 +101,7 @@ export async function postReview(
           body: replyOf(c),
         });
       posted++;
+      await onSent(posted, settled);
     }
     for (const s of settles) {
       await send(`${base}/threads/${s.thread}?api-version=7.1`, auth, fetcher, {
@@ -107,6 +109,7 @@ export async function postReview(
         body: { status: SETTLED[s.status] },
       });
       settled++;
+      await onSent(posted, settled);
     }
     await send(`${base}/reviewers/${encodeURIComponent(reviewerId)}?api-version=7.1`, auth, fetcher, {
       method: "PUT",
@@ -124,16 +127,16 @@ export async function postReview(
   }
 }
 
+/** What a post sends next, once `posted` comments and `settled` thread states are there: "comment 3 of 4". */
+export function stepOf(posted: number, comments: number, settled: number, settles: number): string {
+  if (posted < comments) return `comment ${posted + 1} of ${comments}`;
+  return settled < settles ? `thread state ${settled + 1} of ${settles}` : "the vote";
+}
+
 /** What a post that stopped left undone, or may have done when Azure DevOps didn't answer. */
 function stoppedAt(posted: number, comments: number, settled: number, settles: number, unsure: boolean): string {
-  const next =
-    posted < comments
-      ? `comment ${posted + 1} of ${comments}`
-      : settled < settles
-        ? `thread state ${settled + 1} of ${settles}`
-        : "the vote";
   if (unsure)
-    return `Azure DevOps didn't answer, so ${next} may have been posted. Check the pull request before posting again`;
+    return `Azure DevOps didn't answer, so ${stepOf(posted, comments, settled, settles)} may have been posted. Check the pull request before posting again`;
   const states = settles > 0 ? ", the thread states" : "";
   if (posted < comments) return `${comments - posted} of ${comments} comments${states} and the vote weren't posted`;
   if (settled < settles) return `${settles - settled} of ${settles} thread states and the vote weren't posted`;
@@ -164,7 +167,7 @@ export function postOf(value: unknown): { comments: PostComment[]; settles: Post
 }
 
 /** One thread state to post, checked: a thread's id, and resolved or won't fix. */
-function settleOf(s: unknown): PostSettle {
+export function settleOf(s: unknown): PostSettle {
   const { thread, status } = (typeof s === "object" && s !== null ? s : {}) as Record<string, unknown>;
   if (!(Number.isInteger(thread) && (thread as number) > 0 && (status === "fixed" || status === "wontFix")))
     throw new Error("A thread state to post needs its thread and fixed or wontFix");
@@ -181,7 +184,7 @@ function partOf(p: unknown, oneLine: boolean): { from: number; to: number } {
 }
 
 /** One comment to post, checked: a reply needs its thread and text; a new thread needs its file, line and side too. */
-function commentOf(c: unknown): PostComment {
+export function commentOf(c: unknown): PostComment {
   const { path, line, end, removed, text, part, thread } = (typeof c === "object" && c !== null ? c : {}) as Record<
     string,
     unknown

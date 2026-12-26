@@ -41,6 +41,7 @@ import type {
   ReplyTo,
   SearchRead,
   Sent,
+  SentReview,
   SetAside,
   SprintChoice,
   SprintRead,
@@ -984,6 +985,13 @@ export type PullsBridge = {
     settles: PostSettle[],
     vote: PostVote,
   ): Promise<PostOutcome>;
+  /**
+   * What of the reviews you posted is in Azure DevOps while the window may still have it as drafts: a quit or a crash
+   * came before it had the answer. Asked before the window first shows.
+   */
+  posted(): Promise<SentReview[]>;
+  /** Your drafts are kept without what went out, so main may forget it. */
+  postedPutAway(): Promise<void>;
   /** The files you marked viewed in a pull request in the inbox, each with the version you saw (PL8). */
   viewed(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<ViewedFile[]>;
   /** Marks files of it viewed, or not any more; rejects when that couldn't be kept for the next launch. */

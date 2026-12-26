@@ -56,7 +56,7 @@ import { type Asked, tabFor, useAsked } from "./asked.js";
 import { ChapterBlock, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
-import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
+import { draftsKey, type PullDraft, readDrafts, readUnsure, writeDrafts, writeUnsure } from "./drafts.js";
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
@@ -485,6 +485,7 @@ export function PullReview({
   const [replyText, setReplyText] = useState(left.replyText);
   // Finish review while open, with the vote picked from its ▾, if any.
   const [posting, setPosting] = useState<Posting | null>(null);
+  const [unsure, setUnsure] = useState<string | null>(null);
   // What has the focus, for the keys the foot lists on Files.
   const [focusOn, setFocusOn] = useFocusOn(root);
   // A draft Finish review's Jump asked for, shown once Files draws it.
@@ -506,6 +507,7 @@ export function PullReview({
   useEffect(() => {
     try {
       setDraftsNow(readDrafts(key));
+      setUnsure(readUnsure(key));
     } catch (err) {
       setDraftError(`Couldn't read your drafts: ${errorText(err)}`);
     }
@@ -1178,7 +1180,16 @@ export function PullReview({
         sendable={sendable}
         posting={posting}
         setPosting={setPosting}
-        post={(comments, settles, vote) => post({ organization, repositoryId, id }, comments, settles, vote)}
+        unsure={unsure}
+        post={async (comments, settles, vote) => {
+          const outcome = await post({ organization, repositoryId, id }, comments, settles, vote);
+          // What this one says of itself replaces it.
+          if (unsure !== null) {
+            writeUnsure(key, null);
+            setUnsure(null);
+          }
+          return outcome;
+        }}
         setDrafts={setDrafts}
         keepDrafts={keepDrafts}
         settles={settling.settles.map((s) => ({ ...s, where: whereSettled(all, s) }))}
@@ -1636,6 +1647,7 @@ function PostFoot({
   sendable,
   posting,
   setPosting,
+  unsure,
   post,
   setDrafts,
   keepDrafts,
@@ -1650,6 +1662,8 @@ function PostFoot({
   sendable: PullDraft[];
   posting: Posting | null;
   setPosting: (open: Posting | null) => void;
+  /** What an earlier post that was cut off left unknown. */
+  unsure: string | null;
   post: (comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
   /** Keeps the drafts without taking the focus out of the sheet. */
@@ -1672,6 +1686,7 @@ function PostFoot({
           comments={sendable}
           settles={settles}
           older={drafts.length - sendable.length}
+          unsure={unsure}
           post={post}
           onPosted={(gone, settled) => {
             setDrafts(drafts.filter((d) => !gone.includes(d)));
