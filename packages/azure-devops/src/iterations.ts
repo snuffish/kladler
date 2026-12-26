@@ -46,6 +46,21 @@ const authorOf = (it: Json) =>
 /** When it was pushed (ISO); null when Azure DevOps doesn't say. */
 const createdOf = (it: Json) => (typeof it.createdDate === "string" ? it.createdDate : null);
 
+/** The pull request's pushes, oldest first, without their commits and files. */
+export async function pushesOf(ref: PullRef, auth: string, fetcher: typeof fetch) {
+  return (await listIterations(ref, auth, fetcher)).flatMap((it) =>
+    typeof it.id === "number" ? [{ id: it.id, head: headOf(it), by: authorOf(it), at: createdOf(it) }] : [],
+  );
+}
+
+/** Every commit the pull request has at a push, also those of the pushes before it. */
+export async function commitsAt(ref: PullRef, iteration: number, auth: string, fetcher: typeof fetch) {
+  const url = `${pullUrl(ref)}/iterations/${iteration}/commits?api-version=7.1`;
+  return list(await getJson(url, auth, fetcher), "value")
+    .filter((c) => typeof c.commitId === "string")
+    .map((c) => ({ id: String(c.commitId), message: subjectOf(c.comment) }));
+}
+
 /**
  * The pushes since the commit `since`, as a range up to the latest, with who made that one and when; the latest alone
  * when no push was at `since`. Null while the latest isn't at `head`, where the inbox has the pull request.
@@ -57,9 +72,7 @@ export async function pushesSince(
   auth: string,
   fetcher: typeof fetch,
 ): Promise<{ range: PushRange; by: string | null; at: string | null } | null> {
-  const pushes = (await listIterations(ref, auth, fetcher)).flatMap((it) =>
-    typeof it.id === "number" ? [{ id: it.id, head: headOf(it), by: authorOf(it), at: createdOf(it) }] : [],
-  );
+  const pushes = await pushesOf(ref, auth, fetcher);
   const last = pushes.at(-1);
   if (last?.head !== head) return null;
   const from = pushes.findLast((p) => p.head === since)?.id ?? last.id - 1;

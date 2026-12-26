@@ -2818,7 +2818,9 @@ describe("the pull request inbox", () => {
     fireEvent.click(within(sheet).getByRole("radio", { name: /^ApproveThe changes/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 thread and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(post).toHaveBeenCalledWith(expect.anything(), [], [{ thread: 2, status: "fixed" }], "approve");
+    expect(post).toHaveBeenCalledWith(expect.anything(), [], [{ thread: 2, status: "fixed" }], "approve", {
+      read: "abc",
+    });
     fireEvent.click(screen.getByRole("tab", { name: "Threads · 1" }));
     expect(screen.getByRole("region", { name: "Threads tab" }).textContent).not.toContain("Resolved when you post.");
   });
@@ -3441,7 +3443,7 @@ describe("the pull request inbox", () => {
     const sheet = await screen.findByRole("dialog", { name: "Finish review of !1" });
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post your vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(post).toHaveBeenCalledWith(expect.anything(), [], [], "wait");
+    expect(post).toHaveBeenCalledWith(expect.anything(), [], [], "wait", { read: "abc" });
     // The button itself picks no vote for you, and nor does ⇧⌘↵.
     fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
     const again = await screen.findByRole("dialog", { name: "Finish review of !1" });
@@ -4389,23 +4391,22 @@ describe("posting a review", () => {
     return screen.findByRole("dialog", { name: "Finish review of !1" });
   };
 
-  it("sends this push's drafts with the vote you pick, none picked for you, and drops them once posted", async () => {
+  it("sends the drafts with the vote you pick, none picked for you, and drops them once posted", async () => {
     saved([
       { line: 3, text: "Log the retry", head: "abc" },
       { line: 9, text: "Written before the push", head: "old" },
     ]);
     const post = vi.fn((..._: unknown[]) =>
-      Promise.resolve<PostOutcome>({ posted: 1, settled: 0, error: null, unsure: false }),
+      Promise.resolve<PostOutcome>({ posted: 2, settled: 0, error: null, unsure: false }),
     );
     const sheet = await open(post);
-    expect(sheet.textContent).toContain("1 comment goes to Azure DevOps as threads on their lines, then your vote.");
-    expect(sheet.textContent).toContain("1 other draft stays, above the files.");
+    expect(sheet.textContent).toContain("2 comments go to Azure DevOps as threads on their lines, then your vote.");
     expect(
       within(sheet)
         .getAllByRole("radio")
         .some((r) => r.getAttribute("aria-checked") === "true"),
     ).toBe(false);
-    const send = within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ });
+    const send = within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ });
     expect((send as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
@@ -4413,15 +4414,71 @@ describe("posting a review", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).toHaveBeenCalledWith(
       { organization: "contoso", repositoryId: "r-web-shop", id: 1 },
-      [{ path: "src/pay.ts", line: 3, removed: false, text: "Log the retry" }],
+      [
+        { path: "src/pay.ts", line: 3, removed: false, text: "Log the retry", head: "abc" },
+        { path: "src/pay.ts", line: 9, removed: false, text: "Written before the push", head: "old" },
+      ],
       [],
       "wait",
+      { read: "abc" },
     );
-    expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toEqual([
-      { path: "src/pay.ts", line: 9, removed: false, text: "Written before the push", head: "old" },
-    ]);
-    // The foot counts what Finish review sends, as its button does: the older draft waits above the files.
+    expect(JSON.parse(localStorage.getItem("kladler.pullDrafts") ?? "{}")[key]).toBeUndefined();
     expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+  });
+
+  /** What Post answers when someone pushed: the first comment moved, the second one's line changed. */
+  const newer: PostOutcome = {
+    ...{ posted: 0, settled: 0, error: null, unsure: false },
+    newer: {
+      head: "def",
+      by: "Anna L.",
+      commits: ["Skip invoices that are paid"],
+      range: { from: 1, to: 2 },
+      landings: [{ path: "src/pay.ts", line: 14 }, null],
+    },
+  };
+  const twoDrafts = () =>
+    saved([
+      { line: 3, text: "Log the retry", head: "abc" },
+      { line: 4, text: "Make it a setting", head: "abc" },
+    ]);
+
+  it("stops once when someone pushed, shows where each comment goes, and sends them on the next Post", async () => {
+    twoDrafts();
+    const post = vi
+      .fn((..._: unknown[]) => Promise.resolve<PostOutcome>({ posted: 2, settled: 0, error: null, unsure: false }))
+      .mockResolvedValueOnce(newer);
+    const sheet = await open(post);
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
+    expect((await within(sheet).findByRole("alert")).textContent).toBe(
+      "Nothing was posted yet. Anna L. pushed 1 commit while you reviewed: “Skip invoices that are paid”. Your vote, Wait for author, would count for it too.",
+    );
+    const list = within(sheet).getByRole("list", { name: "Where your 2 comments go now" });
+    expect(within(list).getByText("src/pay.ts:3 → 14")).toBeTruthy();
+    expect(list.textContent).toContain("src/pay.ts:4 · line changed");
+    expect(sheet.textContent).toContain("The comment on the changed line goes on the version you read");
+    expect(within(sheet).queryByRole("radio")).toBeNull();
+    expect(screen.getByText("Your review: 2 comments drafted")).toBeTruthy();
+
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(post.mock.calls.map((c) => c[4])).toEqual([{ read: "abc" }, { read: "abc", seen: "def" }]);
+    expect(post.mock.calls[1]?.slice(1, 4)).toEqual(post.mock.calls[0]?.slice(1, 4));
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+  });
+
+  it("shows what was pushed on S, and keeps the comments", async () => {
+    twoDrafts();
+    const sheet = await open(() => Promise.resolve(newer));
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Approve with/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
+    const see = await within(sheet).findByRole("button", { name: /^See what changed/ });
+    expect(document.activeElement).toBe(see);
+    fireEvent.keyDown(see, { key: "s" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText(/1 → 2/)).toBeTruthy();
+    expect(screen.getByText("Your review: 2 comments drafted")).toBeTruthy();
   });
 
   it("posts a stored draft on a range from its first line to its last, beside ones on a line and on a word", async () => {
@@ -4444,9 +4501,9 @@ describe("posting a review", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post 3 comments and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post.mock.calls[0]?.[1]).toEqual([
-      { path: "src/pay.ts", line: 3, removed: false, text: "On one line" },
-      { path: "src/pay.ts", line: 1, end: 3, removed: false, text: "On a range" },
-      { path: "src/pay.ts", line: 3, removed: false, text: "On a word", part: { from: 2, to: 5 } },
+      { path: "src/pay.ts", line: 3, removed: false, text: "On one line", head: "abc" },
+      { path: "src/pay.ts", line: 1, end: 3, removed: false, text: "On a range", head: "abc" },
+      { path: "src/pay.ts", line: 3, removed: false, text: "On a word", part: { from: 2, to: 5 }, head: "abc" },
     ]);
   });
 
@@ -4491,9 +4548,10 @@ describe("posting a review", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).toHaveBeenLastCalledWith(
       expect.anything(),
-      [{ path: "src/pay.ts", line: 4, removed: false, text: "Second" }],
+      [{ path: "src/pay.ts", line: 4, removed: false, text: "Second", head: "abc" }],
       [],
       "suggestions",
+      { read: "abc" },
     );
   });
 
@@ -4559,6 +4617,7 @@ describe("posting a review", () => {
       [{ path: "", line: 0, removed: false, text: "To keep the old one stable.", thread: 41 }],
       [],
       "approve",
+      { read: "abc" },
     );
     expect(within(talk).queryByText("To keep the old one stable.")).toBeNull();
   });

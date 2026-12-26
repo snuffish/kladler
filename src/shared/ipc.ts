@@ -27,6 +27,7 @@ import type {
   Moved,
   NewComment,
   NewTasks,
+  PostAt,
   PostComment,
   PostOutcome,
   PostReply,
@@ -982,13 +983,15 @@ export type PullsBridge = {
   /**
    * Posts your review of a pull request in the inbox (slice 3, T3): each comment as a thread on its line, then the
    * threads you resolved or marked won't fix (TT2), then the vote. Resolves with how many comments and states went out
-   * and why it stopped if it did; rejects when nothing was tried.
+   * and why it stopped if it did; rejects when nothing was tried. `at.read` is the push the window shows. When there is
+   * a newer one, nothing goes out and the outcome tells of it (`newer`), until `at.seen` names that one.
    */
   post(
     pull: Pick<Pull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
     settles: PostSettle[],
     vote: PostVote,
+    at: PostAt,
   ): Promise<PostOutcome>;
   /**
    * What of the reviews you posted is in Azure DevOps while the window may still have it as drafts: a quit or a crash
