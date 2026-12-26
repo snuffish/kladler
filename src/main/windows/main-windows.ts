@@ -304,8 +304,9 @@ export async function serveDrawingRequest(
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Content-Security-Policy": DRAWING_CSP,
-        // The keyboard is for a drawing the user pressed or went to with Tab, not for one that asks for it.
-        "Permissions-Policy": "focus-without-user-activation=()",
+        // The keyboard is for a drawing the user pressed or went to with Tab, not for one that asks for it. And only the
+        // user scrolls what is around it.
+        "Permissions-Policy": "focus-without-user-activation=(), vertical-scroll=()",
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -696,8 +697,9 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
         // A hidden or minimised window keeps its timers and socket at full speed, so the app is current
         // the moment it is shown again.
         backgroundThrottling: false,
-        // Chromium has the rule that keeps a drawing from taking the keyboard, but not yet switched on.
-        enableBlinkFeatures: "BlockingFocusWithoutUserActivation",
+        // Chromium has the rules that keep a drawing from taking the keyboard and from scrolling the stage, but not yet
+        // switched on. The second is one of its `ExperimentalPolicies`.
+        enableBlinkFeatures: "BlockingFocusWithoutUserActivation,ExperimentalPolicies",
       },
     });
     w.once("ready-to-show", () => w.show());

@@ -2844,6 +2844,9 @@ button.kd-surf-asks:focus-visible {
   height: auto;
   fill: var(--fg);
 }
+.kd-surf-sandbox-place {
+  position: relative;
+}
 .kd-surf-sandbox {
   display: block;
   width: 100%;

@@ -622,6 +622,25 @@ describe("SurfaceController & SurfaceFeature", () => {
     expect(patchRes.patch?.surfaceId).toBe("ci-status");
   });
 
+  it("shows in its example with code how many wait, also with the most trucks", async () => {
+    const { SURFACE_PROMPT_EXAMPLES } = await import("../src/surfaces/prompt.js");
+    const [, script = ""] = /<script>(.*)<\/script>/s.exec(SURFACE_PROMPT_EXAMPLES.code) ?? [];
+    const [, max = ""] = /max="(\d+)"/.exec(SURFACE_PROMPT_EXAMPLES.code) ?? [];
+    const hours = { innerHTML: "" };
+    new Function("trucks", "rate", "hours", script)({ value: max, max }, {}, hours);
+    const bars = [...hours.innerHTML.matchAll(/<rect [^>]*y="([\d.]+)"[^>]*height="([\d.]+)"/g)];
+    const tall = bars.map(([, , height]) => Number(height));
+    expect(tall).toHaveLength(8);
+    for (const [i, height] of tall.entries()) expect(height).toBeGreaterThan(tall[i - 1] ?? 0);
+    // In the picture, with room for the number over it.
+    for (const [, y] of bars) expect(Number(y)).toBeGreaterThan(20);
+    expect(hours.innerHTML).toContain(">224</text>");
+  });
+
+  it("tells Claude that it hears nothing of a drawing's mistakes until the user asks it to fix them", () => {
+    expect(CODE_DRAWING_PROMPT).toContain("you hear of it only if they press Ask Claude to fix it");
+  });
+
   it("attributes subagent surface calls via SessionHub and cancels waiting surfaces when the subagent completes", async () => {
     const { SessionHub } = await import("../src/index.js");
     const hub = new SessionHub({

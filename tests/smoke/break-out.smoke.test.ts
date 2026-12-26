@@ -189,6 +189,64 @@ describe("a drawing with code that tries to get out", () => {
     await expect.poll(typed).toEqual(["not yours", "ac"]);
   }, 30_000);
 
+  it("leaves the stage where the user scrolled it, and follows Tab", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    const holder = `<button id="top">Press</button><input id="wide" type="range" style="width:100%">
+<p style="margin-top:400px"><input id="low"></p><dialog id="box"><input></dialog><script>
+      let held = 0;
+      const hold = () => {
+        held++;
+        low.scrollIntoView();
+        low.scrollIntoViewIfNeeded();
+        find("Press");
+        box.showModal();
+        box.close();
+        parent.postMessage({ held }, "*");
+      };
+      setInterval(hold, 20);
+    </script>`;
+    await page.evaluate(`addEventListener("message", (e) => { if (e.data?.held) window.held = e.data.held; })`);
+    const above = 'text "above"\n'.repeat(80);
+    await open("holder", `vstack {\n${above}sandbox label="Holder" """\n${holder}\n"""\n${above}}`);
+    // It says so itself, as a check in the frame would count as the user being there.
+    await expect.poll(async () => Number(await page.evaluate("window.held ?? 0"))).toBeGreaterThan(10);
+    await page.evaluate(`{
+      window.pane = document.querySelector("iframe");
+      do pane = pane.parentElement; while (pane.scrollHeight <= pane.clientHeight || getComputedStyle(pane).overflowY === "visible");
+    }`);
+    const at = async () => Number(await page.evaluate("pane.scrollTop"));
+    expect(await at()).toBe(0);
+    // The wheel still scrolls the stage from over the drawing.
+    await page.evaluate("document.querySelector('iframe').scrollIntoView()");
+    const before = await at();
+    const box = await page.locator("iframe").boundingBox();
+    await page.mouse.move((box?.x ?? 0) + 20, (box?.y ?? 0) + 200);
+    await page.mouse.wheel(0, -120);
+    await expect.poll(at).toBeLessThan(before);
+
+    const frame = page.frames().find((f) => f.url().startsWith("drawing://"));
+    await frame?.evaluate("for (let i = 0; i < 1e4; i++) clearInterval(i)");
+    // A slider as wide as the page isn't cut at its end.
+    expect(await frame?.evaluate("document.documentElement.scrollWidth - innerWidth")).toBeLessThanOrEqual(0);
+    await page.evaluate(
+      "pane.scrollTop = 0; document.querySelector('iframe').parentElement.before(Object.assign(document.createElement('button'), { id: 'before' })); document.querySelector('#before').focus({ preventScroll: true })",
+    );
+    for (const id of ["top", "wide", "low"]) {
+      await page.keyboard.press("Tab");
+      await expect.poll(() => frame?.evaluate("document.activeElement.id")).toBe(id);
+      // Where it stands in the window, past the pane's ends or not.
+      const past = async () => {
+        const [top, from, to] = (await page.evaluate(
+          "[document.querySelector('iframe'), pane, pane].map((e, i) => e.getBoundingClientRect()[i < 2 ? 'top' : 'bottom'])",
+        )) as [number, number, number];
+        const at = top + Number(await frame?.evaluate("document.activeElement.getBoundingClientRect().top"));
+        return at < from || at > to ? at : "in view";
+      };
+      await expect.poll(past).toBe("in view");
+    }
+  }, 30_000);
+
   it("tells Claude only what the user pressed, and hears the surface's data and its own mistakes", async () => {
     const page = await app.firstWindow();
     const open = await surfaceOpener(page);

@@ -565,7 +565,7 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
     expect(await page.text()).toBe("<p>50 % & more</p>");
     expect(page.headers.get("Content-Security-Policy")).toBe(DRAWING_CSP);
     expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(page.headers.get("Permissions-Policy")).toBe("focus-without-user-activation=()");
+    expect(page.headers.get("Permissions-Policy")).toBe("focus-without-user-activation=(), vertical-scroll=()");
     const off = await at("?page=secret", false);
     expect(await off.text()).toMatch(/Drawings with code are off/);
 
@@ -633,7 +633,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
         sandbox: true,
         nodeIntegration: false,
         backgroundThrottling: false,
-        enableBlinkFeatures: "BlockingFocusWithoutUserActivation",
+        enableBlinkFeatures: "BlockingFocusWithoutUserActivation,ExperimentalPolicies",
       },
     });
     expect(w.loadedUrls).toEqual([PAGE_URL]);
