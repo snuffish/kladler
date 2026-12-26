@@ -121,9 +121,10 @@ describe("a drawing with code that tries to get out", () => {
       blob: `location.href = URL.createObjectURL(new Blob([${next}], { type: "text/html" }))`,
     };
     for (const [id, way] of Object.entries(ways)) {
-      const go = `<button id="go">Go</button><script>document.getElementById("go").onclick = () => { ${way} }</script>`;
-      const drawing = await open(id, `sandbox label="${id}" """\n${go}\n"""`);
-      await drawing.locator("#go").click();
+      const go = `<button id="go">${id}</button><script>document.getElementById("go").onclick = () => { ${way} }</script>`;
+      // The same surface each time: the stage keeps the drawings of others.
+      const drawing = await open("leaving", `sandbox label="Leaving" """\n${go}\n"""`);
+      await drawing.getByText(id, { exact: true }).click();
       await page.waitForTimeout(500);
       const at = page.frames().map((f) => f.url());
       expect(at).toHaveLength(2);
@@ -229,6 +230,37 @@ setTimeout(() => missing(), 0);
     await open("talker", body, { vans: 4 });
     await expect.poll(() => drawing.locator("#vans").textContent()).toBe("4");
     expect(await frame?.evaluate("tries.length")).toBe(5);
+  }, 30_000);
+
+  it("is as the user left it after the stage was hidden or another surface was shown", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    const drawing = await open(
+      "trucks",
+      `sandbox label="Trucks" """
+<input id="trucks" type="range" min="1" max="20" value="8">
+<div id="log" style="height:80px;overflow:auto"><p style="height:400px">Log</p></div>
+"""`,
+    );
+    const trucks = drawing.locator("#trucks");
+    const log = drawing.locator("#log");
+    await trucks.press("End");
+    await log.evaluate("log.scrollTop = 120");
+    const tall = () => page.evaluate("document.querySelector('iframe').offsetHeight");
+    const before = await tall();
+    const isKept = async () => {
+      await trucks.waitFor();
+      expect(await trucks.inputValue()).toBe("20");
+      expect(await log.evaluate("log.scrollTop")).toBe(120);
+      await expect.poll(tall).toBe(before);
+    };
+    await page.getByRole("button", { name: /^Hide stage/ }).click();
+    await page.getByRole("button", { name: /^Show stage/ }).click();
+    await isKept();
+    await open("words", 'text "Beside it"');
+    await page.getByText("Beside it").waitFor();
+    await page.getByRole("tab").first().click();
+    await isKept();
   }, 30_000);
 
   it("is ended when it runs away, alone, while the window goes on", async () => {

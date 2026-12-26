@@ -16,6 +16,7 @@ import type { HostActionVerb } from "../surface/primitives.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { onSurfaceCommand } from "../surface/surface-commands.js";
+import { useHeldSurfaces } from "./held-surfaces.js";
 import { dispatchHostAction, type HostActionHandlers } from "./host-actions.js";
 import {
   STREAMING_TAB_ID,
@@ -47,6 +48,8 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   onMaximize?: () => void;
   /** Optional close callback when the user hides the stage pane. */
   onClose?: () => void;
+  /** The user has hidden the stage, which is in the page only for the drawings it holds. */
+  away?: boolean;
 };
 
 function formatAsker(item: SurfaceSnapshotItem): string {
@@ -187,6 +190,7 @@ export function StageTools({
 
 function ActiveStageSurface({
   active,
+  shown,
   drafts,
   patching,
   pendingAction,
@@ -203,6 +207,8 @@ function ActiveStageSurface({
   onClose,
 }: {
   active: SurfaceSnapshotItem;
+  /** Whether it is the one on show, which the palette and the command line act on. */
+  shown: boolean;
   drafts: SurfaceStore["drafts"];
   patching: boolean;
   pendingAction?: string | undefined;
@@ -221,14 +227,13 @@ function ActiveStageSurface({
   const activity = surfaceActivityLabel(pendingAction, patching);
   return (
     <SurfaceRenderer
-      key={active.id}
       surface={active.surface}
       data={active.data}
       previousSurface={active.previousSurface ?? null}
       previousData={active.previousData}
       previousReply={active.previousReply ?? null}
       drafts={drafts}
-      commandSessionId={sessionId ?? null}
+      commandSessionId={shown ? (sessionId ?? null) : undefined}
       onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
       onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
       onHostAction={onHostAction}
@@ -298,6 +303,7 @@ function PinnedSurfaceDock({
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
 }) {
   const activity = surfaceActivityLabel(pendingAction, patching);
+  const held = useHeldSurfaces(pinned, activePinned.id);
   return (
     <section ref={dockRef} className="kd-stage-dock" aria-label="Pinned surface">
       <div className="kd-stage-dock-header">
@@ -354,18 +360,21 @@ function PinnedSurfaceDock({
               </div>
             )}
             <div className="kd-stage-dock-body">
-              <SurfaceRenderer
-                key={activePinned.id}
-                surface={activePinned.surface}
-                data={activePinned.data}
-                previousSurface={activePinned.previousSurface ?? null}
-                previousData={activePinned.previousData}
-                previousReply={activePinned.previousReply ?? null}
-                drafts={drafts}
-                onReply={(reply, dslText) => onReply(activePinned.id, reply, dslText)}
-                onAction={(name, payload, ui) => onAction(activePinned.id, name, payload, ui)}
-                onHostAction={onHostAction}
-              />
+              {held.map((item) => (
+                <div key={item.id} className="kd-stage-held" hidden={item !== activePinned}>
+                  <SurfaceRenderer
+                    surface={item.surface}
+                    data={item.data}
+                    previousSurface={item.previousSurface ?? null}
+                    previousData={item.previousData}
+                    previousReply={item.previousReply ?? null}
+                    drafts={drafts}
+                    onReply={(reply, dslText) => onReply(item.id, reply, dslText)}
+                    onAction={(name, payload, ui) => onAction(item.id, name, payload, ui)}
+                    onHostAction={onHostAction}
+                  />
+                </div>
+              ))}
             </div>
           </>
         )}
@@ -495,6 +504,7 @@ export function SurfaceStage({
   maximized = false,
   onMaximize,
   onClose,
+  away = false,
 }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -518,6 +528,8 @@ export function SurfaceStage({
 
   const { stageStreaming, viewingStreaming, active, activePinned, hasPrimary, docked } = resolveStageContent(snap);
   const splitWithDock = docked && !dockCollapsed;
+  const showing = hasPrimary ? active : activePinned;
+  const held = useHeldSurfaces(hasPrimary ? snap.stage : snap.pinned, showing?.id ?? null);
   useHandoffScrollPreserve(
     stageRef,
     primaryRef,
@@ -559,47 +571,32 @@ export function SurfaceStage({
       )}
 
       <div ref={primaryRef} className="kd-stage-primary" tabIndex={-1}>
-        {viewingStreaming && stageStreaming ? (
+        {viewingStreaming && stageStreaming && (
           <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
-        ) : active ? (
-          <ActiveStageSurface
-            active={active}
-            drafts={store.drafts}
-            patching={snap.patchingIds.has(active.id)}
-            pendingAction={snap.pendingActions.get(active.id)}
-            pinned={false}
-            sessionId={sessionId}
-            cwd={cwd}
-            onReopen={onReopen}
-            onReply={onReply}
-            onAction={onAction}
-            onHostAction={onHostAction}
-            onTogglePin={() => store.pin(active.id)}
-            maximized={maximized}
-            onMaximize={onMaximize}
-            onClose={onClose}
-          />
-        ) : activePinned ? (
-          <ActiveStageSurface
-            active={activePinned}
-            drafts={store.drafts}
-            patching={snap.patchingIds.has(activePinned.id)}
-            pendingAction={snap.pendingActions.get(activePinned.id)}
-            pinned
-            sessionId={sessionId}
-            cwd={cwd}
-            onReopen={onReopen}
-            onReply={onReply}
-            onAction={onAction}
-            onHostAction={onHostAction}
-            onTogglePin={() => store.unpin(activePinned.id)}
-            maximized={maximized}
-            onMaximize={onMaximize}
-            onClose={onClose}
-          />
-        ) : (
-          <EmptyStage last={snap.history[0]} onClose={onClose} />
         )}
+        {held.map((item) => (
+          <div key={item.id} className="kd-stage-held" hidden={item !== showing}>
+            <ActiveStageSurface
+              active={item}
+              shown={item === showing && !away}
+              drafts={store.drafts}
+              patching={snap.patchingIds.has(item.id)}
+              pendingAction={snap.pendingActions.get(item.id)}
+              pinned={!hasPrimary}
+              sessionId={sessionId}
+              cwd={cwd}
+              onReopen={onReopen}
+              onReply={onReply}
+              onAction={onAction}
+              onHostAction={onHostAction}
+              onTogglePin={() => (hasPrimary ? store.pin(item.id) : store.unpin(item.id))}
+              maximized={maximized}
+              onMaximize={onMaximize}
+              onClose={onClose}
+            />
+          </div>
+        ))}
+        {!hasPrimary && !activePinned && <EmptyStage last={snap.history[0]} onClose={onClose} />}
       </div>
 
       {splitWithDock && (

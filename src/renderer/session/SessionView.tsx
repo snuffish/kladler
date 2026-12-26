@@ -22,6 +22,7 @@ import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWo
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
+import { holdsCode } from "./held-surfaces.js";
 import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
@@ -145,6 +146,8 @@ export function SessionView({
     surfaceSnap.pinned.length > 0 ||
     surfaceSnap.streaming !== null;
   const showStage = hasStageContent && !stageHidden;
+  // A drawing with code would start over if its frame left the page, so a hidden stage that has one stays, unseen.
+  const holdsStage = hasStageContent && [...surfaceSnap.stage, ...surfaceSnap.pinned].some(holdsCode);
   // Over the chat, which stays mounted: a half-written message is still there on Restore.
   const maximized = showStage && stageMaximized;
   const toggleMaximized = useCallback(() => setStageMaximized((prev) => !prev), []);
@@ -369,9 +372,9 @@ export function SessionView({
                 </SurfaceLinksContext.Provider>
               </div>
 
-              {showStage && (
+              {(showStage || holdsStage) && (
                 <>
-                  {!maximized && (
+                  {showStage && !maximized && (
                     <Divider
                       {...stageSize}
                       className="kd-session-splitter"
@@ -384,7 +387,7 @@ export function SessionView({
                   )}
                   <div
                     ref={stagePaneRef}
-                    className="kd-session-stage-pane"
+                    {...(showStage ? { className: "kd-session-stage-pane" } : { hidden: true })}
                     tabIndex={-1}
                     data-maximized={maximized || undefined}
                   >
@@ -408,6 +411,7 @@ export function SessionView({
                         maximized={maximized}
                         onMaximize={toggleMaximized}
                         onClose={() => setStageHidden(true)}
+                        away={!showStage}
                       />
                     )}
                   </div>

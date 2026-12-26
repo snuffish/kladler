@@ -138,7 +138,10 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
 - **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, and 10 seconds on end of keeping a processor core
   busy. MoonVane ends a drawing that goes past the last two, says so in its place and offers Start again.
 
-A page starts over when its text changes, and not when anything else in the surface does.
+A page starts over when its text changes, and not when anything else in the surface does. Hiding the stage or looking at
+another surface leaves it as it was: the stage keeps the last four surfaces with a `sandbox` that were shown in the page,
+unseen, and the dock does the same with its own. It starts over when its surface is older than that, when it moves between
+the stage and the dock, or when its dock is collapsed.
 
 ## Actions and expressions
 
