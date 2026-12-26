@@ -234,7 +234,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
     else if (text.startsWith("run ") && !hooks.PreToolUse) appendFileSync("told", '"as its mode says"\\n'), done();
     else if (text.startsWith("run ")) hook("PreToolUse", { tool_name: "Bash", tool_input: { command: text.slice(4) }, tool_use_id: "t1" });
-    else if (text === "compacted") hook("PostCompact", { trigger: "auto", compact_summary: "" });
+    else if (text === "compacted" || text === "compacted-manual") hook("PostCompact", { trigger: text === "compacted" ? "auto" : "manual", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
   }
 });
@@ -314,16 +314,38 @@ describe("a plan session's automatic compact", () => {
     expect(await s.turn("auto")).toEqual({});
     expect(s.compactCards()).toHaveLength(1);
     expect(s.openCompactCards()).toEqual([]);
+    expect(s.posted).toContainEqual({
+      type: "card-closed",
+      id: s.compactCards()[0],
+      outcome: { cancelled: "Claude Code compacted by itself" },
+    });
     await s.stop();
   }, 20_000);
 
-  it("closes its card when Claude Code compacts anyway", async () => {
+  it("closes its card when Claude Code compacts anyway, distinguishing auto vs manual compact", async () => {
     const s = sessionOn(OBEDIENT_CLI);
     s.fromMain({ type: "plan" });
     await s.turn("auto");
     await s.turn("compacted");
     expect(s.openCompactCards()).toEqual([]);
+    expect(s.posted).toContainEqual({
+      type: "card-closed",
+      id: s.compactCards()[0],
+      outcome: { cancelled: "Claude Code compacted by itself" },
+    });
     await s.stop();
+
+    const m = sessionOn(OBEDIENT_CLI);
+    m.fromMain({ type: "plan" });
+    await m.turn("auto");
+    await m.turn("compacted-manual");
+    expect(m.openCompactCards()).toEqual([]);
+    expect(m.posted).toContainEqual({
+      type: "card-closed",
+      id: m.compactCards()[0],
+      outcome: { cancelled: "Compacted manually" },
+    });
+    await m.stop();
   }, 20_000);
 
   it("is never held when the user asked for it, nor in a session that runs no plan", async () => {

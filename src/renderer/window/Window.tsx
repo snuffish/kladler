@@ -155,6 +155,8 @@ export interface WorkspaceEntry {
   focus: SessionEntry;
   /** Its place among the pinned ones, lowest first; absent while it isn't pinned. */
   pinned?: number;
+  /** The row of the cloud session it goes on from, which it stands right under, and what it is called there. */
+  under?: { row: string; name: string };
 }
 
 interface WindowProps {

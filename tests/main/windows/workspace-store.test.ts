@@ -96,7 +96,7 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
     onSaveError: (err) => saveErrors.push(err),
     onError: (what, err) => {
       errors.push({ what, err });
-      return `${what}: ${err instanceof Error ? err.message : String(err)}`;
+      return `e${errors.length}`;
     },
   });
 
@@ -353,7 +353,9 @@ describe("WorkspaceStore", () => {
       expect(changes).toEqual([]);
       expect(renameSpy).not.toHaveBeenCalled();
       expect(readFileSync(file, "utf8")).toBe(content);
-      expect(await failures).toEqual([expect.stringMatching(pattern)]);
+      expect(await failures).toEqual([
+        { session: null, what: expect.any(String), why: expect.stringMatching(pattern), id: "e1" },
+      ]);
     }
   });
 
@@ -383,7 +385,9 @@ describe("WorkspaceStore", () => {
       expect(first).toBe("1");
       expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
       for (const f of forked) f.proc.ready();
-      expect(await failures).toEqual([expect.stringMatching(pattern)]);
+      expect(await failures).toEqual([
+        { session: null, what: expect.any(String), why: expect.stringMatching(pattern), id: "e1" },
+      ]);
       await store.flushed();
     }
   });
@@ -420,7 +424,7 @@ describe("WorkspaceStore", () => {
     fail.forked[1]?.proc.ready();
 
     const list = await resFail.failures;
-    expect(list).toEqual([expect.stringContaining(`Resuming the session in ${projectA}`)]);
+    expect(list).toMatchObject([{ session: "1", what: `Resuming the session in ${projectA}`, id: "e1" }]);
     expect(fail.sessions.list()).toMatchObject([
       { id: "1", cwd: projectA, state: "stopped" },
       { id: "2", cwd: projectA, state: "running" },
