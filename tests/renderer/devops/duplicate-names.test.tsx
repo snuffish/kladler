@@ -64,7 +64,9 @@ describe("duplicate display names in @ mentions and Split", () => {
     expect(ambiguousMentionsIn("Ask @Anna Lind", people, picked)).toEqual([]);
     // Without a pick, a sole matching person already on the item wins.
     const own = new Set([ANNA_SHOP.id]);
-    expect(mentionsIn("Ask @Anna Lind", people, undefined, own)).toEqual([{ id: ANNA_SHOP.id, name: "Anna Lind", at: 4 }]);
+    expect(mentionsIn("Ask @Anna Lind", people, undefined, own)).toEqual([
+      { id: ANNA_SHOP.id, name: "Anna Lind", at: 4 },
+    ]);
   });
 
   it("shows both colliding teammates with email in @ mentions, confirms the picked address, and explains unpicked ambiguity", async () => {
@@ -148,9 +150,7 @@ describe("duplicate display names in @ mentions and Split", () => {
     fireEvent.change(box, { target: { value: "Ask @Anna Lind" } });
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
     const dialog = await screen.findByRole("dialog");
-    await waitFor(() =>
-      expect(dialog.textContent).toContain("@Anna Lind matches 2 people — pick one from the @ list"),
-    );
+    await waitFor(() => expect(dialog.textContent).toContain("@Anna Lind matches 2 people — pick one from the @ list"));
   });
 
   it("shows email only for colliding names in the Split assignee picker", async () => {
