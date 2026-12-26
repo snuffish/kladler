@@ -226,7 +226,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Hand off", SESSION),
     ...click("Hand off", ".kd-session-menu"),
   ],
-  "ask-an-earlier-phase": [...click("Ask phase…"), inside(".kd-phase-ask")],
+  "ask-an-earlier-phase": [...click("Ask phase…"), ...click("Ask earlier session"), inside(".kd-phase-ask")],
   "start-again-from-a-handoff": [...click("Start again from this handoff")],
   "plans-in-history": [...click("Plans", HISTORY)],
   coordinate: [...click("Coordinate…")],

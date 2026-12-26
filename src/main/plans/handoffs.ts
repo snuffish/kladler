@@ -25,10 +25,11 @@ import { lastTestRun, openPull } from "./phase-checks.js";
 export type WrittenHandoff = Handoff & { file: string };
 
 /**
- * Where a session started from (plan M4, HO1d): the handoff's file, the phase that wrote it, about how many tokens it
- * is, the Claude Code session it came from, and when the new session started from it (ms since the epoch).
+ * Where a session started from (plan M4, HO1d): the handoff's file, the phase that wrote it (null outside a plan,
+ * PL13), about how many tokens it is, the Claude Code session it came from, and when the new session started from it
+ * (ms since the epoch).
  */
-export type HandoffLink = { file: string; phase: number; tokens: number; from: string; at: number };
+export type HandoffLink = { file: string; phase: number | null; tokens: number; from: string; at: number };
 
 /** What follows a phase's end (plan HO4b), as the page hears it on `phase:next`. */
 export type PhaseNext =
@@ -144,10 +145,27 @@ async function writeExclusive(folder: string, from: number, to: number, markdown
   }
 }
 
+/** Writes a standalone (non-plan) handoff to `handoff-1.md`, `handoff-2.md`, … without overwriting an existing one. */
+async function writeStandaloneExclusive(folder: string, markdown: string): Promise<string> {
+  const existing = (await readdir(folder))
+    .map((f) => /^handoff-(\d+)\.md$/.exec(f)?.[1])
+    .filter((n) => n !== undefined)
+    .map(Number);
+  for (let n = Math.max(0, ...existing) + 1; ; n += 1) {
+    const file = join(folder, `handoff-${n}.md`);
+    try {
+      await writeFile(file, markdown, { flag: "wx" });
+      return file;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    }
+  }
+}
+
 /**
- * Saves a handoff in `docs/handoffs/<title as a slug>/<from>-to-<to>.md` at the root of `cwd`'s repository, using the
- * plan's `phases` when given or the next after any already there, and reads the file back. Rejects for a folder outside
- * git: there is nowhere to keep it.
+ * Saves a handoff in `docs/handoffs/<title as a slug>/` at the root of `cwd`'s repository: `<from>-to-<to>.md` for a
+ * plan phase when `phases` is given, or `handoff-N.md` without phase numbers outside a plan (PL13). Rejects for a
+ * folder outside git: there is nowhere to keep it.
  */
 export async function saveHandoff(
   cwd: string,
@@ -162,19 +180,15 @@ export async function saveHandoff(
   if (!root) throw new Error(`git can't say which repository ${cwd} is in`);
   const folder = join(root, FOLDER, slug(title, "session"));
   await mkdir(folder, { recursive: true });
-  let from: number;
-  let to: number;
-  if (phases) {
-    ({ from, to } = phases);
-  } else {
-    const ends = (await readdir(folder))
-      .map((f) => /^\d+-to-(\d+)(?:-\d+)?\.md$/.exec(f)?.[1])
-      .filter((n) => n !== undefined);
-    from = Math.max(1, ...ends.map(Number));
-    to = from + 1;
-  }
   await exclude(root, EXCLUDE);
-  const file = await writeExclusive(folder, from, to, handoffMarkdown({ title, from, to, outline, checks }));
+  const file = phases
+    ? await writeExclusive(
+        folder,
+        phases.from,
+        phases.to,
+        handoffMarkdown({ title, from: phases.from, to: phases.to, outline, checks }),
+      )
+    : await writeStandaloneExclusive(folder, handoffMarkdown({ title, from: null, to: null, outline, checks }));
   return { ...readHandoff(await readFile(file, "utf8")), file };
 }
 
@@ -222,15 +236,20 @@ function diffList(
 }
 
 /** Compares Claude's original outline with the current one; null when identical, else what the user added or removed. */
-export function userEditsOf(original: HandoffOutline, current: HandoffOutline): UserHandoffEdits | null {
+export function userEditsOf(original: HandoffOutline, current: HandoffOutline, inPlan = true): UserHandoffEdits | null {
   const added: { section: string; text: string }[] = [];
   const removed: { section: string; text: string }[] = [];
   let changed = false;
 
-  const textSections = [
-    ["goal", "Goal of the plan"],
-    ["done", "Done in this phase"],
-  ] as const;
+  const textSections = inPlan
+    ? ([
+        ["goal", "Goal of the plan"],
+        ["done", "Done in this phase"],
+      ] as const)
+    : ([
+        ["goal", "Goal"],
+        ["done", "Done"],
+      ] as const);
   for (const [key, section] of textSections) {
     const before = normalizeText(original[key]);
     const after = normalizeText(current[key]);
@@ -256,12 +275,18 @@ const formatEntries = (entries: readonly { section: string; text: string }[]) =>
 function handoffMessage(handoff: Handoff, file: string, cwd: string, edits: UserHandoffEdits | null): string {
   const rel = relative(cwd, file);
   const files = handoff.outline.readFirst.map((f) => `- ${f}`).join("\n");
+  const inPlan = handoff.from !== null;
   if (!edits) {
-    const intro = `Go on from the handoff the last phase wrote: read ${rel} first.`;
+    const intro = inPlan
+      ? `Go on from the handoff the last phase wrote: read ${rel} first.`
+      : `Go on from the handoff the earlier session wrote: read ${rel} first.`;
     return files ? `${intro} Then read the files it names:\n\n${files}` : intro;
   }
+  const override = inPlan
+    ? "Wherever the user's edits differ from the plan or the rest of the handoff, follow the user's words — they override both."
+    : "Wherever the user's edits differ from the rest of the handoff, follow the user's words — they override it.";
   const parts = [
-    `Go on from the handoff at ${rel}, which the user edited before starting this session. Read ${rel} first. Wherever the user's edits differ from the plan or the rest of the handoff, follow the user's words — they override both.`,
+    `Go on from the handoff at ${rel}, which the user edited before starting this session. Read ${rel} first. ${override}`,
   ];
   if (edits.added.length > 0) parts.push(`The user added or changed:\n\n${formatEntries(edits.added)}`);
   if (edits.removed.length > 0) parts.push(`The user removed:\n\n${formatEntries(edits.removed)}`);
@@ -300,9 +325,9 @@ export async function startFromHandoff(
 ): Promise<{ id: string; message: string }> {
   const text = await readFile(file, "utf8");
   const handoff = readHandoff(text);
-  const link = { file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() };
+  const link: HandoffLink = { file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() };
   const id = await sessions.start(cwd, mode, null, null, model, link, item);
-  const edits = original ? userEditsOf(original, handoff.outline) : null;
+  const edits = original ? userEditsOf(original, handoff.outline, handoff.from !== null) : null;
   return { id, message: handoffMessage(handoff, file, cwd, edits) };
 }
 

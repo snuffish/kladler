@@ -645,4 +645,31 @@ describe("WorkspaceStore", () => {
       quitAt: null,
     });
   });
+
+  it("persists and reloads standalone handoff links with phase: null and rejects invalid phase values (PL13)", async () => {
+    const standaloneLink = { ...link, file: "/work/b/docs/handoffs/fix/handoff-1.md", phase: null };
+    const { file, store, sessions, forked } = harness();
+    const start = sessions.start("/work/b", null, null, null, null, standaloneLink);
+    forked[0]?.proc.ready();
+    await start;
+    await store.flushed();
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    expect(saved.sessions[0]?.handoff).toEqual(standaloneLink);
+
+    const { store: reloaded, sessions: fresh, forked: freshForked } = harness(file);
+    const restoring = reloaded.restore(fresh, { dir: null, baseDir: tempDir() });
+    await vi.waitFor(() => expect(freshForked).toHaveLength(1));
+    freshForked[0]?.proc.ready();
+    const res = await restoring;
+    expect(await res.failures).toEqual([]);
+    expect(fresh.list()[0]?.handoff).toEqual(standaloneLink);
+
+    writeFileSync(
+      file,
+      JSON.stringify({ ...saved, sessions: [{ ...saved.sessions[0], handoff: { ...standaloneLink, phase: -1 } }] }),
+    );
+    const { store: bad, sessions: badSessions } = harness(file);
+    const badRes = await bad.restore(badSessions, { dir: null, baseDir: tempDir() });
+    expect((await badRes.failures)[0]?.why).toMatch(/handoff is not one/);
+  });
 });

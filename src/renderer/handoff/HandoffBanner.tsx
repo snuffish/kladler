@@ -30,14 +30,20 @@ export function HandoffBanner(props: {
 }) {
   const { link, now, onOpen, onAsk } = props;
   const age = ageOf(now - link.at);
+  const when = age === "now" ? "just now" : `${age} ago`;
   const name = link.file.split(/[\\/]/).at(-1) ?? link.file;
+  const fromText = link.phase === null ? when : `from session ${link.phase}, ${when}`;
   return (
     <div className="kd-handoff-banner">
       <HandoffIcon />
       <p className="kd-handoff-banner-text">
-        <b>Started from the phase {link.phase} handoff</b>
+        <b>
+          {link.phase === null
+            ? "Started from the earlier session's handoff"
+            : `Started from the phase ${link.phase} handoff`}
+        </b>
         <span>
-          {name} · {tokens(link.tokens)} tokens · from session {link.phase}, {age === "now" ? "just now" : `${age} ago`}
+          {name} · {tokens(link.tokens)} tokens · {fromText}
         </span>
       </p>
       <div className="kd-handoff-banner-actions">
@@ -45,7 +51,7 @@ export function HandoffBanner(props: {
           Open
         </Button>
         <Button variant="secondary" onClick={onAsk}>
-          Ask phase {link.phase}
+          {link.phase === null ? "Ask earlier session" : `Ask phase ${link.phase}`}
         </Button>
         {props.onEdit && (
           <Button variant="secondary" onClick={props.onEdit}>

@@ -2816,5 +2816,22 @@ describe("Plans", () => {
       expect(leaveNext.message).toContain("leave your changes uncommitted");
       await hLeave.cleanup();
     });
+
+    it("writes and starts a standalone handoff without plan or phase wording (PL13)", async () => {
+      const h = makeHarness();
+      const id = await h.sessions.start(h.cwd, null, null, "Fix login redirect");
+      await h.learn(id, CLAUDE);
+      const written = await h.plans.writeHandoff(id);
+      expect(written.from).toBeNull();
+      expect(written.to).toBeNull();
+      expect(written.file).toMatch(/handoff-1\.md$/);
+      expect(h.asked.at(-1)?.prompt).not.toContain("goal of the plan");
+      expect(h.asked.at(-1)?.prompt).not.toContain("phase");
+      const started = await h.plans.startHandoff(written.file, null, null);
+      expect(started.message).toContain("Go on from the handoff the earlier session wrote:");
+      expect(started.message).not.toContain("last phase");
+      expect(h.sessions.list().find((s) => s.id === started.id)?.handoff?.phase).toBeNull();
+      await h.cleanup();
+    });
   });
 });

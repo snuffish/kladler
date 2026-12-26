@@ -24,13 +24,16 @@ steps, then anything else Claude noted, and the session that starts from it goes
    to finish**, **Stop turn & hand off** (⌘↵), or **Cancel** (Esc).
 2. The handoff sheet shows Claude writing, with the working spinner and how long it has taken so far. A read-only copy
    of the session writes it, so the session itself and its chat stay as they were. This takes a minute or two.
-3. Read each section: goal of the plan, what was done, decisions and why, what didn't work, next steps, files to read
-   first and open questions. Edit any of them. In a list, each line is one item.
+3. Read each section: goal of the plan and done in this phase (or **Goal** and **Done** when the session isn't running
+   a plan), decisions and why, what didn't work, next steps, files to read first and open questions. Edit any of them.
+   In a list, each line is one item.
 4. On the right, **MoonVane checks and adds** shows what MoonVane read itself rather than taking Claude's word: the
    branch, the last commit, uncommitted files, the last test run in the session, the pull request open from the
-   branch (when you're signed in to Azure DevOps, or `gh` is for GitHub) and how many tokens the phase used.
+   branch (when you're signed in to Azure DevOps, or `gh` is for GitHub) and how many tokens the phase (or earlier
+   session) used.
 
-The handoff is saved as soon as Claude has written it, in `docs/handoffs/` in the session's repository. Git ignores
+The handoff is saved as soon as Claude has written it, in `docs/handoffs/` in the session's repository (as
+`<from>-to-<to>.md` for a plan phase, or `handoff-1.md` without a plan). Git ignores
 it: MoonVane adds the folder to the repository's own `.git/info/exclude`, never to a file you commit. A folder that
 isn't in a git repository can't keep a handoff, and the sheet says so.
 
@@ -48,19 +51,21 @@ Under **Next session**, pick the model and mode the next session starts with. It
 Press **Start** (⌘↵). MoonVane saves your edits, then starts a fresh session: not a resumed or compacted one, so
 CLAUDE.md and your settings load again and the context holds little more than the handoff. Its first message tells
 Claude to read the handoff and the files under *read first*; if you edited the handoff, it also names what you added or
-changed and says that your words override the plan. The window shows the new session; the one that wrote the
+changed and says that your words override the plan (or the handoff). The window shows the new session; the one that wrote the
 handoff stays open and in History. If the new session can't start, the sheet says why and stays open.
 
-A strip over the new session's chat says which phase's handoff it started from, the file, about how many tokens it
+A strip over the new session's chat says which phase's handoff it started from (or **Started from the earlier session's
+handoff** outside a plan), the file, about how many tokens it
 is, and when. Press **Open** to read the handoff again; it opens in the sheet without anything to edit, and **Close**
 (Esc) closes it.
 
 ![Phase 3's new session: the strip Started from the phase 2 handoff with Open and Ask phase 2, Claude's first reply, and under it a turn with a question on the left and phase 2's answer on the right, with Add to this chat and Dismiss; the context meter reads 1%](images/next-phase.png#gh-dark-mode-only)
 ![Phase 3's new session: the strip Started from the phase 2 handoff with Open and Ask phase 2, Claude's first reply, and under it a turn with a question on the left and phase 2's answer on the right, with Add to this chat and Dismiss; the context meter reads 1%](images/next-phase-latte.png#gh-light-mode-only)
 
-## Ask the earlier phase
+## Ask the earlier phase or session
 
-When the handoff leaves something out, press **Ask phase N** on the strip, type your question and press **Ask**.
+When the handoff leaves something out, press **Ask phase N** (or **Ask earlier session** outside a plan) on the strip,
+type your question and press **Ask**.
 MoonVane asks a copy of the session that wrote the handoff, which can read files but not change them, so that
 session stays as it was. Your question and the answer show as a turn of their own at the end of the chat. **Add to this chat** sends the question and its answer
 into this session, so Claude knows it too; **Dismiss** drops it. If the copy can't answer, the turn says why, with

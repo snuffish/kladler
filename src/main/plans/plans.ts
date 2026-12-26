@@ -120,7 +120,7 @@ export type PastPlan = {
  * session that reads it, and its outline; or why the file can't be read now.
  */
 export type PastHandoff =
-  | { file: string; name: string; to: number; tokens: number; outline: HandoffOutline }
+  | { file: string; name: string; to: number | null; tokens: number; outline: HandoffOutline }
   | { file: string; name: string; error: string };
 
 /** A handoff file read for History; `cwd` names it as the plan's folder does. */
@@ -1227,7 +1227,10 @@ export class Plans {
     if (isMarkedReadOnly(sessionId)) throw new Error("A read-only session can't hand off: the next one could write.");
     // Kept from here: another phase can start in the session while Claude writes, and the handoff isn't that one's.
     const running = this.#running.get(id);
-    const rawOutline = await this.#deps.ask(handoffReadRequest({ cwd: info.cwd, sessionId }), handoffReplyOf);
+    const rawOutline = await this.#deps.ask(
+      handoffReadRequest({ cwd: info.cwd, sessionId, inPlan: Boolean(running) }),
+      handoffReplyOf,
+    );
     // Read now: a box Claude ticked or a phase edit a moment ago may not have reached the watcher yet.
     const prev = running ? (this.#followed.get(running.run.file)?.plan?.phases ?? null) : null;
     const plan = running ? await this.#freshPlan(running) : null;

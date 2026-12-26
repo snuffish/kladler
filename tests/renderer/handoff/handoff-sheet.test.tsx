@@ -4,6 +4,8 @@ import type { HandoffOutline } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WrittenHandoff } from "../../../src/main/plans/handoffs.js";
+import { AskPhase, askedText } from "../../../src/renderer/handoff/AskPhase.js";
+import { HandoffBanner } from "../../../src/renderer/handoff/HandoffBanner.js";
 import { HandoffSheet } from "../../../src/renderer/handoff/HandoffSheet.js";
 
 afterEach(cleanup);
@@ -202,5 +204,69 @@ describe("HandoffSheet", () => {
     expect(saveButton).toHaveProperty("disabled", true);
     finish(written);
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("shows Goal, Done, and Earlier session used for a standalone handoff without a plan (PL13)", async () => {
+    const standalone: WrittenHandoff = {
+      ...written,
+      title: "Fix login redirect",
+      from: null,
+      to: null,
+      file: "/repo/docs/handoffs/fix-login-redirect/handoff-1.md",
+    };
+    sheet(Promise.resolve(standalone));
+    expect(await screen.findByRole("textbox", { name: "Goal" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Done" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Goal of the plan" })).toBeNull();
+    expect(screen.getByText("Earlier session used")).toBeTruthy();
+    expect(screen.queryByText(/Phase .* used/)).toBeNull();
+    expect(screen.getByText(/CLAUDE\.md and your settings load in every session anyway/)).toBeTruthy();
+  });
+
+  it("uses earlier-session wording in HandoffBanner and AskPhase when phase is null (PL13)", async () => {
+    render(
+      <HandoffBanner
+        link={{
+          file: "/repo/docs/handoffs/fix-login-redirect/handoff-1.md",
+          phase: null,
+          tokens: 410,
+          from: "s-1",
+          at: 1_000_000 - 60_000,
+        }}
+        now={1_000_000}
+        onOpen={vi.fn()}
+        onAsk={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Started from the earlier session's handoff")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ask earlier session" })).toBeTruthy();
+    expect(screen.queryByText(/phase/i)).toBeNull();
+    cleanup();
+
+    const add = vi.fn();
+    let resolveAnswer = (_text: string) => {};
+    render(
+      <AskPhase
+        phase={null}
+        ask={() => new Promise<string>((resolve) => (resolveAnswer = resolve))}
+        add={add}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Ask earlier session" })).toBeTruthy();
+    const input = screen.getByLabelText("Question for earlier session");
+    fireEvent.change(input, { target: { value: "Why normalizePath?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByRole("heading", { name: "Asked earlier session" })).toBeTruthy();
+    expect(screen.getByText("Earlier session")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Earlier session is reading…");
+    await act(async () => resolveAnswer("Checked normalizePath."));
+    fireEvent.click(screen.getByRole("button", { name: "Add to this chat" }));
+    expect(add).toHaveBeenCalledWith(
+      "I asked the earlier session: Why normalizePath?\n\nThe earlier session answered: Checked normalizePath.",
+    );
+    expect(askedText(null, "Why?", "Because.")).toBe(
+      "I asked the earlier session: Why?\n\nThe earlier session answered: Because.",
+    );
   });
 });

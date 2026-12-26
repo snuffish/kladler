@@ -14,15 +14,15 @@ import { modKey } from "../keys.js";
 import { type Next, StartsWith } from "./StartsWith.js";
 import { Working } from "./Working.js";
 
-/** The outline's sections, in the file's order and with its headings; lists are edited one item per line. */
-const SECTIONS: { key: keyof HandoffOutline; heading: string }[] = [
-  { key: "goal", heading: "Goal of the plan" },
-  { key: "done", heading: "Done in this phase" },
-  { key: "decisions", heading: "Decisions and why" },
-  { key: "didntWork", heading: "What didn't work" },
-  { key: "next", heading: "Next steps" },
-  { key: "readFirst", heading: "Read first" },
-  { key: "questions", heading: "Open questions" },
+/** The outline's sections, in the file's order and with plan or standalone headings; lists are edited one item per line. */
+const SECTIONS: { key: keyof HandoffOutline; plan: string; standalone: string }[] = [
+  { key: "goal", plan: "Goal of the plan", standalone: "Goal" },
+  { key: "done", plan: "Done in this phase", standalone: "Done" },
+  { key: "decisions", plan: "Decisions and why", standalone: "Decisions and why" },
+  { key: "didntWork", plan: "What didn't work", standalone: "What didn't work" },
+  { key: "next", plan: "Next steps", standalone: "Next steps" },
+  { key: "readFirst", plan: "Read first", standalone: "Read first" },
+  { key: "questions", plan: "Open questions", standalone: "Open questions" },
 ];
 
 type Draft = Record<keyof HandoffOutline, string>;
@@ -91,13 +91,17 @@ function pullRow(pull: HandoffChecks["pull"]): [string, string][] {
 
 function Checks({ handoff, children }: { handoff: WrittenHandoff; children: ReactNode }) {
   const c = handoff.checks;
+  const inPlan = handoff.from !== null;
   const rows: [string, string][] = [
     ["Branch", c.branch ?? "none"],
     ["Last commit", c.commit ?? "none"],
     ["Uncommitted", c.uncommitted === 0 ? "none" : `${c.uncommitted} ${c.uncommitted === 1 ? "file" : "files"}`],
     ["Tests", testsText(c.tests)],
     ...pullRow(c.pull),
-    [`Phase ${handoff.from} used`, c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`],
+    [
+      inPlan ? `Phase ${handoff.from} used` : "Earlier session used",
+      c.tokens === null ? "unknown" : `${Math.round(c.tokens / 1000)}k tokens`,
+    ],
   ];
   return (
     <aside className="kd-handoff-side" aria-labelledby="kd-handoff-checks">
@@ -113,7 +117,9 @@ function Checks({ handoff, children }: { handoff: WrittenHandoff; children: Reac
         ))}
       </dl>
       <p className="kd-sheet-note">
-        CLAUDE.md, your settings and plan.md load in every session anyway, so the handoff leaves them out.
+        {inPlan
+          ? "CLAUDE.md, your settings and plan.md load in every session anyway, so the handoff leaves them out."
+          : "CLAUDE.md and your settings load in every session anyway, so the handoff leaves them out."}
       </p>
       {children}
     </aside>
@@ -276,9 +282,9 @@ export function HandoffSheet(props: {
                   <span>{tokensAbout(draft)}</span>
                 </p>
                 <div className="kd-handoff-outline">
-                  {SECTIONS.map(({ key, heading }) => (
+                  {SECTIONS.map(({ key, plan, standalone }) => (
                     <label key={key} className="kd-handoff-section">
-                      <span className="kd-handoff-caps">{heading}</span>
+                      <span className="kd-handoff-caps">{handoff.from !== null ? plan : standalone}</span>
                       <textarea
                         className="kd-handoff-text"
                         readOnly={readOnly}
