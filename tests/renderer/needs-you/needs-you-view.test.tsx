@@ -491,7 +491,9 @@ describe("the window's side of the outbox", () => {
     });
     const undo = vi.fn(async (_id: string) => undone);
     const onFailure = vi.fn();
-    const hook = renderHook(() => useOutbox({ hold, undo }, name, onFailure));
+    const hook = renderHook(({ sending }) => useOutbox({ hold, undo }, sending, name, onFailure), {
+      initialProps: { sending: [] as Waiting[] },
+    });
     return { hook, hold, undo, onFailure };
   }
 
@@ -500,6 +502,28 @@ describe("the window's side of the outbox", () => {
     await act(async () => hook.result.current.put(trust, { trusted: true }));
     expect(hold).toHaveBeenCalledWith(trust, { trusted: true });
     expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
+  });
+
+  it("drops the line once that answer has left, and only that one's", async () => {
+    const { hook } = outbox();
+    const said = () => hook.result.current.said;
+    await act(async () => hook.result.current.put(approval, { decision: "allow" }));
+    hook.rerender({ sending: [approval] });
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    hook.rerender({ sending: [approval, trust] });
+    hook.rerender({ sending: [trust] });
+    expect(said()).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
+    hook.rerender({ sending: [] });
+    expect(said()).toBe("");
+  });
+
+  it("keeps saying that an answer was taken back once main has let go of it", async () => {
+    const { hook } = outbox();
+    await act(async () => hook.result.current.put(trust, { trusted: true }));
+    hook.rerender({ sending: [trust] });
+    await act(async () => void (await hook.result.current.undo("t")));
+    hook.rerender({ sending: [] });
+    expect(hook.result.current.said).toBe("Undone. The card is open again.");
   });
 
   it("says the answer went at once when the undo window is off", async () => {

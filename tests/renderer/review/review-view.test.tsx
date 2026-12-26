@@ -133,7 +133,9 @@ describe("commenting on several lines (RX12)", () => {
     expect(picked()).toEqual([]);
     expect(row("new three").parentElement?.textContent).toContain("You · draft lines 21–23");
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
-    expect(send.mock.calls[0]?.[0]).toContain("`src/a.ts:21–23`: Pull this out");
+    expect(send.mock.calls[0]?.[0]).toContain(
+      "`src/a.ts:21–23`, on the code below: Pull this out\n\n  ```\n  new one\n  new two\n  new three\n  ```",
+    );
   });
 
   it("comments on one line from a click on its number", async () => {
@@ -226,11 +228,17 @@ describe("commenting on several lines (RX12)", () => {
   });
 
   it("opens the gap a range of removed lines crosses", async () => {
-    await start(noSend, apart, () => Promise.resolve(source));
+    const send = vi.fn();
+    await start(send, apart, () => Promise.resolve(source));
     drag("old top", ["old foot"]);
     fireEvent.mouseUp(window);
-    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" })).toBeTruthy();
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     await vi.waitFor(() => expect(picked()).toEqual(["old top", "hidden one", "hidden two", "old foot"]));
+    // Its message quotes the removed lines and those the diff hid, by the old side's numbers.
+    fireEvent.change(box, { target: { value: "Keep these" } });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
+    expect(send.mock.calls[0]?.[0]).toContain("  old top\n  hidden one\n  hidden two\n  old foot\n");
   });
 
   it("opens the gap a selection crosses when C comments on it", async () => {
@@ -1078,7 +1086,7 @@ describe("ReviewView", () => {
       shiftKey: true,
     });
     expect(send).toHaveBeenCalledWith(
-      "I reviewed your changes (Since my review). Please make these changes:\n\n- `src/a.ts:5`: Keep the old name.",
+      "I reviewed your changes (Since my review). Please make these changes:\n\n- `src/a.ts:5`, on `new line`: Keep the old name.\n\nThe line numbers are from the diff I read. Where the code has moved since, go by the code.",
     );
     expect(reviewed).toHaveBeenCalledWith(sid);
     await vi.waitFor(() => expect(diff).toHaveBeenCalledTimes(2));
@@ -1107,7 +1115,7 @@ describe("ReviewView", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: /Approve/ }));
     expect(send).toHaveBeenCalledWith(
-      "I reviewed your changes (Since my review) and approve them.\n\nA few notes:\n\n- `src/a.ts:5` (removed line): Fine to drop.",
+      "I reviewed your changes (Since my review) and approve them.\n\nA few notes:\n\n- `src/a.ts:5` (removed line), on `old line`: Fine to drop.\n\nThe line numbers are from the diff I read. Where the code has moved since, go by the code.",
     );
   });
 

@@ -14,8 +14,8 @@ export type Spot = { path: string; line: number; end?: number; removed: boolean;
 export const wholeLines = <T extends Spot>({ part: _, ...lines }: T): Omit<T, "part"> => lines;
 
 /**
- * A comment on a line of a file, or on a range of them. `before` holds the lines it was written on when its text
- * suggests a change (RX17), so the change reads as before and after without the file.
+ * A comment on a line of a file, or on a range of them. `before` holds the lines it was written on, whole: Claude finds
+ * them by it once they have moved (SS2), and a suggested change (RX17) reads as before and after without the file.
  */
 export type DraftComment = Spot & { text: string; before?: string[] };
 
@@ -93,34 +93,46 @@ function beforeAndAfter(before: readonly string[], after: readonly string[]): st
   return `\n\n  Before:\n${fence(before)}\n  After:\n${fence(after)}`;
 }
 
-/** The selected code a comment is about, for Claude: on the comment's own line, or fenced under it when that can't hold it. */
-function aboutPart(part: Part, said: string): string {
-  if (!/[`\n]/.test(part.text)) return `, on \`${part.text}\`: ${said}`;
+/** The code a comment is about, for Claude: on the comment's own line, or fenced under it when that can't hold it. */
+function aboutCode(text: string, said: string): string {
+  if (!/[`\n]/.test(text)) return `, on \`${text}\`: ${said}`;
   // Longer than any run of backticks in the code, so none of them ends it.
-  const longest = Math.max(2, ...(part.text.match(/`+/g) ?? []).map((ticks) => ticks.length));
+  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((ticks) => ticks.length));
   const fence = "`".repeat(longest + 1);
-  const code = [fence, ...part.text.split("\n"), fence].map((l) => `  ${l}`).join("\n");
+  const code = [fence, ...text.split("\n"), fence].map((l) => `  ${l}`).join("\n");
   return `, on the code below: ${said}\n\n${code}`;
 }
 
 export type Verdict = "approve" | "changes";
 
+/** The code to quote with a comment: what was selected, or its lines whole; null for blank ones, which name no place. */
+function codeOf({ part, before }: DraftComment): string | null {
+  const text = part?.text ?? (before?.length === 1 ? before[0]?.trim() : before?.join("\n")) ?? "";
+  return text.trim() === "" ? null : text;
+}
+
+/** Claude may have edited a file since it was read here, and then the numbers point at other lines. */
+const GO_BY_CODE = "The line numbers are from the diff I read. Where the code has moved since, go by the code.";
+
+/** One comment for Claude, under its file and line. */
+function noteOf(d: DraftComment): string {
+  const at = `- \`${d.path}:${linesOf(d)}\``;
+  const suggested = d.before && !d.removed ? suggestionOf(d.text) : null;
+  if (suggested && d.before)
+    return `${at}${suggested.prose ? `: ${suggested.prose}` : ""}${beforeAndAfter(d.before, suggested.after)}`;
+  const removed = d.removed ? ` (removed ${d.end === undefined ? "line" : "lines"})` : "";
+  const code = codeOf(d);
+  const said = d.text.trim();
+  return `${at}${removed}${code === null ? `: ${said}` : aboutCode(code, said)}`;
+}
+
 /** The one message a review sends: the verdict, then each comment under its file and line, in file order. */
 export function reviewMessage(verdict: Verdict, scope: string, drafts: readonly DraftComment[]): string {
   const head =
     verdict === "approve"
-      ? `I reviewed your changes (${scope}) and approve them.`
+      ? `I reviewed your changes (${scope}) and approve them.${drafts.length > 0 ? "\n\nA few notes:" : ""}`
       : `I reviewed your changes (${scope}). Please make these changes:`;
   if (drafts.length === 0) return head;
-  const notes = drafts.map((d) => {
-    const removed = d.removed ? ` (removed ${d.end === undefined ? "line" : "lines"})` : "";
-    const suggested = d.before ? suggestionOf(d.text) : null;
-    if (!suggested || !d.before) {
-      const said = d.text.trim();
-      return `- \`${d.path}:${linesOf(d)}\`${removed}${d.part ? aboutPart(d.part, said) : `: ${said}`}`;
-    }
-    const prose = suggested.prose ? `: ${suggested.prose}` : "";
-    return `- \`${d.path}:${linesOf(d)}\`${removed}${prose}${beforeAndAfter(d.before, suggested.after)}`;
-  });
-  return `${head}${verdict === "approve" ? "\n\nA few notes:" : ""}\n\n${notes.join("\n")}`;
+  const goByCode = drafts.some((d) => codeOf(d) !== null) ? [GO_BY_CODE] : [];
+  return [head, drafts.map(noteOf).join("\n"), ...goByCode].join("\n\n");
 }
