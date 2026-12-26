@@ -116,7 +116,7 @@ frame that is sealed off from the window ([decision 0095](../decisions/0095-draw
 while *Drawings with code* is on in [Settings](settings.md#sessions). While it is off, a surface with a `sandbox` is
 refused (`sandbox-off`). Turning it off counts at once, in the sessions that run too: each drawing stops, and a line in its
 place says that they are off, with *Turn on*. Turned on again, each starts over
-([decision NNNN](../decisions/NNNN-off-stops-every-drawing-with-code.md)). In a session started while it is on,
+([decision 1983](../decisions/1983-off-stops-every-drawing-with-code.md)). In a session started while it is on,
 `CODE_DRAWING_PROMPT` follows `SURFACE_PROMPT` and says when a drawing has to compute, and how to write one.
 
 - **What it can reach:** nothing but itself. It has no network, no links that open, no storage and no access to the
