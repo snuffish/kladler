@@ -96,6 +96,55 @@ describe("ErrorBanner", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("names the first three of many that failed for one reason, and lists all on Show all (board Not-back)", () => {
+    const why = "Claude Code ended before it was ready";
+    const names = ["CSV export", "Login loop", "Error texts", "The linter", "Invoice totals"];
+    const each = names.map((name, i) => ({ name, why, id: `a${i}` }));
+    const shown = (list: AppError["each"]) => {
+      const error = { id: "1", title: "5 sessions didn't come back", detail: "MoonVane won't try again.", each: list };
+      const bridge = { onChange: (fn: (e: AppError[]) => void) => (fn([error as AppError]), () => undefined) };
+      cleanup();
+      render(<ErrorBanner errors={bridge as unknown as ErrorsBridge} />);
+      return screen.getByRole("alert");
+    };
+    const alert = shown(each);
+    expect(alert.textContent).toContain(`CSV export, Login loop, Error texts and 2 more: ${why}`);
+    expect(alert.textContent).toContain("MoonVane won't try again.");
+    expect(alert.textContent).not.toContain("The linter");
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toHaveLength(5);
+    expect(items[3]).toBe(`The linter: ${why}. Error id a3.`);
+    fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.queryAllByRole("listitem")).toEqual([]);
+
+    // Each reason has a line, the one of most sessions first.
+    const other = { name: "Old one", why: "ENOENT: no such folder.", id: "b1" };
+    const lines = () => [...document.querySelectorAll(".kd-error-banner-detail")].map((e) => e.textContent);
+    shown([other, ...each.slice(0, 2)]);
+    expect(lines()).toEqual([
+      `CSV export and Login loop: ${why}`,
+      `Old one: ${other.why}`,
+      "MoonVane won't try again.",
+    ]);
+    // The same reason, with an id of each one's own.
+    const ids = ["0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a80", "1c5d4a0f-2e3b-4f60-9b7c-8d9e0f1a2b91"];
+    shown(ids.map((id, i) => ({ name: `S${i}`, why: `No conversation found with session ID: ${id}`, id: `d${i}` })));
+    expect(lines()[0]).toBe("S0 and S1: No conversation found with session ID");
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getAllByRole("listitem")[1]?.textContent).toContain(ids[1]);
+    // Four reasons and more: the rest are counted.
+    shown(names.map((name, i) => ({ name, why: `Reason ${i}`, id: `c${i}` })));
+    expect(lines()).toEqual([
+      ...["CSV export: Reason 0", "Login loop: Reason 1", "Error texts: Reason 2", "And 2 more, for other reasons."],
+      "MoonVane won't try again.",
+    ]);
+    // One alone says it all at once.
+    shown([other]);
+    expect(lines()).toEqual(["Old one: ENOENT: no such folder. Error id b1.", "MoonVane won't try again."]);
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+  });
+
   it("renders nothing when there are no active errors and logs if dismiss rejects", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const boom = new Error("ipc failed");
