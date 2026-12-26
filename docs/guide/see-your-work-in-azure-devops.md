@@ -114,7 +114,8 @@ To change anything else, such as who has it, press **Open in Azure DevOps**.
 What you have written stays with the item, on its page and in **Threads**, until you send it or quit MoonVane.
 
 **Draft with Claude** (D in **Threads**) has Claude write the reply, from the item and, when you let Claude read it, the code
-of its open pull request. Only you see the draft. Press E to edit it, and ⌘↵ to send it the same way as your own words.
+of its open pull request. Only you see the draft. When nothing waits for you, the reply box stays empty and a quiet note
+above it says why, with **Draft anyway** if you still want a follow-up. Press E to edit a draft, and ⌘↵ to send it the same way as your own words.
 To stop drafts, turn off **Discussions** in Settings › Accounts.
 
 In **Threads**, a discussion of more than ten comments shows its last ones, and what Claude makes of the earlier ones in a few

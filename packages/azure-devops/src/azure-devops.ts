@@ -868,8 +868,8 @@ export class AzureDevOps {
    * Claude drafts your reply to the discussion of an opened item (plan DO15), from the item and, when it links an open
    * pull request that Claude may read, its code. Nothing is sent. The same asked again while it runs is that one.
    */
-  draftReply(key: WorkItemKey): Promise<ReplyDraft> {
-    return this.aboutDiscussion(key, null, async (item): Promise<ReplyDraft> => {
+  draftReply(key: WorkItemKey, anyway = false): Promise<ReplyDraft> {
+    return this.aboutDiscussion(key, anyway ? "anyway" : null, async (item): Promise<ReplyDraft> => {
       // The newest, whose code is the current try.
       const pull = item.pulls
         .toSorted((a, b) => b.id - a.id)
@@ -877,7 +877,7 @@ export class AzureDevOps {
           (p) => !("error" in p) && p.status === "active" && this.mayRead({ ...p, organization: key.organization }),
         );
       const draft = (cwd: string, source: string | null) =>
-        this.askRead(draftRequest(cwd, item, source), (output) => draftOf(output, cwd, item));
+        this.askRead(draftRequest(cwd, item, source, anyway), (output) => draftOf(output, cwd, item, anyway));
       const alone = () => this.askAlone("reply", (cwd) => draft(cwd, null));
       if (!pull) return alone();
       return this.askLinked(key, pull.id, ({ cwd, pull: { source } }) => draft(cwd, source)).catch((err: unknown) => {
@@ -909,7 +909,7 @@ export class AzureDevOps {
   /** One ask of Claude about the discussion of an opened item, joined while it runs, and none where Settings says no. */
   private async aboutDiscussion<T extends ReplyDraft | Summary>(
     key: WorkItemKey,
-    upTo: number | null,
+    upTo: number | "anyway" | null,
     ask: (item: WorkItemDetails) => Promise<T>,
   ): Promise<T> {
     const refuse = () => {

@@ -3157,6 +3157,26 @@ describe("Claude's check of an item's acceptance criteria", () => {
       expect((await next).from).toBeNull();
     });
 
+    it("says nothing waits outside the draft text, and drafts on request when asked anyway", async () => {
+      const { d, hosts } = await linked({ comments: [said(1, "Started on this.", "me")] });
+      const nothing = d.draftReply(KEY);
+      await vi.waitFor(() => expect(hosts).toHaveLength(1));
+      hosts[0]?.child.reply(
+        done({ text: null, why: "The only comment is yours, with no question after it.", path: null, line: null }),
+      );
+      expect(await nothing).toEqual({
+        after: 1,
+        text: null,
+        why: "The only comment is yours, with no question after it.",
+        from: null,
+      });
+
+      const forced = d.draftReply(KEY, true);
+      await vi.waitFor(() => expect(hosts).toHaveLength(2));
+      hosts[1]?.child.reply(done({ text: "Still in progress; PR coming soon.", why: null, path: null, line: null }));
+      expect(await forced).toEqual({ after: 1, text: "Still in progress; PR coming soon.", from: null });
+    });
+
     it("drafts without tools, from the item alone, where Claude may read no code", async () => {
       const { d, hosts, tree } = await linked({ comments, reading: { readCode: false, neverRead: {} } });
       const draft = d.draftReply(KEY);

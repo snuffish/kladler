@@ -288,7 +288,8 @@ const bridge: MoonVaneBridge = {
     split: ({ organization, id }) => ipcRenderer.invoke("item:split", { organization, id }),
     check: ({ organization, id }, ask) => ipcRenderer.invoke("item:check", { organization, id, ...ask }),
     history: ({ organization, id }, before) => ipcRenderer.invoke("item:history", { organization, id, before }),
-    draft: ({ organization, id }) => ipcRenderer.invoke("item:draft", { organization, id }),
+    draft: ({ organization, id }, anyway) =>
+      ipcRenderer.invoke("item:draft", { organization, id, ...(anyway && { anyway: true }) }),
     sumUp: ({ organization, id }, upTo) => ipcRenderer.invoke("item:sum-up", { organization, id, upTo }),
     organizations: () => ipcRenderer.invoke("item:organizations"),
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
