@@ -142,6 +142,21 @@ it("says over an item that you are offline and what waits, and lists it as it wa
   ]);
 });
 
+it("formats filled field names in readable words instead of raw Azure DevOps names", async () => {
+  const withHours: Unsent["approved"] = {
+    change: {
+      what: "state",
+      rev: 3,
+      from: "Active",
+      to: "Closed",
+      comment: null,
+      filled: [{ field: "Microsoft.VSTS.Scheduling.RemainingWork", value: "0" }],
+    },
+  };
+  show([unsent("a", withHours)], { opened: true });
+  expect(lines(await list())).toEqual(["Move#9012 Retry card payments, Active to Closed, Remaining work: 0"]);
+});
+
 it("offers to read again while you are offline and nothing waits", async () => {
   const { read } = show([], { opened: true });
   const again = await screen.findByRole("button", { name: /^Try again/ });
@@ -236,11 +251,38 @@ it("puts the comment that went with an edit in the reply's field", async () => {
   expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "The description of #9012" }).value).toBe("Mine");
 });
 
-it("still says that you are offline when a change was held", async () => {
+it("still says that you are offline when a change may have arrived, without claiming it wasn't sent", async () => {
   show([unsent("a", move, { why: "unsure" })], { opened: true });
   expect(await screen.findByText("You are offline.")).toBeTruthy();
-  expect(screen.getByText("A change wasn't sent.")).toBeTruthy();
+  expect(screen.getByText("A change may have arrived.")).toBeTruthy();
+  expect(screen.queryByText("A change wasn't sent.")).toBeNull();
   expect(screen.getByRole("button", { name: /^Try again/ })).toBeTruthy();
+});
+
+it("shows specific teammate changes, offers Send both anyway for queued followers, and scopes the band on item pages", async () => {
+  const changed: Held = {
+    why: "changed",
+    rev: 4,
+    now: null,
+    who: "Sara Holm",
+    what: ['the title to "Retry card once"'],
+    fields: ["title"],
+  };
+  // On item #9012's page, a held change for #9013 does not show a band.
+  show([unsent("other", move, changed, 9013)], { opened: true, offline: false });
+  await waitFor(() => expect(screen.queryByText(/Sara Holm/)).toBeNull());
+  expect(screen.queryByText("A change wasn't sent.")).toBeNull();
+  cleanup();
+
+  const { outbox } = show([unsent("a", move, changed, 9012), unsent("b", reply("Done"), null, 9012)], {
+    opened: true,
+    offline: false,
+  });
+  expect(await screen.findByText(/Sara Holm changed the title to "Retry card once" on #9012/)).toBeTruthy();
+  const sheet = await list();
+  expect(sheet.textContent).toContain("Waits behind #9012 above — sent together if you approve.");
+  fireEvent.click(screen.getByRole("button", { name: /^Send both anyway/ }));
+  expect(outbox.send).toHaveBeenCalledWith("a");
 });
 
 it("reads the item again once what waited for it went out", async () => {

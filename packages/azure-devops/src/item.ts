@@ -24,7 +24,7 @@ export type WorkItemKey = { organization: string; id: number };
 export type RichText = { format: "html" | "markdown"; text: string; named?: true };
 
 /** `id` is theirs in the organization, to name them by; `avatar` names their picture, as a pull request's author's does. */
-export type WorkItemPerson = { name: string; id?: string; avatar?: string; you?: true };
+export type WorkItemPerson = { name: string; id?: string; avatar?: string; email?: string; you?: true };
 
 /** An item beside this one: its parent, a task of its own, or another task of its parent's. */
 export type NearItem = WorkItemKey & {
@@ -71,6 +71,8 @@ export type WorkItemDetails = NearItem & {
   /** The sprint's path, such as `Payments\\Sprint 51`; the project's own name when it is in none. */
   sprint: string;
   createdBy: WorkItemPerson;
+  /** Who made the last change on the item, when Azure DevOps gave it. */
+  changedBy?: string;
   description: RichText | null;
   criteria: RichText | null;
   /** How to see a bug. */
@@ -147,8 +149,14 @@ export function personOf(
 ): WorkItemPerson | null {
   if (!isObject(value)) return null;
   const name = isText(value.displayName) ? value.displayName : "Someone";
-  const { id } = value;
-  return { name, ...(isText(id) && { id }), ...avatarOf(organization, value), ...(id === you && { you: true }) };
+  const { id, uniqueName } = value;
+  return {
+    name,
+    ...(isText(id) && { id }),
+    ...avatarOf(organization, value),
+    ...(isText(uniqueName) && { email: uniqueName }),
+    ...(id === you && { you: true }),
+  };
 }
 
 /**
@@ -426,12 +434,14 @@ export async function readItem(
   const severity = fields["Microsoft.VSTS.Common.Severity"];
   const foundIn = fields["Microsoft.VSTS.Build.FoundIn"];
   const remaining = fields["Microsoft.VSTS.Scheduling.RemainingWork"];
+  const changedBy = personOf(r, fields["System.ChangedBy"])?.name;
   return {
     ...near,
     project,
     rev: item.rev,
     sprint: textOf(fields, "System.IterationPath"),
     createdBy: personOf(r, fields["System.CreatedBy"]) ?? { name: "Someone" },
+    ...(changedBy && { changedBy }),
     description: richTextOf(item, "System.Description"),
     criteria: richTextOf(item, CRITERIA),
     steps: richTextOf(item, "Microsoft.VSTS.TCM.ReproSteps"),

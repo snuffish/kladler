@@ -40,7 +40,7 @@ export function ImageViewer(props: { src: string; alt: string; onDrawn: (file: F
 }
 
 /** The image as a PNG file with `marks` drawn on it; `k` is the image's pixels per CSS pixel as it was shown. */
-function drawn(img: HTMLImageElement, marks: Mark[], k: number): Promise<File> {
+function drawn(img: HTMLImageElement, marks: Mark[], k: number): File {
   const canvas = document.createElement("canvas");
   canvas.width = img.naturalWidth;
   canvas.height = img.naturalHeight;
@@ -48,11 +48,10 @@ function drawn(img: HTMLImageElement, marks: Mark[], k: number): Promise<File> {
   if (!g) throw new Error("This window can't draw on the image");
   g.drawImage(img, 0, 0);
   strokeMarks(g, marks, k);
-  return new Promise((done, fail) =>
-    canvas.toBlob((blob) =>
-      blob ? done(new File([blob], "drawn.png", { type: "image/png" })) : fail(new Error("Couldn't save the drawing")),
-    ),
-  );
+  // Not `toBlob`, which waits up to seconds for the page to have nothing else to do.
+  const [, png = ""] = canvas.toDataURL("image/png").split(",");
+  if (!png) throw new Error("Couldn't save the drawing");
+  return new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "drawn.png", { type: "image/png" });
 }
 
 /** The image's pixels per CSS pixel as it is shown now; 1 before it is laid out, as the dialog opens. */
@@ -80,11 +79,11 @@ function Drawing({ src, alt, close }: { src: string; alt: string; close: (drawn:
   const image = useRef<HTMLImageElement>(null);
   const { drag, handlers } = useMarking(tool, image, (mark) => setMarks((m) => [...m, mark]));
   const undo = () => setMarks((m) => m.slice(0, -1));
-  const done = async () => {
+  const done = () => {
     const img = image.current;
     if (!img || !size || marks.length === 0) return close(null);
     try {
-      close(await drawn(img, marks, scale(img)));
+      close(drawn(img, marks, scale(img)));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -93,7 +92,7 @@ function Drawing({ src, alt, close }: { src: string; alt: string; close: (drawn:
     const act = keyOf(e);
     if (act === "undo" || act === "done") e.preventDefault();
     if (act === "undo") undo();
-    else if (act === "done") void done();
+    else if (act === "done") done();
     else if (act) setTool(act);
   };
 
@@ -124,7 +123,7 @@ function Drawing({ src, alt, close }: { src: string; alt: string; close: (drawn:
         <Button variant="secondary" kbd="Esc" onClick={() => close(null)}>
           Cancel
         </Button>
-        <Button variant="primary" kbd={modKey(mac, "↵")} onClick={() => void done()}>
+        <Button variant="primary" kbd={modKey(mac, "↵")} onClick={done}>
           Done
         </Button>
       </div>

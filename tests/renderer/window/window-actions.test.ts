@@ -193,6 +193,7 @@ describe("markDone and archive", () => {
       { stays: "2 files not committed, 1 commit not pushed" },
       "Its worktree stays: 2 files not committed, 1 commit not pushed.",
     ],
+    [{ gone: true }, "Its worktree was already gone: something else removed it, not MoonVane."],
   ])("says what became of an archived session's worktree: %o", async (end, words) => {
     fakeBridge(undefined, end);
     const notice = vi.fn();

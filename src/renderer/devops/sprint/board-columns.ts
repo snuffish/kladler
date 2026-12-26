@@ -43,15 +43,17 @@ function groupsOf(cards: Card[], by: BoardGroup): Group[] {
 }
 
 /**
- * Where an item without tasks stands: the column named as its state, else by what its state means. One that is not
- * begun is in the first column, one that is done in the first of those, and any other where work begins.
+ * Where an item without tasks stands: the column mapped to its state, else the one named as its state, else by what its
+ * state means. One that is not begun is in the first column, one that is done in the first of those, and any other where
+ * work begins.
  */
 function placeOf(item: SprintItem, columns: SprintColumn[]): string | undefined {
   const open = columns.filter((c) => !c.done);
   const [first, second] = open;
   const done = columns.find((c) => c.done) ?? open.at(-1);
   const meant = item.category === "proposed" ? first : item.category === "finished" ? done : (second ?? first);
-  return (columns.find((c) => c.name === item.state) ?? meant)?.name;
+  return (columns.find((c) => c.states?.includes(item.state)) ?? columns.find((c) => c.name === item.state) ?? meant)
+    ?.name;
 }
 
 /** The board's columns. Only a task has a card; an item without any waits on a line in its state's column. */

@@ -12,6 +12,8 @@ export type WithClaude = {
   sessions: readonly SessionEntry[];
   onStart: (item: WorkItemKey) => void;
   onSession: (id: string) => void;
+  /** Whether Settings allows Claude to read discussions; defaults to true when absent. */
+  readDiscussions?: boolean;
 };
 
 export const Claude = createContext<WithClaude | null>(null);

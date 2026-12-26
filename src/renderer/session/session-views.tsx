@@ -3,6 +3,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
+import { agentsAtWork } from "../chat/agents.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
 import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
@@ -257,13 +258,15 @@ export class SessionViews {
   }
 
   /**
-   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn. Not a review, which has no chat and
-   * changes nothing, nor one you archive a second time.
+   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn or a subagent works on after one.
+   * Not a review, which has no chat and changes nothing, nor one you archive a second time.
    */
   asksToArchive(id: string): boolean {
     const view = this.views.get(id);
-    if (!view?.session.getSnapshot().state.busy || view.snap.info.pull || this.archivingOf(id) === "later")
-      return false;
+    if (!view || view.snap.info.pull || this.archivingOf(id) === "later") return false;
+    const { busy, subagents } = view.session.getSnapshot().state;
+    const helped = view.snap.info.state === "running" && agentsAtWork(subagents) > 0;
+    if (!busy && !helped) return false;
     this.setArchiving(id, "asks");
     return true;
   }

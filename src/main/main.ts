@@ -1929,7 +1929,12 @@ app.whenReady().then(async () => {
     handle(TOUR_FORGET, () => tourMarks.forget());
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readMyWorkNow());
-    handle(WORK_STAND_UP, () => devOps.standUp(new Date(), sessionsApi.workedInSince));
+    handle(WORK_STAND_UP, (since?: unknown) => {
+      if (since !== undefined && (typeof since !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(since))) {
+        throw new Error("A stand-up start date must be YYYY-MM-DD");
+      }
+      return devOps.standUp(new Date(), sessionsApi.workedInSince, since);
+    });
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());
     handle(BUILDS_GET, () => enrichBuilds(devOps.buildsState()));
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());

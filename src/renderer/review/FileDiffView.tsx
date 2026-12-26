@@ -28,7 +28,7 @@ import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
 import { Drafts, type FileComments } from "./Drafts.js";
-import { type Gap, gapsIn, gapsOf, type OpenGaps, openGaps } from "./gaps.js";
+import { type Gap, gapLines, gapsIn, gapsOf, type OpenGaps, openGaps } from "./gaps.js";
 import { isGenerated } from "./generated.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
@@ -382,32 +382,34 @@ function useRangeGaps(
 /** One file's hunks, with the unchanged lines between them a click away; a viewed file folds to its header. */
 /**
  * The new side's lines from one line to another, from the diff or the whole file once read; null where neither holds
- * them all. `picked` is those of the comment being written on new lines, for a suggested change (RX17). A range can run
- * over lines the diff folds away, so then it reads the whole file.
+ * them all. `picked` is those of the comment being written, on the side it is on, to quote them and for a suggested change
+ * (RX17). A range can run over lines the diff folds away, so then it reads the whole file.
  */
 function usePicked(file: FileDiff, whole: Whole, writing: Spot | null | undefined, readWhole: () => void) {
-  const newLines = useMemo(
-    () => new Map(file.hunks.flatMap((h) => h.lines.flatMap((l) => (l.new === undefined ? [] : [[l.new, l.text]])))),
-    [file],
-  );
-  const linesAt = (from: number, to: number): string[] | null => {
-    const read = whole.state === "read" ? whole.lines : [];
+  const read = whole.state === "read" ? whole.lines : null;
+  const { olds, news } = useMemo(() => {
+    const folded = read ? gapsOf(file).flatMap((g) => gapLines(g, read)) : [];
+    const all = [...file.hunks.flatMap((h) => h.lines), ...folded];
+    const by = (side: "old" | "new") =>
+      new Map(all.flatMap((l) => (l[side] === undefined ? [] : [[l[side], l.text] as const])));
+    return { olds: by("old"), news: by("new") };
+  }, [file, read]);
+  const linesIn = (side: ReadonlyMap<number, string>, from: number, to: number): string[] | null => {
     const at: string[] = [];
     for (let n = from; n <= to; n++) {
-      const text = newLines.get(n) ?? read[n - 1];
+      const text = side.get(n);
       if (text === undefined) return null;
       at.push(text);
     }
     return at;
   };
-  const onNew = writing && !writing.removed ? writing : null;
-  const picked = onNew ? linesAt(onNew.line, lastLine(onNew)) : null;
-  const missing = onNew !== null && picked === null;
+  const picked = writing ? linesIn(writing.removed ? olds : news, writing.line, lastLine(writing)) : null;
+  const missing = !!writing && picked === null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: readWhole reads the file once, however often it's called.
   useEffect(() => {
     if (missing) readWhole();
   }, [missing]);
-  return { linesAt, picked };
+  return { linesAt: (from: number, to: number) => linesIn(news, from, to), picked };
 }
 
 /** The highest line number the file shows, on either side: its last hunk's, or its last line's once that gap is open. */
