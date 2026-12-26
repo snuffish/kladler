@@ -828,7 +828,7 @@ function forYou(
 }
 
 /** What was wrong with the last read of your work. */
-const troubleOf = (work: Work) => ({
+const troubleOf = (work: Work | Discussions) => ({
   offline: work.state !== "signed-out" && work.state !== "syncing" && work.offline,
   refused: work.state !== "signed-out" && work.state !== "syncing" && work.signInRefused,
 });
@@ -944,8 +944,9 @@ export function DevOpsView(
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
   const reads = useReads(props);
+  const signInRefused = troubleOf(work).refused || troubleOf(discussions).refused;
   const outbox = useOutbox({
-    ...{ bridge: props.outbox, items, at, onAt, onError },
+    ...{ bridge: props.outbox, items, at, signInRefused, onAt, onError },
     onOpen: (next) => onOpen([next]),
   });
   const { list } = outbox;
@@ -1126,7 +1127,7 @@ export function DevOpsView(
           onSignIn={onSignIn}
         />
       )}
-      <OutboxBand waiting={outbox.waiting} now={now} onList={list} />
+      <OutboxBand waiting={outbox.waiting} signInRefused={signInRefused} now={now} onList={list} />
       <Claude value={props.claude}>
         <BesideContext value={beside}>{shown === "all" ? main : <Findable>{main}</Findable>}</BesideContext>
       </Claude>

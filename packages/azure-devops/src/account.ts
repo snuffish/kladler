@@ -132,7 +132,8 @@ export async function authHeader(signIn: DevOpsSignIn, runAz?: Run): Promise<str
 const PROFILE = "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1";
 const ACCOUNTS = "https://app.vssps.visualstudio.com/_apis/accounts";
 
-const RIGHTS = "Code (Read & write), Build (Read), Identity (Read), Work Items (Read) and Project and Team (Read)";
+const RIGHTS =
+  "Code (Read & write), Build (Read), Identity (Read), Work Items (Read & write) and Project and Team (Read)";
 
 /** One GET to Azure DevOps, as JSON; `refused` is what to say when it refuses the sign-in. */
 async function accountJson(url: string, auth: string, fetcher: typeof fetch, refused: string): Promise<Json> {
