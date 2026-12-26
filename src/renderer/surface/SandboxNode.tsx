@@ -92,6 +92,17 @@ function insideFrame(first: Look, mostHeight: number, mostPayload: number, actio
     },
     true,
   );
+  // Nothing in here scrolls the stage, not even Tab to a field further down, so MoonVane does that.
+  // What a press reaches is in view already, and it has to stay under the pointer until the button is up.
+  let byKey = true;
+  addEventListener("keydown", () => (byKey = true), true);
+  addEventListener("pointerdown", () => (byKey = false), true);
+  addEventListener("blur", () => (byKey = true));
+  addEventListener("focusin", (e) => {
+    if (!byKey || !(e.target instanceof Element)) return;
+    const { top, bottom } = e.target.getBoundingClientRect();
+    parent.postMessage({ focused: { top, bottom } }, "*");
+  });
   addEventListener("click", (e) => {
     // Nothing opens from here, and Chromium puts an error page in the drawing's place when a link tries.
     const link = e.target instanceof Element ? e.target.closest("a") : null;
@@ -122,6 +133,8 @@ const FIRST_STYLE = [
   fontFace("JetBrains Mono", 400, mono400),
   ':root{--font-ui:"Figtree",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace}',
   "body{margin:0;font:13px/1.5 var(--font-ui);color:var(--fg)}",
+  // A browser gives a slider a margin, so one as wide as the page is cut at its end.
+  ":where(input[type=range]){margin:0}",
 ].join("\n");
 
 const HEAD = `<!doctype html><meta charset="utf-8"><style>${FIRST_STYLE}</style><script>(${insideFrame})`;
@@ -135,6 +148,7 @@ const addressOf = (id: string, body: string, look: Look): string => {
 type Said =
   | { is: "ready" | "leave" }
   | { is: "height"; height: number }
+  | { is: "focused"; top: number; bottom: number }
   | { is: "action"; name: string; payload: JsonValue | undefined }
   | { is: "wrong"; text: string };
 
@@ -156,12 +170,20 @@ function wrongOf(message: unknown, line: unknown): Said | null {
   return { is: "wrong", text: `${message.slice(0, 300)}${at > 0 ? ` (line ${at})` : ""}` };
 }
 
+function focusedOf(at: unknown): Said | null {
+  if (typeof at !== "object" || at === null) return null;
+  const { top, bottom } = at as Record<string, unknown>;
+  if (typeof top !== "number" || typeof bottom !== "number") return null;
+  return Number.isFinite(top) && Number.isFinite(bottom) ? { is: "focused", top, bottom } : null;
+}
+
 function readSaid(data: unknown): Said | null {
   if (typeof data !== "object" || data === null) return null;
   const said = data as Record<string, unknown>;
   if (said.ready) return { is: "ready" };
   if (said.leave) return { is: "leave" };
   if (Number.isFinite(said.height)) return { is: "height", height: Number(said.height) };
+  if ("focused" in said) return focusedOf(said.focused);
   return "emit" in said ? actionOf(said.emit, said.payload) : wrongOf(said.wrong, said.line);
 }
 
@@ -266,6 +288,19 @@ type CodeFrameProps = {
 const post = (frame: HTMLIFrameElement | null, message: { data: JsonObject } | Look) =>
   frame?.contentWindow?.postMessage(message, "*");
 
+/** Scrolls what is around a frame to a part of it, given from the frame's top. Its own page can't. */
+function showPart(frame: HTMLIFrameElement, { top, bottom }: { top: number; bottom: number }): void {
+  const part = document.createElement("i");
+  // So that it keeps clear of the surface's header, as what is focused does.
+  part.tabIndex = -1;
+  const from = Math.min(Math.max(0, top), frame.offsetHeight);
+  const height = Math.min(Math.max(from, bottom), frame.offsetHeight) - from;
+  Object.assign(part.style, { position: "absolute", top: `${from}px`, height: `${height}px` });
+  frame.after(part);
+  part.scrollIntoView({ block: "nearest" });
+  part.remove();
+}
+
 /** One page in its frame. The page is made once: a new look reaches it as a message, so it keeps what it is doing. */
 function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -287,6 +322,8 @@ function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFramePro
     // Only the user speaks to Claude: a page they are in, right after a press or a key there.
     const pressed = document.activeElement === frame.current && navigator.userActivation.isActive;
     if (said.is === "action" && pressed) onAction(said.name, said.payload);
+    // So a page that asks again and again holds the stage no longer than Chromium counts the last press.
+    if (said.is === "focused" && pressed && frame.current) showPart(frame.current, said);
   });
   useEffect(() => {
     const onMessage = (e: MessageEvent<unknown>) => {
@@ -322,7 +359,7 @@ function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFramePro
   }, []);
 
   return (
-    <div ref={place}>
+    <div ref={place} className="kd-surf-sandbox-place">
       {src && (
         <iframe
           ref={frame}

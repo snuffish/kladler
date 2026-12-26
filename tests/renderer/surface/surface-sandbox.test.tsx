@@ -94,6 +94,32 @@ describe("a drawing with code", () => {
     expect(blur).toHaveBeenCalledOnce();
   });
 
+  it("brings what the user went to in it into view, and nothing its page asks for by itself", () => {
+    const activation = { isActive: true };
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { userActivation: activation }));
+    const shown: string[] = [];
+    // jsdom has no layout, and so none of these.
+    HTMLElement.prototype.scrollIntoView = function () {
+      shown.push(`${this.style.top} ${this.style.height}`);
+    };
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
+    render(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);
+    vi.spyOn(frame(), "offsetHeight", "get").mockReturnValue(500);
+    says({ focused: { top: 100, bottom: 120 } });
+    frame().focus();
+    activation.isActive = false;
+    says({ focused: { top: 100, bottom: 120 } });
+    activation.isActive = true;
+    says({ focused: { top: 100, bottom: 120 } }, window);
+    says({ focused: null });
+    says({ focused: { top: "0", bottom: Number.NaN } });
+    expect(shown).toEqual([]);
+    says({ focused: { top: 100, bottom: 120 } });
+    says({ focused: { top: -50, bottom: 1e9 } });
+    expect(shown).toEqual(["100px 20px", "0px 500px"]);
+    expect(frame().parentElement?.children).toHaveLength(1);
+  });
+
   it("says why it was ended, and starts again as a new one", () => {
     render(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);
     const { host } = new URL(frame().src);

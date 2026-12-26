@@ -76,18 +76,21 @@ export const SURFACE_PROMPT_EXAMPLES = {
   rect { fill: var(--series-1) }
   text { fill: var(--fg-2); font-size: 13px }
 </style>
-<label><span>Trucks an hour: <output id="rate">6</output></span><input id="trucks" type="range" min="1" max="12" value="6"></label>
+<label><span>Trucks an hour: <output id="rate">8</output></span><input id="trucks" type="range" min="1" max="12" value="8"></label>
 <svg id="hours" viewBox="0 0 480 180" role="img" aria-label="Crates waiting, hour by hour"></svg>
 <script>
+  const more = (rate) => rate * 4 - 20;
+  const most = more(trucks.max) * 8;
   const draw = () => {
     rate.value = trucks.value;
     let bars = "";
     let waiting = 0;
     for (let h = 0; h < 8; h++) {
-      waiting = Math.max(0, waiting + trucks.value * 4 - 20);
-      const tall = Math.min(140, waiting);
+      waiting = Math.max(0, waiting + more(trucks.value));
+      const tall = waiting / most * 130;
       const x = h * 60;
       bars += '<rect x="' + x + '" y="' + (160 - tall) + '" width="44" height="' + tall + '" rx="4"/>';
+      bars += '<text x="' + (x + 22) + '" y="' + (154 - tall) + '" text-anchor="middle">' + waiting + '</text>';
       bars += '<text x="' + (x + 22) + '" y="176" text-anchor="middle">' + (h + 1) + ' h</text>';
     }
     hours.innerHTML = bars;
@@ -191,7 +194,7 @@ export const CODE_DRAWING_PROMPT = `### Drawings with code
 - **Controls:** real \`input\`, \`button\` and \`select\` elements with a label and the value beside it, so they work by keyboard. Start with a picture worth seeing, not an empty one.
 - **Motion:** only while something happens, then stop asking for frames: a page that keeps a processor core busy for 10 seconds is ended. When \`moonvane.reducedMotion\` is true, go straight to the end.
 - **Talking:** \`moonvane.onData(fn)\` calls \`fn\` with \`$data\`, now and after each \`surface_patch\` of it. \`moonvane.emit("name", payload)\` in a click handler sends you a \`surface-event\`; use it when the user picks something you act on, not for each change.
-- **Mistakes:** the action \`fix-drawing\` means that its script failed or that it was ended, with why in \`problem\`. Open the surface again under the same id, with the page put right.
+- **Mistakes:** you can't see the drawing, and nothing tells you whether it works. That \`surface_open\` answers "opened" says nothing about the script. When the script fails, MoonVane shows the mistake to the user, and you hear of it only if they press Ask Claude to fix it. So never say that it works, or that you would have heard if it didn't: say that you haven't seen it run. The action \`fix-drawing\` means that its script failed or that it was ended, with why in \`problem\`. Open the surface again under the same id, with the page put right.
 
 \`\`\`kdl
 ${SURFACE_PROMPT_EXAMPLES.code}

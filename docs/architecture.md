@@ -853,7 +853,9 @@ doesn't interrupt marking. Every web permission is denied except copying text fr
 A drawing with code runs in a frame on the `drawing:` scheme, which main answers (`serveDrawingRequest`) with the page its
 address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
 Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
-on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
+on, so the window's `enableBlinkFeatures` does), nor scroll the stage around it (`vertical-scroll`, one of Chromium's
+`ExperimentalPolicies`, switched on the same way). That stops Chromium from following Tab in a drawing too, so the frame says
+where the focus went and the page scrolls there, only while a press or a key there still counts. `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
 drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
 
 The Tour's example is the app's own build in a frame, on made-up data, and gets the same wall

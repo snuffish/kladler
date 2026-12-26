@@ -124,6 +124,8 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
   `--fg`. When the theme changes, the variables do, and the page gets a `moonvane-look` event, for a canvas to draw again.
 - **Motion:** `moonvane.reducedMotion` is true when the user asked for less motion.
 - **Size:** as wide as its tile and as tall as its content, from 80 to 900 pixels; a taller page scrolls.
+- **Scrolling:** a drawing scrolls only what is inside it, never the stage. When you move to something in it with Tab,
+  MoonVane brings that into view.
 - **The keyboard:** it gets the keys once the user presses it or moves into it with Tab, not by `focus()` or `autofocus`.
   While it has them, the window's own keys don't act. Esc gives them back.
 - **Telling Claude:** `moonvane.emit("name", payload)` does what [`emit`](#actions-and-expressions) does on a button. It
@@ -134,7 +136,7 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
   isn't started over.
 - **Mistakes:** an error its script doesn't catch shows under the drawing, the first one only, with its line. Ask Claude
   to fix it sends the live action `fix-drawing` with `{ drawing, problem }`, where `drawing` is its `label`. The button is
-  there when MoonVane stopped the drawing too.
+  there when MoonVane stopped the drawing too. Until you press it Claude hears nothing, and Claude is told so.
 - **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, and 10 seconds on end of keeping a processor core
   busy. MoonVane ends a drawing that goes past the last two, says so in its place and offers Start again.
 
