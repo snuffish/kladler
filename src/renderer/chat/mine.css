@@ -37,6 +37,30 @@
   white-space: normal;
 }
 
+/* A question from Review: the lines it is about over the words, and their code under them when you open it. */
+.kd-ask-about {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.kd-msg-user .kd-asked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.kd-asked > .kd-said-more {
+  margin-top: 0;
+}
+.kd-asked > .kd-code-block {
+  align-self: stretch;
+}
+/* Latte's --fg-2 and --accent fall under 4.5:1 on --pick-surface. */
+.kd-msg-user .kd-ask-about,
+.kd-msg-user .kd-ask-about .kd-file-link {
+  color: var(--fg);
+}
+
 .kd-msg-user .kd-thumbs,
 .kd-msg-user .kd-file-chips {
   margin: var(--space-4) 0 0;

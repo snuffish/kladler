@@ -5,11 +5,11 @@ import { newsOf } from "@moonvane/azure-devops/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type ComponentType, type KeyboardEvent, memo, useContext } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { FileRefButton, LinkErrors, ReplyMarkdown } from "../chat/Markdown.js";
+import { AskedPlace } from "../chat/AskedPlace.js";
+import { ReplyMarkdown } from "../chat/Markdown.js";
 import { type Turn, toolInput, toolResults, toolStatus } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
 import { parseSurfaceChatMessage, SessionNote, SurfaceTitles } from "../chat/UserMessage.js";
-import { linesOf } from "../review/comments.js";
 import { questionOf } from "../review/question.js";
 import type { SessionState } from "../session/types.js";
 import "./ask.css";
@@ -62,25 +62,12 @@ function Asked({ message, here }: { message: UIMessage; here: boolean }) {
   return <Question message={message} here={here} />;
 }
 
-/** One question, with the lines it is about as a link back to them; the diffs' old lines have no place to go to. */
+/** One question, under the lines it is about. */
 function Question({ message, here }: { message: UIMessage; here: boolean }) {
   const { about, question } = questionOf(textOf(message));
-  const lines = about && `${nameOf(about.path)}:${linesOf(about)}`;
   return (
     <div className="kd-ask-asked">
-      {about && !here && (
-        <span className="kd-ask-about" title={about.path}>
-          <LinkErrors>
-            {about.removed ? (
-              `${lines}, removed`
-            ) : (
-              <FileRefButton path={about.path} line={String(about.line)}>
-                {lines}
-              </FileRefButton>
-            )}
-          </LinkErrors>
-        </span>
-      )}
+      {about && !here && <AskedPlace about={about} />}
       <p className="kd-ask-question">{question || "A picture"}</p>
     </div>
   );
