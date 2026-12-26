@@ -3084,18 +3084,23 @@ describe("Claude's check of an item's acceptance criteria", () => {
       expect(hosts).toEqual([]);
     });
 
-    it("sums up the comments before the last ones, without tools", async () => {
+    it("sums up the comments before the last ones, without tools, noting later comments that follow", async () => {
       const own = [...comments];
       const { d, hosts } = await linked({ comments: own });
       const summary = d.sumUp(KEY, 2);
       await vi.waitFor(() => expect(hosts).toHaveLength(1));
       const asked = hosts[0]?.child.sent[0] as { prompt: string; noTools?: true };
       expect(asked.noTools).toBe(true);
-      expect(asked.prompt).toContain("A setting?");
-      expect(asked.prompt).not.toContain("Whose language?");
+      const earlier = asked.prompt.match(/<earlier>\n([\s\S]*?)<\/earlier>/)?.[1] ?? "";
+      const later = asked.prompt.match(/<later>\n([\s\S]*?)<\/later>/)?.[1] ?? "";
+      expect(earlier).toContain("A setting?");
+      expect(earlier).not.toContain("Whose language?");
+      expect(later).toContain("Whose language?");
+      expect(asked.prompt).toContain("1 later message follows");
+      expect(asked.prompt).toContain("overturned");
       hosts[0]?.child.reply(done({ summary: "It is a setting." }));
       expect(await summary).toEqual({ upTo: 2, text: "It is a setting." });
-      // The same words aren't summed up twice, and an edit is.
+      // The same words aren't summed up twice, and an edit to an earlier or later comment is.
       expect(await d.sumUp(KEY, 2)).toEqual({ upTo: 2, text: "It is a setting." });
       expect(hosts).toHaveLength(1);
       own[0] = said(1, "No setting.");
@@ -3104,6 +3109,12 @@ describe("Claude's check of an item's acceptance criteria", () => {
       await vi.waitFor(() => expect(hosts).toHaveLength(2));
       hosts[1]?.child.reply(done({ summary: "It isn't a setting." }));
       expect((await edited)?.text).toBe("It isn't a setting.");
+      own.push(said(4, "Actually let's change it back."));
+      await d.item(KEY);
+      const overturned = d.sumUp(KEY, 2);
+      await vi.waitFor(() => expect(hosts).toHaveLength(3));
+      hosts[2]?.child.reply(done({ summary: "It was dropped at first, then changed later." }));
+      expect((await overturned)?.text).toBe("It was dropped at first, then changed later.");
       await expect(d.sumUp(KEY, 9)).rejects.toThrow("has changed since");
     });
 

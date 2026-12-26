@@ -879,8 +879,8 @@ export class AzureDevOps {
     if (!this.deps.readSettings().readDiscussions) return null;
     const { summaries } = this.person;
     return this.aboutDiscussion(key, upTo, async (item) => {
-      // Not the later comments, which change nothing in it.
-      const of = JSON.stringify(commentsIn(item).filter((c) => c.id <= upTo));
+      // Later comments can overturn an earlier decision, so they are part of what the summary depends on.
+      const of = JSON.stringify(commentsIn(item));
       const kept = summaries.get(itemAt(key));
       if (kept?.of === of && kept.summary.upTo === upTo) return kept.summary;
       const summary = await this.askAlone("summary", (cwd) =>
