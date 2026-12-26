@@ -1575,4 +1575,26 @@ describe("SessionHub agent events", () => {
     expect(calls.appended).toEqual([]);
     expect(sent).toEqual([]);
   });
+
+  it("reports total queued user messages across connected tabs and clears a disconnected tab's count", () => {
+    const hostMsgs: HostMsg[] = [];
+    const hub = new SessionHub({ context: CONTEXT, onHostMsg: (m) => hostMsgs.push(m) });
+    const tab1 = { send: () => undefined };
+    const tab2 = { send: () => undefined };
+    hub.connect(tab1);
+    hub.connect(tab2);
+
+    hub.handle(tab1, { type: "queued", count: 1 });
+    hub.handle(tab1, { type: "queued", count: 1 });
+    hub.handle(tab2, { type: "queued", count: 2 });
+    hub.disconnect(tab2);
+    hub.handle(tab1, { type: "queued", count: 0 });
+
+    expect(hostMsgs.filter((m) => m.type === "queued")).toEqual([
+      { type: "queued", count: 1 },
+      { type: "queued", count: 3 },
+      { type: "queued", count: 1 },
+      { type: "queued", count: 0 },
+    ]);
+  });
 });

@@ -141,6 +141,14 @@ export function RunPhase(props: {
               </div>
             </section>
             <RunIn session={{ context, whyNot }} folder={folder} where={where} disabled={busy} set={setPicked} />
+            {plan?.missingHandoff && (
+              <p className="kd-run-phase-warn" role="note">
+                Phase {plan.missingHandoff.phase}
+                {plan.missingHandoff.name ? ` (${plan.missingHandoff.name})` : ""} has no handoff saved yet. Starting
+                Phase {plan.next.number} from here skips its decisions; open Phase {plan.missingHandoff.phase}&apos;s
+                session to write its handoff first.
+              </p>
+            )}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
                 {error}

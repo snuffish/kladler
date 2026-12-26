@@ -86,6 +86,11 @@ If another session still works on the phase, MoonVane starts nothing and names t
 This goes for a new session too, since two sessions on one phase would write over each other's files. A session that
 has stopped doesn't count. To run the phase in a new one instead, archive the session that has it first.
 
+If MoonVane quits or crashes after a phase finishes and before its handoff is written, reopening MoonVane marks the
+plan's row as **Plan paused** and shows a band over the chat offering **Write handoff & continue** (⌘↵) or **Leave
+paused**. Choosing **Run as phases…** when an earlier finished phase has no handoff yet also warns so you can open that
+session and write its handoff first.
+
 ## Write the plan file yourself
 
 A plan is a Markdown file, so you can write one in your editor or have Claude write it in a session. Each heading with
@@ -122,8 +127,11 @@ When the plan file ticks every box of this session's phase, or Claude says the p
 turn to end so the checks and handoff include any final test run or closing notes, then **Phase done** shows over the
 chat's message box. MoonVane checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
 run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
-that fails has a ✗. A grey ✓ means that tests ran, but their output doesn't say how they went. If Claude says it's done
-before the boxes are ticked, the card updates when they are.
+that fails has a ✗. A grey ✓ means that tests ran, but their output doesn't say how they went. If Claude calls
+`phase_done` while checkboxes of the phase are still open, MoonVane refuses the call and names those open boxes so
+Claude finishes and ticks them first. If you have messages queued when a phase finishes, MoonVane holds the handoff
+until Claude answers them (telling Claude not to start the next phase), then writes the handoff so your answer is
+included.
 
 ![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
 ![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)

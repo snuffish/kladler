@@ -241,7 +241,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 `;
 
 /** A session on `cli` (null: there is no such program), with main's end of its port and one tab. */
-function sessionOn(cli: string | null, files: Record<string, string> = {}, argv: string[] = []) {
+function sessionOn(
+  cli: string | null,
+  files: Record<string, string> = {},
+  argv: string[] = [],
+  onPost?: (msg: HostMsg, reply: (data: object) => void) => void,
+) {
   const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
   dirs.push(dir);
   const project = join(dir, "project");
@@ -254,13 +259,20 @@ function sessionOn(cli: string | null, files: Record<string, string> = {}, argv:
   const posted: HostMsg[] = [];
   const shown: string[] = [];
   const stopped = new AbortController();
+  const fromMain = (data: object) => main.emit("message", { data });
   const done = runSession({
     argv,
     cwd: project,
     pageOrigin: "app://kladler",
     liveKey: "",
     token: "test-token",
-    host: { postMessage: (msg) => posted.push(msg), on: (e, fn) => main.on(e, fn) },
+    host: {
+      postMessage: (msg) => {
+        posted.push(msg);
+        onPost?.(msg, fromMain);
+      },
+      on: (e, fn) => main.on(e, fn),
+    },
     stdout: () => undefined,
     stderr: () => undefined,
     installProcessHandlers: false,
@@ -283,7 +295,7 @@ function sessionOn(cli: string | null, files: Record<string, string> = {}, argv:
     project,
     posted,
     shown,
-    fromMain: (data: object) => main.emit("message", { data }),
+    fromMain,
     fromTab: (text: string) => tab.emit("message", { data: text }),
     /** Has Claude Code do `what`, and gives what it was told back. */
     turn: async (what: string): Promise<unknown> => {
@@ -365,6 +377,40 @@ describe("Claude's phase_done tool", () => {
     const s = sessionOn(OBEDIENT_CLI);
     expect(JSON.stringify(await s.turn("phase_done"))).toContain("Phase completion noted by MoonVane.");
     expect(s.posted).toContainEqual({ type: "phase-done" });
+    await s.stop();
+  }, 20_000);
+
+  it("refuses phase_done in a plan session when main reports open checkboxes, and accepts once ticked", async () => {
+    let calls = 0;
+    const s = sessionOn(OBEDIENT_CLI, {}, [], (msg, reply) => {
+      if (msg.type !== "phase-done" || !("ask" in msg) || typeof msg.ask !== "number") return;
+      calls += 1;
+      if (calls === 1) {
+        reply({
+          type: "phase-done-reply",
+          ask: msg.ask,
+          ok: false,
+          phase: 2,
+          name: "Checkout screens",
+          file: "docs/plan.md",
+          open: ["Cart", "Pay"],
+        });
+      } else {
+        reply({ type: "phase-done-reply", ask: msg.ask, ok: true });
+      }
+    });
+    s.fromMain({ type: "plan" });
+
+    const refused = JSON.stringify(await s.turn("phase_done"));
+    expect(refused).toContain('"isError":true');
+    expect(refused).toContain("Phase 2 (Checkout screens)");
+    expect(refused).toContain("- Cart");
+    expect(refused).toContain("- Pay");
+    expect(refused).toContain("docs/plan.md");
+
+    const accepted = JSON.stringify(await s.turn("phase_done"));
+    expect(accepted).not.toContain('"isError":true');
+    expect(accepted).toContain("Phase completion noted by MoonVane.");
     await s.stop();
   }, 20_000);
 });

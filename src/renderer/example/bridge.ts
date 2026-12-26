@@ -503,6 +503,8 @@ export function installBridge(data: BridgeData): void {
       change: async () => data.planChange ?? new Promise<never>(() => undefined),
       cancelDraft: async () => undefined,
       stop: refused,
+      continuePaused: refused,
+      leavePaused: refused,
       unqueued: refused,
       watch: (id, fn) => {
         fn(data.plans?.[id] ?? null);

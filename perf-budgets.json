@@ -1,7 +1,7 @@
 {
   "bundle": {
-    "initialPaintJsBytes": 857000,
-    "totalJsBytes": 2480000,
+    "initialPaintJsBytes": 862000,
+    "totalJsBytes": 2495000,
     "largestChunkBytes": 255000,
     "highlightJsBytes": 1570000
   },

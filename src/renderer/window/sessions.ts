@@ -374,7 +374,13 @@ export function planRows(rows: readonly SessionEntry[], plans: ReadonlyMap<strin
     const plan = plans.get(row.id);
     if (!plan) return row;
     const of = plan.phases.length > 0 ? `/${plan.phases.length}` : "";
-    const phased = { ...row, name: plan.title ?? row.name, status: `Phase ${plan.current}${of} · ${row.status}` };
+    const paused = plan.paused && (row.status === "Idle" || row.status === "Done");
+    const phased = {
+      ...row,
+      name: plan.title ?? row.name,
+      ...(paused ? { ring: "waiting" as const } : {}),
+      status: `Phase ${plan.current}${of} · ${paused ? "Plan paused" : row.status}`,
+    };
     runs.set(plan.path, [...(runs.get(plan.path) ?? []), { row: phased, phase: plan.current }]);
     return phased;
   });

@@ -3,6 +3,7 @@
 
 import { memo, type RefObject, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import type { PlanView } from "../../main/plans/plans.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
@@ -33,6 +34,8 @@ export interface SessionActs {
   openHandoff: (file: string) => void;
   /** Writes session `id`'s handoff, at a phase's end (HO2c). */
   writeHandoff: (id: string) => void;
+  /** Continues a relaunch-paused plan from session `id` in one press (PL4). */
+  continuePaused: (id: string) => Promise<void>;
   /** Stops the phase session `id` started on its own; with `edit`, opens its handoff to change it. */
   stopOwn: (id: string, edit: boolean) => void;
   /** Starts a session in `cwd` with `message`, which has it show a surface again. */
@@ -83,6 +86,8 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
     onLanded: () => acts.current.landed(),
     onStop: (edit) => acts.current.stopOwn(id, edit),
     onWriteHandoff: () => acts.current.writeHandoff(id),
+    onContinuePaused: () => acts.current.continuePaused(id),
+    onLeavePaused: () => bridge().plan.leavePaused(id),
   } satisfies Partial<ChatColumnProps>;
   const coordinator = {
     watchQueue,
@@ -121,13 +126,14 @@ function usePushedSince(cwd: string): CloudRow | null {
 export const WindowSession = memo(function WindowSession(props: {
   views: SessionViews;
   info: SessionInfo;
+  plan: PlanView | null;
   /** The window's keys act on this session. */
   visible: boolean;
   acts: RefObject<SessionActs>;
   /** What to do once it has drawn; null in a view that isn't the shown one. */
   land: Land | null;
 }) {
-  const { views, info, visible, acts, land } = props;
+  const { views, info, plan, visible, acts, land } = props;
   const { id, cwd, handoff } = info;
   const links = useMemo(() => linksOf(id, cwd, acts), [id, cwd, acts]);
   const since = usePushedSince(cwd);
@@ -149,6 +155,7 @@ export const WindowSession = memo(function WindowSession(props: {
         const chat: ChatColumnProps = {
           ...slot,
           ...links.chat,
+          plan,
           land,
           placeholder: info.coordinator && "Write to the coordinator",
           handoff,

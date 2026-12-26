@@ -406,6 +406,8 @@ const bridge: MoonVaneBridge = {
       });
     },
     stop: (id) => ipcRenderer.invoke("plan:stop", id),
+    continuePaused: (id) => ipcRenderer.invoke("plan:continue", id),
+    leavePaused: (id) => ipcRenderer.invoke("plan:leave-paused", id),
     unqueued: (id, text) => ipcRenderer.invoke("plan:unqueued", id, text),
     onPhaseNext(fn) {
       const listener = (_e: unknown, next: Parameters<typeof fn>[0]) => fn(next);

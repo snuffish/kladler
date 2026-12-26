@@ -2,11 +2,13 @@ import type { Card } from "@moonvane/core/protocol";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
+import type { PlanView } from "../../main/plans/plans.js";
 import { bridge } from "../bridge.js";
 import { FollowCard, type FollowSource, followKey, useFollow } from "../devops/FollowCard.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
+import { PlanPausedCard } from "../handoff/PlanPausedCard.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { uncoverChat } from "../window/maximize.js";
 import { useArrival } from "./arrival.js";
@@ -50,17 +52,38 @@ function isOneLine(card: Card | undefined, after: string, missed: boolean): bool
 }
 
 /** What the band shows once no card waits, for its `childId`; empty for nothing. */
-function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFollow>): string {
+function afterCards(
+  phase: PhaseDone | null,
+  plan: PlanView | null | undefined,
+  busy: boolean,
+  working: boolean,
+  following: ReturnType<typeof useFollow>,
+): string {
   if (phase) return `phase ${phase.phase}`;
+  if (plan?.paused && !busy && !working) return `paused ${plan.paused.phase} ${plan.paused.nextPhase}`;
   return following ? followKey(following.offer) : "";
 }
 
-/** What stands there once no phase is done: the work items, else what the cloud pushed since. */
+/** What stands there once no phase is done: a paused plan, else work items, else what the cloud pushed since. */
 function lastInBand(
-  { busy, working, fromCloud }: ChatColumnProps,
+  { busy, working, fromCloud, plan, onContinuePaused, onLeavePaused }: ChatColumnProps,
   after: string,
   following: ReturnType<typeof useFollow>,
 ): { key: string; card: ReactNode } {
+  if (plan?.paused && !busy && !working && onContinuePaused && onLeavePaused) {
+    return {
+      key: after,
+      card: (
+        <PlanPausedCard
+          title={plan.title}
+          file={plan.file}
+          paused={plan.paused}
+          onContinue={onContinuePaused}
+          onLeavePaused={onLeavePaused}
+        />
+      ),
+    };
+  }
   if (following) return { key: after, card: <FollowCard following={following} /> };
   // Under a turn that runs the worktree stays as it is.
   return busy || working || after || !fromCloud ? { key: after, card: null } : fromCloud;
@@ -76,6 +99,8 @@ export type ChatColumnProps = ChatSlotProps &
     empty: EmptyActions;
     /** The empty message box's words, where they aren't Claude's. */
     placeholder?: string | undefined;
+    /** The plan this session runs a phase of, when it runs one. */
+    plan?: PlanView | null;
     handoff: HandoffLink | undefined;
     onOpenHandoff: () => void;
     /** Asks a fork of the session that wrote the handoff one question (HO3c). */
@@ -90,6 +115,10 @@ export type ChatColumnProps = ChatSlotProps &
     fromCloud?: { key: string; card: ReactNode } | null;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
     onWriteHandoff: () => void;
+    /** Continues a relaunch-paused plan by writing the handoff and starting the next phase (PL4). */
+    onContinuePaused?: () => Promise<void>;
+    /** Dismisses the relaunch-paused prompt for this launch (PL4). */
+    onLeavePaused?: () => Promise<void>;
     /** The Phase done card's Review the changes, once the plan is done: the branch in the Review tab. */
     onReviewPlan: () => void;
     /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
@@ -135,7 +164,7 @@ export function ChatColumn(props: ChatColumnProps) {
   useEffect(() => watchWaits((since, held) => setWaits({ since, held })), [watchWaits]);
   const { phase, putAway } = usePhaseDone(props.watchPhases);
   const following = useFollow(props.follow);
-  const after = afterCards(phase, following);
+  const after = afterCards(phase, props.plan, busy, props.working, following);
   const last = lastInBand(props, after, following);
   const [oldest] = props.cards;
   const since = oldest && waits.since.get(oldest.id);
@@ -175,6 +204,8 @@ export function ChatColumn(props: ChatColumnProps) {
     }
     return undefined;
   }, [onOpenFile, resolvedSession]);
+
+  const holdingPhase = props.plan?.holdingHandoff === "queued" ? props.plan.current : null;
 
   return (
     <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined} data-waiting={oldest ? "" : undefined}>
@@ -258,6 +289,7 @@ export function ChatColumn(props: ChatColumnProps) {
           last.card
         )}
       </WaitingBand>
+      <HoldNotice phase={holdingPhase} />
       <Composer
         oneLine={isOneLine(oldest, after, missed)}
         value={props.draft}
@@ -272,6 +304,7 @@ export function ChatColumn(props: ChatColumnProps) {
         placeholder={props.placeholder}
         errors={[...props.errors, ...files.problems]}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text) }))}
+        holdingPhase={holdingPhase}
         onSendNow={props.sendQueuedNow}
         onDelete={props.deleteQueued}
         commands={props.commands}
@@ -296,6 +329,16 @@ export function ChatColumn(props: ChatColumnProps) {
           onContinue={props.empty.onContinue}
         />
       )}
+    </div>
+  );
+}
+
+function HoldNotice({ phase }: { phase: number | null }) {
+  if (phase === null) return null;
+  return (
+    <div className="kd-plan-hold-notice" role="status">
+      <strong>Holding Phase {phase} handoff</strong> until your queued message is answered, so its decision goes into
+      the handoff.
     </div>
   );
 }

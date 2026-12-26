@@ -165,6 +165,8 @@ const PLAN_CHANGE = "plan:change";
 const PLAN_DRAFT_CANCEL = "plan:draft-cancel";
 const PLAN_GET = "plan:get";
 const PLAN_STOP = "plan:stop";
+const PLAN_CONTINUE = "plan:continue";
+const PLAN_LEAVE_PAUSED = "plan:leave-paused";
 const PLAN_UNQUEUED = "plan:unqueued";
 const PHASE_GET = "phase:get";
 const HANDOFF_WRITE = "handoff:write";
@@ -356,6 +358,8 @@ export interface MainSessionsDeps<
     | "phaseChecks"
     | "phasesBefore"
     | "stop"
+    | "continuePaused"
+    | "leavePaused"
     | "unqueued"
     | "writeHandoff"
     | "saveHandoff"
@@ -1076,6 +1080,8 @@ export function serveSessions<
   handle(PLAN_GET, (id) => plans.view(id));
   handle(PHASE_GET, (id) => plans.phaseChecks(id));
   handle(PLAN_STOP, (id) => plans.stop(id));
+  handle(PLAN_CONTINUE, (id) => plans.continuePaused(id));
+  handle(PLAN_LEAVE_PAUSED, (id) => plans.leavePaused(id));
   handle(PLAN_UNQUEUED, (id, text) => plans.unqueued(id, text));
   handle(HANDOFF_WRITE, (id) => plans.writeHandoff(id));
   handle(HANDOFF_SAVE, (file, outline) => plans.saveHandoff(file, outline));

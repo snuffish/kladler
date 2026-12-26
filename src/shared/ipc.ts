@@ -461,6 +461,10 @@ export type PlanBridge = {
   onPhaseNext(fn: (next: PhaseNext) => void): () => void;
   /** Stop on the banner of a phase started on its own: drops it from its plan run, then archives the session. */
   stop(id: string): Promise<void>;
+  /** Writes the handoff from a relaunch-paused phase and starts the next phase in one press (PL4). */
+  continuePaused(id: string): Promise<{ id: string; message: string }>;
+  /** Dismisses the paused-on-relaunch prompt for session `id` for this launch (PL4). */
+  leavePaused(id: string): Promise<void>;
   /** The user deleted message `text` from session `id`'s queue: it may have been a phase's, which never reaches Claude. */
   unqueued(id: string, text: string): Promise<void>;
 };
