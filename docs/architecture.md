@@ -272,10 +272,12 @@ what a build makes again. It reads names, never a file's contents. `src/main/coo
 `bringBack` to copy again. The window counts which of the sessions beside it are in
 a turn or wait for you, as their states change after the read.
 
-**Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first. The window keeps the
+**Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first: in a turn, and while a
+subagent works on after one. The window keeps the
 answer (`Archiving`), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
 (`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over. It waits a second first, since main
-hears what Claude asks at a turn's end after the chat hears that it ended.
+hears what Claude asks at a turn's end after the chat hears that it ended, and up to 15 seconds after a subagent, since
+Claude then takes a turn that shows only with its first word.
 
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it

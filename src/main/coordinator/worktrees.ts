@@ -22,7 +22,7 @@ type Wanted = { name: string; folder: string; branch: string };
 type Planned = Wanted & { repository: string; dir: string };
 
 /** What became of an archived session's worktree: removed, and the branch that is left, or why it stays. */
-export type WorktreeEnd = { branch: string } | { stays: string };
+export type WorktreeEnd = { branch: string } | { stays: string } | { gone: true };
 
 /** Caps a git command that hangs, so one stalled checkout can't hold up every later start. */
 const GIT_TIMEOUT_MS = 120_000;
@@ -439,21 +439,29 @@ export class Worktrees {
    * Removes the worktree `cwd` once its session is archived, and says what is left: its branch, which is never deleted,
    * or the folder and why. It stays with anything in it that isn't committed or pushed, or that only this folder has,
    * and while a program or one of the sessions in `open()`, the folders of those that are left, is in it. `cwd` can be a
-   * folder in it too. Null for any folder MoonVane didn't make, which it leaves alone.
+   * folder in it too. `gone` when something else removed it. Null for one MoonVane removed before, and for any folder it
+   * didn't make, which it leaves alone.
    */
   async remove(cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> {
     let dir: string | null = null;
     try {
       dir = this.#treeAt(cwd);
       // Asked before its turn too, so no other session's archive waits for a start.
-      if (dir === null || worktreeRepository(this.root, dir) === null) return null;
+      if (dir === null) return null;
+      if (!existsSync(dir)) return this.#wentFrom(dir);
+      if (worktreeRepository(this.root, dir) === null) return null;
       const tree = dir;
       return await this.#inTurn(() => this.#remove(tree, open));
     } catch (err) {
       // Something else deleted it meanwhile, so nothing stays.
-      if (dir !== null && !existsSync(dir) && !(err instanceof PartLeft)) return null;
+      if (dir !== null && !existsSync(dir) && !(err instanceof PartLeft)) return this.#wentFrom(dir);
       return { stays: errorOf(err) };
     }
+  }
+
+  /** What there is to say of a worktree that isn't at `dir` any more: nothing when MoonVane's own note tells why. */
+  #wentFrom(dir: string): WorktreeEnd | null {
+    return existsSync(noteOf(dir)) ? null : { gone: true };
   }
 
   /**
@@ -658,15 +666,16 @@ export class Worktrees {
 
   async #remove(dir: string, open: () => readonly string[]): Promise<WorktreeEnd | null> {
     const repository = worktreeRepository(this.root, dir);
-    if (repository === null) return null;
+    if (repository === null) return existsSync(dir) ? null : this.#wentFrom(dir);
     const shared = () => open().some((folder) => isIn(dir, onDisk(folder)));
     const SHARED = { stays: "another session is in it" };
     if (shared()) return SHARED;
     const running = await runningIn(dir);
-    if (running.length > 0) return { stays: `${running.join(", ")} still runs in it` };
     const checkout = checkoutFor(dir, repository);
+    // Asked once programs had time to end, as one may still commit, but told first: you can only take care of the work.
     const kept = await keptBy(dir, checkout);
     if ("stays" in kept) return kept;
+    if (running.length > 0) return { stays: `${running.join(", ")} still runs in it` };
     // Once more, as one can have started while git was asked.
     if (shared()) return SHARED;
     // Before the folder goes, or a crash in between would leave nothing to bring it back from.

@@ -250,9 +250,9 @@ describe("pasted images", () => {
             },
     });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(g as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) =>
-      done(new Blob(["drawn"], { type: "image/png" })),
-    );
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,ZHJhd24=");
+    // A busy page keeps `toBlob` waiting, which Done must not.
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(() => undefined);
     render(<Box />);
     paste([png("a.png"), png("b.png")]);
     await screen.findByRole("button", { name: "View Pasted image 2" });
