@@ -9,6 +9,10 @@
       "@moonvane/source": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./asked-lines": {
+      "@moonvane/source": "./src/asked-lines.ts",
+      "default": "./dist/asked-lines.js"
+    },
     "./chat-question": {
       "@moonvane/source": "./src/chat-question.ts",
       "default": "./dist/chat-question.js"

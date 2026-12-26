@@ -6,6 +6,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
+import { questionText } from "../../../src/renderer/review/question.js";
 import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
@@ -175,6 +176,14 @@ describe("a session view's message box", () => {
     press(box(), "ArrowUp");
     press(box(), "ArrowUp");
     expect(box().value).toBe("Use UTC");
+  });
+
+  it("brings back what you asked about lines without their code on ↑", async () => {
+    const { hub } = await mount();
+    send(questionText("Why round down?", { path: "vat.ts", line: 25, removed: false }, ["const out = 1;"]));
+    act(() => hub.setBusy(false));
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("Why round down?");
   });
 
   it("asks main to start a proposal, never the session, and says when nothing started", async () => {

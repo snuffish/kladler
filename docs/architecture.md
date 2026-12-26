@@ -328,8 +328,9 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, and what the
-  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`).
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, what the
+  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`), and the code a
+  question about lines carries (core's `asked-lines.ts`).
   `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than

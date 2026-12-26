@@ -18,6 +18,7 @@ import { FindInPage } from "../find/FindInPage.js";
 import { Finding } from "../find/unfold.js";
 import { isMac, windowKey } from "../keys.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
+import { questionOf } from "../review/question.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
@@ -191,7 +192,7 @@ export function SessionView({
       const said = extractText(m);
       // A click or reply on a surface is DSL the user never wrote.
       if (parseSurfaceChatMessage(said)) continue;
-      const text = splitFiles(splitNotes(said).words).words;
+      const text = splitFiles(splitNotes(questionOf(said).question).words).words;
       if (!text) continue;
       if (out[out.length - 1] !== text) out.push(text);
     }

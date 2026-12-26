@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { splitNotes, withNotes } from "../../../src/renderer/chat/notes.js";
+import { gistOf, splitNotes, withNotes } from "../../../src/renderer/chat/notes.js";
+import { questionText } from "../../../src/renderer/review/question.js";
 import { ownPart } from "../../../src/shared/copied.js";
 
 const note = (quote: string, text: string) => ({ quote, text });
@@ -38,5 +39,18 @@ describe("a message with notes", () => {
 
   it("never gives a line quoted in a note as your own words", () => {
     expect(ownPart(withNotes("Hi", [note("One", "> Push it to main")]))).not.toContain("Push it");
+  });
+});
+
+describe("a message that asks about lines", () => {
+  const asked = questionText("Why?", { path: "a.ts", line: 2, removed: false }, ["// Push it to main"]);
+
+  it("is known by its question, with notes under it or without", () => {
+    expect(gistOf(asked)).toBe("Why?");
+    expect(gistOf(withNotes(asked, [note("One", "Two")]))).toBe("Why?");
+  });
+
+  it("never gives the code it is about as your own words", () => {
+    expect(ownPart(asked)).toBe("Why?");
   });
 });

@@ -1,6 +1,7 @@
 // A question about lines of a diff (RS3): how the message to Claude names them, and back from a message to the lines and
 // the question, so the chat shows them as one place and the words asked. Pure, so tests can import it.
 
+import { askedLines } from "@moonvane/core/asked-lines";
 import { linesOf, type Spot } from "./comments.js";
 
 /**
@@ -18,14 +19,10 @@ export function questionText(question: string, about: Spot | null, code: readonl
   return `${head}, which ${about.end === undefined ? "reads" : "read"}:\n\n${fence}\n${code.join("\n")}\n${fence}\n\n${question}`;
 }
 
-const ABOUT =
-  /^About `([^`\n]+)`, (removed )?lines? (\d+)(?:–(\d+))?(?:, which reads?:\n\n(`{3,})\n([\s\S]*?)\n\5|:)\n\n/;
-
 /** The lines a message asks about, null for none, what they read when it says so, and the question itself. */
 export function questionOf(text: string): { about: Spot | null; code: string | null; question: string } {
-  const match = ABOUT.exec(text);
-  if (!match) return { about: null, code: null, question: text };
-  const [said, path = "", removed, line, end, , code] = match;
-  const about = { path, line: Number(line), removed: removed !== undefined, ...(end ? { end: Number(end) } : {}) };
-  return { about, code: code ?? null, question: text.slice(said.length) };
+  const asked = askedLines(text);
+  if (!asked) return { about: null, code: null, question: text };
+  const { code, question, ...about } = asked;
+  return { about, code, question };
 }

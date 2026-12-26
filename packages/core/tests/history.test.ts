@@ -254,6 +254,23 @@ describe("history.ts", () => {
     expect(await sessionTitle(ID, "/a", about(brief))).toBe("Fix the dates.");
   });
 
+  it("sessionTitle names a session that starts with a question about lines by the question, or by the place where that is cut", async () => {
+    const about = (firstPrompt: string) => async () => ({
+      sessionId: ID,
+      firstPrompt,
+      summary: firstPrompt,
+      lastModified: 1,
+    });
+    // Claude Code puts the message on one line.
+    const whole = "About `src/vat.ts`, lines 25–27, which read:  ```` const md = ```; ````  Why round down?";
+    expect(await sessionTitle(ID, "/a", about(whole))).toBe("Why round down?");
+    expect(await sessionTitle(ID, "/a", about("About `vat.ts`, removed line 3:  Why did it go?"))).toBe(
+      "Why did it go?",
+    );
+    expect(await sessionTitle(ID, "/a", about(`${whole.slice(0, 60)}…`))).toBe("A question about vat.ts 25–27");
+    expect(await sessionTitle(ID, "/a", about("About the VAT, line 3: why?"))).toBe("About the VAT, line 3: why?");
+  });
+
   it("findInTranscript matches conversation text in any case, never tool output, harness text or subagent turns", () => {
     const line = (o: unknown) => JSON.stringify(o);
     const raw = [
@@ -438,6 +455,11 @@ describe("history.ts historyPreview", () => {
     const preview = await historyPreview(ID, read);
     vi.unstubAllEnvs();
     expect(preview).toEqual({ first: "Fix the dates.", recent: [] });
+  });
+
+  it("shows a question about lines without the code it carries", async () => {
+    const asked = "About `vat.ts`, lines 25–26, which read:\n\n```\nconst a = 1;\nconst b = 2;\n```\n\nWhy two?";
+    expect(await historyPreview(ID, async () => [msg("user", "u1", asked)])).toEqual({ first: "Why two?", recent: [] });
   });
 
   it("has no first message when the stored session starts with Claude's, and refuses anything but a session id", async () => {
