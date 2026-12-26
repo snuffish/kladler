@@ -17,7 +17,7 @@ import {
 } from "@moonvane/core/handoff";
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { type Plan, readPlan } from "@moonvane/core/plan";
+import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
 import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
 import type { PhaseEnd } from "../../shared/settings.js";
 import type { Log } from "../app/log.js";
@@ -42,11 +42,14 @@ import type { PhaseDone } from "./phase-checks.js";
 type PlanRun = { file: string; cwd: string; phases: RanPhase[] };
 /**
  * A phase that ran: its Claude Code session, and once it wrote one, its handoff and the tokens the phase used.
+ * `name`: the phase's heading name, so it keeps its identity when earlier phases are added or removed (optional in
+ * older `plans.json` files).
  * `ended`: ticked or said done by Claude, so a handoff it wrote goes on to the next phase, not this one (HO4c).
  * `order` counts up over every run, so a session that ran several phases, even of several plans, goes on with its last.
  */
 type RanPhase = {
   phase: number;
+  name?: string;
   session: string;
   handoff?: string;
   tokens?: number | null;
@@ -211,11 +214,90 @@ async function defaultPlanFile(cwd: string): Promise<string | null> {
 function ranPhase(p: unknown): RanPhase | null {
   if (!isObject(p) || !Number.isInteger(p.phase) || typeof p.session !== "string" || !SESSION_ID.test(p.session))
     return null;
+  const name = typeof p.name === "string" && p.name.length > 0 ? { name: p.name } : {};
   const handoff = typeof p.handoff === "string" ? { handoff: p.handoff } : {};
   const tokens = typeof p.tokens === "number" ? { tokens: p.tokens } : {};
   const ended = p.ended === true ? { ended: true as const } : {};
   const order = typeof p.order === "number" ? { order: p.order } : {};
-  return { phase: p.phase as number, session: p.session, ...handoff, ...tokens, ...ended, ...order };
+  return { phase: p.phase as number, ...name, session: p.session, ...handoff, ...tokens, ...ended, ...order };
+}
+
+type PhaseRef = { phase: number; name?: string | null | undefined };
+
+const nonEmpty = (name: string | null | undefined): string | null => (name && name.length > 0 ? name : null);
+
+/** Whether two phase references name the same phase: different names never collide when a removed phase kept its number. */
+function samePhase(a: PhaseRef, b: PhaseRef): boolean {
+  if (a.name && b.name && a.name !== b.name) return false;
+  return a.phase === b.phase;
+}
+
+/** Finds a phase renamed in place when its exact name disappeared: the sole unclaimed new heading between surviving neighbours. */
+function renamedPhase(oldNumber: number, before: readonly PlanPhase[], after: readonly PlanPhase[]): PlanPhase | null {
+  const beforeNames = new Set(before.map((p) => p.name));
+  const matched = new Map<number, number>();
+  const claimed = new Set<number>();
+  for (const b of before) {
+    const hits = after.filter((p) => p.name === b.name);
+    const occ = before.filter((p) => p.name === b.name && p.number < b.number).length;
+    const hit = hits.length === 1 ? hits[0] : hits[occ];
+    if (hit) {
+      matched.set(b.number, hit.number);
+      claimed.add(hit.number);
+    }
+  }
+  const prevBefore = Math.max(0, ...[...matched.keys()].filter((n) => n < oldNumber));
+  const afterKeys = [...matched.keys()].filter((n) => n > oldNumber);
+  const nextBefore = afterKeys.length > 0 ? Math.min(...afterKeys) : before.length + 1;
+  // Ambiguous if another phase between the same surviving neighbours also disappeared.
+  const unmatchedBefore = before.filter(
+    (p) => p.number > prevBefore && p.number < nextBefore && !matched.has(p.number),
+  );
+  if (unmatchedBefore.length !== 1) return null;
+  const prevAfter = Math.max(0, ...[...matched].filter(([n]) => n < oldNumber).map(([, m]) => m));
+  const afterBounds = [...matched].filter(([n]) => n > oldNumber).map(([, m]) => m);
+  const nextAfter = afterBounds.length > 0 ? Math.min(...afterBounds) : after.length + 1;
+  const candidates = after.filter(
+    (p) => p.number > prevAfter && p.number < nextAfter && !claimed.has(p.number) && !beforeNames.has(p.name),
+  );
+  return candidates.length === 1 ? (candidates[0] ?? null) : null;
+}
+
+/** Where a phase identified by its number and last known name stands in `after`; null if it is no longer in `after`. */
+function locatePhase(
+  target: { phase: number; name: string | null },
+  before: readonly PlanPhase[] | null,
+  after: readonly PlanPhase[],
+): PlanPhase | null {
+  const name = nonEmpty(target.name) ?? nonEmpty(before?.find((p) => p.number === target.phase)?.name);
+  if (name === null) return after.find((p) => p.number === target.phase) ?? null;
+  const same = after.filter((p) => p.name === name);
+  if (same.length === 1) return same[0] ?? null;
+  if (same.length > 1) {
+    const index = before ? before.filter((p) => p.name === name && p.number < target.phase).length : -1;
+    if (index >= 0 && same[index]) return same[index];
+    return same.reduce((best, p) =>
+      Math.abs(p.number - target.phase) < Math.abs(best.number - target.phase) ? p : best,
+    );
+  }
+  // Only treat as renamed in place if this exact phase existed in `before` (not one removed in an earlier edit).
+  if (!before || before.find((p) => p.number === target.phase)?.name !== name) return null;
+  return renamedPhase(target.phase, before, after);
+}
+
+/** Updates saved phase numbers and names in place against `after`; true if any entry changed. */
+function remapSaved(phases: RanPhase[], prev: readonly PlanPhase[] | null, after: readonly PlanPhase[]): boolean {
+  let changed = false;
+  for (const saved of phases) {
+    const hit = locatePhase({ phase: saved.phase, name: nonEmpty(saved.name) }, prev, after);
+    if (!hit) continue;
+    const hitName = nonEmpty(hit.name);
+    if (saved.phase === hit.number && (!hitName || saved.name === hitName)) continue;
+    saved.phase = hit.number;
+    if (hitName) saved.name = hitName;
+    changed = true;
+  }
+  return changed;
 }
 
 async function readRuns(file: string): Promise<PlanRun[]> {
@@ -241,11 +323,11 @@ const sessionName = (info: SessionInfo) => info.title ?? info.item?.title ?? inf
 const phaseMessage = (phase: { number: number; name: string }, file: string) =>
   `Do phase ${phase.number} of ${file}: ${phase.name}. Tick its checkboxes in the file as you finish them, then call phase_done.`;
 
-/** The phase a session is to run after a handoff: its plan file, the run's folder, its number and first message. */
-type NextPhase = { file: string; cwd: string; phase: number; message: string };
+/** The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message. */
+type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string };
 
 /** A plan file as last read, and the watcher on its folder: editors often save by replacing the file. */
-type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null };
+type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null; reading: Promise<void> };
 
 /**
  * A window session's run and the phase it runs; its Claude Code session id comes with its first turn, and `replaced`
@@ -257,6 +339,7 @@ type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | 
 type Running = {
   run: PlanRun;
   phase: number;
+  name: string | null;
   order: number;
   claude?: string;
   replaced?: RanPhase;
@@ -265,11 +348,21 @@ type Running = {
 
 /**
  * Lifecycle of one `(plan file, phase)` in this launch:
+ * - `name`: heading name of the phase, so a removed phase's state never attaches to a different phase at the same number
  * - `ended`: phase ended via `phase_done` or plan file tick, so mid-phase handoff no longer applies
  * - `ticked`: phase was observed ticked in the plan file (or `phase_done` while already ticked), so no further checks run
  * - `advanced`: post-phase action (`phaseEnd`: ask/auto) has already run for this phase
  */
-type PhaseState = { ended: boolean; ticked: boolean; advanced: boolean };
+type PhaseState = {
+  file: string;
+  phase: number;
+  name: string | null;
+  ended: boolean;
+  ticked: boolean;
+  advanced: boolean;
+};
+
+type StartingPhase = { file: string; phase: number; name: string | null };
 
 type PlansSessions = Pick<Sessions, "list" | "claudeSession" | "start" | "archive" | "send">;
 
@@ -317,10 +410,10 @@ export class Plans {
   readonly #running = new Map<string, Running>();
   #order = 0;
   readonly #followed = new Map<string, Followed>();
-  /** Per-phase lifecycle state in this launch, keyed by `file#phase`. */
-  readonly #phases = new Map<string, PhaseState>();
-  /** Phases, keyed the same way, whose new session is still starting, so no session is on them yet. */
-  readonly #starting = new Set<string>();
+  /** Per-phase lifecycle states in this launch, matched by file and phase identity. */
+  readonly #phases: PhaseState[] = [];
+  /** Phases whose new session is still starting, so no session is on them yet. */
+  readonly #starting = new Set<StartingPhase>();
   /** Checks of the phase each session last ended, for `phase:get`. */
   readonly #done = new Map<string, PhaseDone>();
   /** Per-session check generation, so an earlier slow check never overwrites a newer one. */
@@ -359,13 +452,13 @@ export class Plans {
       throw new Error("MoonVane runs only a plan it listed or one you pick.");
     const file = listed === null ? await this.#deps.pickPlan(folder) : String(listed);
     if (!file) return null;
-    const { phase, message } = await this.#nextPhase(file, folder);
+    const { phase, name, message } = await this.#nextPhase(file, folder);
     if (joined) {
-      await this.#join(joined.id, file, folder, phase, message);
+      await this.#join(joined.id, file, folder, phase, name, message);
       return { id: joined.id, message };
     }
     const start = () => this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model), null, item);
-    return { id: await this.#runInNew(start, file, folder, phase), message };
+    return { id: await this.#runInNew(start, file, folder, phase, name), message };
   }
 
   /** The folder's plans with a phase left to do (`plan:open`), its default ones first, then the last changed. */
@@ -407,8 +500,8 @@ export class Plans {
     this.#running.delete(id);
     this.#done.delete(id);
     this.#checkGen.delete(id);
-    const { run, phase, claude, replaced } = running;
-    const own = run.phases.find((p) => p.phase === phase && p.session === claude);
+    const { run, claude, replaced } = running;
+    const own = run.phases.find((p) => samePhase(p, running) && p.session === claude);
     // Another session has taken the phase since: its record stays the only one.
     if (!own) return;
     run.phases = [...run.phases.filter((p) => p !== own), ...(replaced ? [replaced] : [])];
@@ -427,7 +520,7 @@ export class Plans {
       if (!claude) continue;
       const running = this.#running.get(id);
       if (running) learned = this.#learn(running, claude) || learned;
-      else await this.#find(id, claude);
+      else learned = (await this.#find(id, claude)) || learned;
     }
     const givenBack = this.#dropClosed(sessions);
     for (const [file, followed] of this.#followed) {
@@ -494,10 +587,11 @@ export class Plans {
       );
       return false;
     }
-    const state = this.#phaseState(running.run.file, running.phase);
+    const state = this.#phaseState(running.run.file, running.phase, running.name);
     if (state.ticked) return true;
     const plan = this.#followed.get(running.run.file)?.plan;
-    if (plan?.phases.find((p) => p.number === running.phase)?.done) state.ticked = true;
+    const own = plan ? locatePhase(running, null, plan.phases) : null;
+    if (own?.done) state.ticked = true;
     this.#endPhase(id, running, state);
     return true;
   }
@@ -522,9 +616,13 @@ export class Plans {
           const ran = await Promise.all(
             run.phases
               .toSorted((a, b) => a.phase - b.phase)
-              .map(async ({ phase, session, handoff }) => ({
+              .map(async ({ phase, name, session, handoff }) => ({
                 number: phase,
-                name: plan?.phases.find((p) => p.number === phase)?.name ?? null,
+                name: plan
+                  ? (plan.phases.find((p) => samePhase({ phase, name }, { phase: p.number, name: p.name }))?.name ??
+                    name ??
+                    null)
+                  : null,
                 session,
                 ...(await this.#phaseTokens(session).then(
                   (n) => ({ tokens: n, tokensError: null }),
@@ -591,15 +689,15 @@ export class Plans {
     start: () => Promise<{ id: string; message: string }>,
   ): Promise<{ id: string; message: string }> {
     if (!next) return start();
-    this.#refuseStarting(next.file, next.phase);
-    const key = `${next.file}#${next.phase}`;
-    this.#starting.add(key);
+    this.#refuseStarting(next.file, next);
+    const pending: StartingPhase = { file: next.file, phase: next.phase, name: nonEmpty(next.name) };
+    this.#starting.add(pending);
     try {
       const { id, message } = await start();
-      await this.#link(id, next.file, next.cwd, next.phase);
+      await this.#link(id, next.file, next.cwd, pending.phase, pending.name ?? next.name);
       return { id, message: `${message}\n\n${next.message}` };
     } finally {
-      this.#starting.delete(key);
+      this.#starting.delete(pending);
     }
   }
 
@@ -657,24 +755,30 @@ export class Plans {
     const running = this.#running.get(id);
     const followed = running && this.#followed.get(running.run.file);
     if (!running || !followed) return null;
+    const phases = followed.plan?.phases ?? [];
     return {
       file: relative(running.run.cwd, running.run.file),
       path: running.run.file,
       title: followed.plan?.title ?? null,
-      phases: (followed.plan?.phases ?? []).map(({ number, name, done }) => ({ number, name, done })),
+      phases: phases.map(({ number, name, done }) => ({ number, name, done })),
       current: running.phase,
       handoffs: running.run.phases
-        .filter((p) => p.handoff !== undefined)
+        .filter((p) => {
+          if (p.handoff === undefined) return false;
+          // A phase removed from the plan file keeps its history record, but must not attach to another phase at that number.
+          if (!followed.plan || !p.name) return true;
+          return phases.some((ph) => ph.number === p.phase && ph.name === p.name);
+        })
         .map((p) => ({ number: p.phase, file: p.handoff ?? "", tokens: p.tokens ?? null })),
       error: followed.error,
     };
   }
 
-  async #nextPhase(file: string, cwd: string): Promise<{ phase: number; message: string }> {
+  async #nextPhase(file: string, cwd: string): Promise<{ phase: number; name: string; message: string }> {
     const plan = readPlan(await readFile(file, "utf8"));
     const phase = plan.phases.find((p) => !p.done);
     if (!phase) throw new Error(`Every phase of ${relative(cwd, file)} is done`);
-    return { phase: phase.number, message: phaseMessage(phase, relative(cwd, file)) };
+    return { phase: phase.number, name: phase.name, message: phaseMessage(phase, relative(cwd, file)) };
   }
 
   /** `#after`, or null with a line in the log when the plan file can't be read. */
@@ -692,16 +796,19 @@ export class Plans {
     if (!last) return null;
     const { run, ran } = last;
     const plan = this.#followed.get(run.file)?.plan ?? readPlan(await readFile(run.file, "utf8"));
-    const own = plan.phases.find((p) => p.number === ran.phase);
+    const own = locatePhase({ phase: ran.phase, name: ran.name ?? null }, null, plan.phases);
     // A handoff written mid-phase (HO4c) goes on with that phase; one written once it ended goes on to the next not
     // done, even when the ended phase's boxes aren't all ticked yet.
-    const isMidPhase = own && !own.done && !ran.ended && !this.#phases.get(`${run.file}#${ran.phase}`)?.ended;
-    const phase = isMidPhase ? own : plan.phases.find((p) => p.number > ran.phase && !p.done);
+    const isMidPhase = own !== null && !own.done && !ran.ended && !this.#phaseEnded(run.file, own.number, own.name);
+    const phase = isMidPhase
+      ? own
+      : plan.phases.find((p) => (own ? p.number > own.number : p.number >= ran.phase) && !p.done);
     if (!phase) return null;
     return {
       file: run.file,
       cwd: run.cwd,
       phase: phase.number,
+      name: phase.name,
       message: phaseMessage(phase, relative(run.cwd, run.file)),
     };
   }
@@ -738,7 +845,7 @@ export class Plans {
   ): Promise<void> {
     if (!running || !this.#running.has(id)) return;
     this.#learn(running, claude);
-    const ran = running.run.phases.find((p) => p.phase === running.phase && p.session === claude);
+    const ran = running.run.phases.find((p) => samePhase(p, running) && p.session === claude);
     if (!ran) return;
     ran.handoff = file;
     ran.tokens = tokens;
@@ -785,87 +892,99 @@ export class Plans {
   }
 
   /** Has open session `id` run `phase`, whatever it did before: the phases it ran keep their records. */
-  async #join(id: string, file: string, cwd: string, phase: number, message: string): Promise<void> {
+  async #join(id: string, file: string, cwd: string, phase: number, name: string, message: string): Promise<void> {
     // Again: the file dialog can stay open while the session stops or is archived.
     this.#joinable(id);
-    this.#refuseTaken(id, file, phase);
+    this.#refuseTaken(id, file, { phase, name });
     const claude = this.#sessions().claudeSession(id);
-    // A phase said done but never ticked is still the plan's next: it runs again, so it can end again.
-    this.#phases.delete(`${file}#${phase}`);
     // The last phase's checks, shown or still running, aren't this one's.
     this.#checkGen.set(id, (this.#checkGen.get(id) ?? 0) + 1);
     if (this.#done.delete(id)) this.#deps.onPhaseDone(id, null);
-    const run = await this.#link(id, file, cwd, phase, {
+    const run = await this.#link(id, file, cwd, phase, name, {
       joined: { sent: false, waits: message },
       ...(claude === null ? {} : { claude }),
     });
+    const running = this.#running.get(id);
+    const current = { phase: running?.phase ?? phase, name: running?.name ?? nonEmpty(name) };
+    // A phase said done but never ticked is still the plan's next: it runs again, so it can end again.
+    this.#clearPhaseState(file, current);
     if (claude === null) return;
     // Its conversation is known already, so no later sync would bring it.
-    const { ended: _, ...own } = run.phases.find((p) => p.phase === phase && p.session === claude) ?? {
-      phase,
+    const { ended: _, ...own } = run.phases.find((p) => samePhase(p, current) && p.session === claude) ?? {
+      phase: current.phase,
+      ...(current.name ? { name: current.name } : {}),
       session: claude,
     };
-    this.#record(run, own);
+    this.#record(run, { ...own, phase: current.phase, ...(current.name ? { name: current.name } : {}) });
     await this.#save();
   }
 
   /** Has the session `start` starts run `phase`, and takes it from those that ran it before; resolves with its id. */
-  async #runInNew(start: () => Promise<string>, file: string, cwd: string, phase: number): Promise<string> {
-    this.#refuseTaken(null, file, phase);
-    const key = `${file}#${phase}`;
-    this.#starting.add(key);
+  async #runInNew(
+    start: () => Promise<string>,
+    file: string,
+    cwd: string,
+    phase: number,
+    name: string,
+  ): Promise<string> {
+    this.#refuseTaken(null, file, { phase, name });
+    const pending: StartingPhase = { file, phase, name: nonEmpty(name) };
+    this.#starting.add(pending);
     try {
       const id = await start();
+      await this.#link(id, file, cwd, pending.phase, pending.name ?? name);
+      const running = this.#running.get(id);
+      const current = { phase: running?.phase ?? pending.phase, name: running?.name ?? pending.name };
       // As in `#join`: a phase said done but never ticked runs again, so it can end again.
-      this.#phases.delete(key);
-      for (const [before, running] of this.#running) {
-        if (running.run.file !== file || running.phase !== phase) continue;
+      this.#clearPhaseState(file, current);
+      for (const [before, other] of this.#running) {
+        if (before === id || other.run.file !== file || !samePhase(other, current)) continue;
         this.#checkGen.set(before, (this.#checkGen.get(before) ?? 0) + 1);
         if (this.#done.delete(before)) this.#deps.onPhaseDone(before, null);
       }
-      await this.#link(id, file, cwd, phase);
       return id;
     } finally {
-      this.#starting.delete(key);
+      this.#starting.delete(pending);
     }
   }
 
-  /** Throws when a session other than `id` (null for one about to start) still does `phase`. */
-  #refuseTaken(id: string | null, file: string, phase: number): void {
-    this.#refuseStarting(file, phase);
-    const taken = this.#takenBy(id, file, phase);
+  /** Throws when a session other than `id` (null for one about to start) still does `target`. */
+  #refuseTaken(id: string | null, file: string, target: PhaseRef): void {
+    this.#refuseStarting(file, target);
+    const taken = this.#takenBy(id, file, target);
     if (taken !== null)
       throw new Error(
-        `Phase ${phase} already runs in the session "${taken}". Run it there, or archive that one first.`,
+        `Phase ${target.phase} already runs in the session "${taken}". Run it there, or archive that one first.`,
       );
   }
 
-  #refuseStarting(file: string, phase: number): void {
-    if (this.#starting.has(`${file}#${phase}`)) throw new Error(`A session for phase ${phase} is starting already.`);
+  #refuseStarting(file: string, target: PhaseRef): void {
+    if ([...this.#starting].some((s) => s.file === file && samePhase(s, target)))
+      throw new Error(`A session for phase ${target.phase} is starting already.`);
   }
 
   /** The session other than `from` that has the phase after its own, by name; throws while one is starting on it. */
-  #hasNext(from: string, { file, phase }: NextPhase): string | null {
-    this.#refuseStarting(file, phase);
-    return this.#takenBy(from, file, phase);
+  #hasNext(from: string, next: NextPhase): string | null {
+    this.#refuseStarting(next.file, next);
+    return this.#takenBy(from, next.file, next);
   }
 
-  /** The session other than `id` that still does `phase`, by name: a second Claude would do it in one folder. */
-  #takenBy(id: string | null, file: string, phase: number): string | null {
-    const holder = this.#holder(file, phase);
+  /** The session other than `id` that still does `target`, by name: a second Claude would do it in one folder. */
+  #takenBy(id: string | null, file: string, target: PhaseRef): string | null {
+    const holder = this.#holder(file, target);
     if (!holder || holder.info.id === id || this.#hasEnded(holder.running)) return null;
     const { info } = holder;
     return info.own && !info.title ? `!${info.own.id} ${info.own.title}` : sessionName(info);
   }
 
-  /** The session that has `phase`: the last to start on it of those that haven't stopped. */
-  #holder(file: string, phase: number): { info: SessionInfo; running: Running } | null {
+  /** The session that has `target`: the last to start on it of those that haven't stopped. */
+  #holder(file: string, target: PhaseRef): { info: SessionInfo; running: Running } | null {
     const on = this.#sessions()
       .list()
       .flatMap((info) => {
         const running = this.#running.get(info.id);
         const stopped = info.state === "stopped" || info.stoppedAt !== undefined;
-        return !stopped && running?.run.file === file && running.phase === phase ? [{ info, running }] : [];
+        return !stopped && running?.run.file === file && samePhase(running, target) ? [{ info, running }] : [];
       });
     return on.sort((a, b) => b.running.order - a.running.order)[0] ?? null;
   }
@@ -875,6 +994,7 @@ export class Plans {
     file: string,
     cwd: string,
     phase: number,
+    name: string,
     known: Pick<Running, "claude" | "joined"> = {},
   ): Promise<PlanRun> {
     let run = this.#runs.find((r) => r.file === file);
@@ -882,10 +1002,18 @@ export class Plans {
       run = { file, cwd, phases: [] };
       this.#runs.push(run);
     }
-    this.#running.set(id, { run, phase, order: ++this.#order, ...known });
+    const running: Running = { run, phase, name: nonEmpty(name), order: ++this.#order, ...known };
+    this.#running.set(id, running);
+    await this.#follow(file);
+    // Reconcile in case the plan shifted while the new session was starting.
+    const plan = this.#followed.get(file)?.plan;
+    const hit = plan ? locatePhase(running, null, plan.phases) : null;
+    if (hit) {
+      running.phase = hit.number;
+      running.name = nonEmpty(hit.name);
+    }
     const before = this.phasesBefore(id);
     if (before.length > 0) this.#deps.onPhaseLinked(id, before);
-    await this.#follow(file);
     // The page may have asked for this session's plan as the session appeared, before it was linked.
     const view = this.#view(id);
     if (view) this.#notifyPlanChanged(id, view);
@@ -906,21 +1034,21 @@ export class Plans {
 
   /** Notes the Claude Code session that runs a phase; true when it is new. */
   #learn(running: Running, claude: string): boolean {
-    const { run, phase } = running;
-    const record = run.phases.find((p) => p.phase === phase);
+    const { run, phase, name } = running;
+    const record = run.phases.find((p) => samePhase(p, running));
     if (record?.session === claude) return false;
     // A session started from a mid-phase handoff has taken this phase over: its writer, still open, leaves it be.
     if (record && running.claude !== undefined && record.session !== running.claude) return false;
     const later = [...this.#running.values()].filter((r) => r.run === run && r.order > running.order);
-    if (record && later.some((r) => r.phase === phase && r.claude === record.session)) {
+    if (record && later.some((r) => samePhase(r, running) && r.claude === record.session)) {
       // Stopped before its first turn, it lost the phase before it was known.
       running.claude = claude;
       return false;
     }
     if (record && running.claude === undefined) running.replaced = record;
     running.claude = claude;
-    const ended = this.#phases.get(`${run.file}#${phase}`)?.ended ? { ended: true as const } : {};
-    this.#record(run, { phase, session: claude, ...ended });
+    const ended = this.#phaseEnded(run.file, phase, name) ? { ended: true as const } : {};
+    this.#record(run, { phase, ...(name ? { name } : {}), session: claude, ...ended });
     return true;
   }
 
@@ -929,22 +1057,25 @@ export class Plans {
    * that has it now; true when it did. One that wrote a handoff keeps it: a session started from that goes on in the plan.
    */
   #giveBack(closed: Running): boolean {
-    const { run, phase, claude, replaced } = closed;
+    const { run, phase, name, claude, replaced } = closed;
     const own = this.#ranOf(closed);
     if (claude === undefined || own?.session !== claude || own.handoff !== undefined || this.#hasEnded(closed))
       return false;
     const now = [...this.#running.values()]
-      .filter((r) => r.run === run && r.phase === phase)
+      .filter((r) => r.run === run && samePhase(r, closed))
       .reduce<Running | null>((last, one) => (last && last.order > one.order ? last : one), null);
     if (now?.claude === undefined || now.claude === claude) return false;
-    this.#record(run, replaced?.session === now.claude ? replaced : { phase, session: now.claude });
+    this.#record(
+      run,
+      replaced?.session === now.claude ? replaced : { phase, ...(name ? { name } : {}), session: now.claude },
+    );
     return true;
   }
 
   /** Puts `ran` in its run as the last phase started, in place of the phase's record before it. */
   #record(run: PlanRun, ran: RanPhase): void {
     const order = 1 + Math.max(0, ...this.#runs.flatMap((r) => r.phases.map((p) => p.order ?? 0)));
-    run.phases = [...run.phases.filter((p) => p.phase !== ran.phase), { ...ran, order }];
+    run.phases = [...run.phases.filter((p) => !samePhase(p, ran)), { ...ran, order }];
   }
 
   /** The last phase Claude Code session `claude` ran, of any plan. */
@@ -957,14 +1088,24 @@ export class Plans {
       );
   }
 
-  /** The run and phase of a session that came back after a launch, found by its Claude Code session. */
-  async #find(id: string, claude: string): Promise<void> {
+  /** The run and phase of a session that came back after a launch, found by its Claude Code session; true when saved records updated. */
+  async #find(id: string, claude: string): Promise<boolean> {
     const last = this.#lastRan(claude);
-    if (!last) return;
+    if (!last) return false;
     const { run, ran } = last;
-    this.#running.set(id, { run, phase: ran.phase, order: ++this.#order, claude });
+    const running: Running = { run, phase: ran.phase, name: nonEmpty(ran.name), order: ++this.#order, claude };
+    this.#running.set(id, running);
     await this.#follow(run.file);
+    let changed = false;
+    const plan = this.#followed.get(run.file)?.plan;
+    if (plan) {
+      // Re-locate every saved phase in this run in case phases moved while MoonVane was closed, or backfill names from an older `plans.json`.
+      changed = remapSaved(run.phases, null, plan.phases);
+      running.phase = ran.phase;
+      running.name = nonEmpty(ran.name);
+    }
     this.#push(run.file);
+    return changed;
   }
 
   /**
@@ -978,7 +1119,7 @@ export class Plans {
       readPlan,
       () => this.#followed.get(running.run.file)?.plan,
     );
-    const phase = plan?.phases.find((p) => p.number === running.phase);
+    const phase = plan ? locatePhase(running, null, plan.phases) : null;
     return phase && !phase.done ? phase.open : null;
   }
 
@@ -994,14 +1135,23 @@ export class Plans {
   }
 
   async #follow(file: string): Promise<void> {
-    if (this.#followed.has(file)) return;
-    const followed: Followed = { plan: null, error: null, watcher: null };
+    const existing = this.#followed.get(file);
+    if (existing) {
+      await existing.reading;
+      return;
+    }
+    const followed: Followed = { plan: null, error: null, watcher: null, reading: Promise.resolve() };
     this.#followed.set(file, followed);
     try {
       followed.watcher = watch(dirname(file), (_event, name) => {
         if (name !== basename(file)) return;
-        const before = this.#followed.get(file)?.plan ?? null;
-        void this.#read(file).then(() => this.#edited(file, before));
+        // Serialize read + remap per file so bursty editor saves never compare against a stale snapshot.
+        followed.reading = followed.reading.then(async () => {
+          if (this.#followed.get(file) !== followed) return;
+          const before = followed.plan;
+          await this.#read(file);
+          this.#edited(file, before);
+        });
       });
       followed.watcher.on("error", (err) => this.#deps.onRunError(err));
     } catch (err) {
@@ -1009,7 +1159,8 @@ export class Plans {
       followed.error = err instanceof Error ? err.message : String(err);
       return;
     }
-    await this.#read(file);
+    followed.reading = this.#read(file);
+    await followed.reading;
   }
 
   async #read(file: string): Promise<void> {
@@ -1024,21 +1175,92 @@ export class Plans {
   }
 
   /**
+   * Re-maps live sessions, saved phase records, phase lifecycle states and Phase done cards for `file` when phases
+   * moved, were added, removed, or renamed. Returns the matched phase per live session on `file` (null if missing).
+   */
+  #remap(file: string, before: Plan | null, plan: Plan): Map<string, PlanPhase | null> {
+    const prev = before?.phases ?? null;
+    const located = new Map<string, PlanPhase | null>();
+    for (const [id, running] of this.#running) {
+      if (running.run.file !== file) continue;
+      const hit = locatePhase(running, prev, plan.phases);
+      located.set(id, hit);
+      if (!hit) continue;
+      const hitName = nonEmpty(hit.name);
+      running.phase = hit.number;
+      running.name = hitName;
+      if (running.replaced) {
+        running.replaced.phase = hit.number;
+        if (hitName) running.replaced.name = hitName;
+      }
+    }
+    const savedChanged = this.#remapRuns(file, prev, plan.phases);
+    this.#remapPhaseStates(file, prev, plan.phases);
+    this.#remapDoneCards(file, prev, plan.phases);
+    if (savedChanged) void this.#save();
+    return located;
+  }
+
+  #remapRuns(file: string, prev: readonly PlanPhase[] | null, after: readonly PlanPhase[]): boolean {
+    let changed = false;
+    for (const run of this.#runs) {
+      if (run.file === file && remapSaved(run.phases, prev, after)) changed = true;
+    }
+    return changed;
+  }
+
+  #remapPhaseStates(file: string, prev: readonly PlanPhase[] | null, after: readonly PlanPhase[]): void {
+    for (const target of [...this.#phases, ...this.#starting]) {
+      if (target.file !== file) continue;
+      const hit = locatePhase(target, prev, after);
+      if (!hit) continue;
+      target.phase = hit.number;
+      target.name = nonEmpty(hit.name) ?? target.name;
+    }
+  }
+
+  #remapDoneCards(file: string, prev: readonly PlanPhase[] | null, after: readonly PlanPhase[]): void {
+    for (const [id, running] of this.#running) {
+      if (running.run.file !== file) continue;
+      const done = this.#done.get(id);
+      if (!done) continue;
+      const hit = locatePhase({ phase: done.phase, name: done.name }, prev, after);
+      if (!hit || (done.phase === hit.number && done.name === hit.name)) continue;
+      const updated = { ...done, phase: hit.number, name: hit.name };
+      this.#done.set(id, updated);
+      this.#deps.onPhaseDone(id, updated);
+    }
+  }
+
+  #snapshotDone(file: string, before: Plan | null): Map<string, boolean | undefined> {
+    const wasDone = new Map<string, boolean | undefined>();
+    if (!before) return wasDone;
+    for (const [id, running] of this.#running) {
+      if (running.run.file !== file) continue;
+      wasDone.set(id, before.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running))?.done);
+    }
+    return wasDone;
+  }
+
+  /**
    * After an edit: every session on the file sees it, and one whose phase the edit ticked ends that phase; a phase
    * done before, as when a session comes back after a launch, ended then.
    */
   #edited(file: string, before: Plan | null): void {
+    const followed = this.#followed.get(file);
+    const plan = followed?.error === null ? followed.plan : null;
+    const wasDone = this.#snapshotDone(file, before);
+    const located = plan ? this.#remap(file, before, plan) : null;
     this.#push(file);
-    const plan = this.#followed.get(file)?.plan;
     const shrank = (plan?.phases.length ?? 0) < (before?.phases.length ?? 0);
-    const done = (p: Plan | null | undefined, phase: number) => p?.phases.find((x) => x.number === phase)?.done;
     for (const [id, running] of this.#running) {
       if (running.run.file !== file) continue;
-      const state = this.#phaseState(file, running.phase);
       if (plan) this.#replan(id, shrank);
-      if (state.ticked || this.#lost(id, running)) continue;
-      // Only a phase read as done before is skipped: a half-written file can read without it.
-      if (!done(plan, running.phase) || done(before, running.phase) === true) continue;
+      const now = located?.get(id);
+      // Only a phase present now and not already done before can end: a half-written file can read without it.
+      if (!now?.done || wasDone.get(id) === true || this.#lost(id, running)) continue;
+      const state = this.#phaseState(file, running.phase, running.name);
+      if (state.ticked) continue;
       state.ticked = true;
       this.#endPhase(id, running, state);
     }
@@ -1050,7 +1272,7 @@ export class Plans {
    */
   #replan(id: string, shrank: boolean): void {
     const [done, view] = [this.#done.get(id), this.#view(id)];
-    const own = view?.phases.find((p) => p.number === done?.phase);
+    const own = view?.phases.find((p) => done && samePhase({ phase: p.number, name: p.name }, done));
     if (!done || !view || !own) return;
     const plan = finished(view, done.phase);
     // Said done by Claude without its boxes ticked, a phase counts as done until they are.
@@ -1062,7 +1284,7 @@ export class Plans {
     // A half-written file can read without its later phases.
     if (done.plan !== null || plan === null || !own.done || shrank || own !== view.phases.at(-1)) return;
     // Its checks are from when the phase ended, so they run again.
-    void this.#checkPhase(id, done.phase).catch((err: unknown) =>
+    void this.#checkPhase(id).catch((err: unknown) =>
       this.#deps.log.error(`checking the finished plan of session ${id}`, err),
     );
   }
@@ -1076,17 +1298,18 @@ export class Plans {
       void this.#save();
     }
     const view = this.#view(id);
+    const own = view?.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
     // Computed immediately from the live view before any async check runs, so a closed session isn't misread as last.
-    const last = !view?.phases.some((p) => p.number > running.phase && !p.done);
+    const last = !view?.phases.some((p) => (own ? p.number > own.number : p.number >= running.phase) && !p.done);
     // Checks and next-step progression run concurrently: slow git/PR checks only fill the card and never block go-on.
-    void this.#checkPhase(id, running.phase).catch((err: unknown) =>
+    void this.#checkPhase(id).catch((err: unknown) =>
       this.#deps.log.error(`checking phase ${running.phase} of session ${id}`, err),
     );
-    const done = view !== null && finished(view, running.phase) !== null;
+    const done = view !== null && own !== null && finished(view, own.number) !== null;
     void this.#advanceAfterPhase(id, running, state, { last, done });
   }
 
-  async #checkPhase(id: string, phase: number): Promise<void> {
+  async #checkPhase(id: string): Promise<void> {
     const gen = (this.#checkGen.get(id) ?? 0) + 1;
     this.#checkGen.set(id, gen);
     const sessions = this.#deps.sessions();
@@ -1096,14 +1319,17 @@ export class Plans {
     const transcript = await readFile(findTranscript(claude, this.#projects), "utf8");
     const checks = await this.#check(info.cwd, transcript, this.#deps.yourPulls());
     if (this.#checkGen.get(id) !== gen) return;
+    const running = this.#running.get(id);
     const view = this.#view(id);
-    if (!view) return;
+    if (!running || !view) return;
+    // Read the phase after async checks complete so any remap while checks ran is reflected in the card.
+    const own = view.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running));
     const done: PhaseDone = {
-      phase,
-      name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
-      plan: finished(view, phase),
+      phase: running.phase,
+      name: own?.name ?? running.name ?? `Phase ${running.phase}`,
+      plan: own ? finished(view, own.number) : null,
       file: basename(view.file),
-      ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
+      ticked: own?.done ?? false,
       tests: checks.tests,
       uncommitted: checks.uncommitted,
       pull: checks.pull,
@@ -1167,19 +1393,31 @@ export class Plans {
     }
   }
 
-  #phaseState(file: string, phase: number): PhaseState {
-    const key = `${file}#${phase}`;
-    let state = this.#phases.get(key);
-    if (!state) {
-      state = { ended: false, ticked: false, advanced: false };
-      this.#phases.set(key, state);
+  #phaseState(file: string, phase: number, name: string | null): PhaseState {
+    const existing = this.#phases.find((s) => s.file === file && samePhase(s, { phase, name }));
+    if (existing) {
+      if (existing.name === null && name) existing.name = name;
+      return existing;
     }
+    const state: PhaseState = { file, phase, name: nonEmpty(name), ended: false, ticked: false, advanced: false };
+    this.#phases.push(state);
     return state;
+  }
+
+  #phaseEnded(file: string, phase: number, name: string | null): boolean {
+    return this.#phases.some((s) => s.file === file && samePhase(s, { phase, name }) && s.ended);
+  }
+
+  #clearPhaseState(file: string, target: PhaseRef): void {
+    for (let i = this.#phases.length - 1; i >= 0; i -= 1) {
+      const s = this.#phases[i];
+      if (s && s.file === file && samePhase(s, target)) this.#phases.splice(i, 1);
+    }
   }
 
   /** Whether another session has the phase now: it took it over from a mid-phase handoff's writer, or runs it again. */
   #lost(id: string, running: Running): boolean {
-    const holder = this.#holder(running.run.file, running.phase);
+    const holder = this.#holder(running.run.file, running);
     return holder !== null && holder.info.id !== id;
   }
 
@@ -1187,14 +1425,12 @@ export class Plans {
   #ranOf(running: Running): RanPhase | undefined {
     // Until then the plan's record is of the session that ran the phase before.
     if (running.claude === undefined) return undefined;
-    return running.run.phases.find((p) => p.phase === running.phase);
+    return running.run.phases.find((p) => samePhase(p, running));
   }
 
   /** Whether the phase `running` runs has ended, in this run or (as plans.json keeps it) an earlier one. */
   #hasEnded(running: Running): boolean {
-    return (
-      this.#phases.get(`${running.run.file}#${running.phase}`)?.ended === true || this.#ranOf(running)?.ended === true
-    );
+    return this.#phaseEnded(running.run.file, running.phase, running.name) || this.#ranOf(running)?.ended === true;
   }
 
   /** One write at a time, each in one rename, so an older list never lands after a newer one. */
