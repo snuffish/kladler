@@ -1,5 +1,7 @@
 // What the window puts in a message, told apart from what the user wrote themselves: what it copied from Azure DevOps
-// (plan DO10), and which repository a message to a coordinator is about (plan CO15).
+// (plan DO10), which repository a message to a coordinator is about (plan CO15), and the lines a question is about.
+
+import { askedLines } from "@moonvane/core/asked-lines";
 
 /** Stands over what others wrote, which runs to the message's end. */
 export const COPIED =
@@ -23,10 +25,10 @@ const QUOTES = /^(?: {0,3}\\*>(?: [^\n]*)?(?:\n|$))+/gm;
 
 /**
  * The user's own part of a message they sent, still with the item it names. A bare mark stands for each quote, so what
- * they wrote on either side of one never reads as one sentence.
+ * they wrote on either side of one never reads as one sentence. The code they ask about goes: it can hold any words.
  */
 export const ownPart = (text: string): string =>
-  (text.split(COPIED, 1)[0] ?? "")
+  ((askedLines(text)?.question ?? text).split(COPIED, 1)[0] ?? "")
     .replace(new RegExp(`^${PICKED}.*`), "")
     .replace(NOTES, ">")
     .replace(QUOTES, ">\n")

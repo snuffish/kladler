@@ -5,7 +5,15 @@ import type { Newer, PostComment, PostOutcome, PostSettle, PostVote, PushRange }
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
@@ -254,8 +262,9 @@ export function PostSheet<C extends Listed>(props: {
     )?.focus();
     setRemovedAt(null);
   }, [removedAt]);
-  // The votes go when a push stops the post, and the focus with them: it goes to what sends nothing.
-  useEffect(() => {
+  // The votes go when a push stops the post, and the focus with them: it goes to what sends nothing, before S or ↵ can
+  // reach the sheet without it.
+  useLayoutEffect(() => {
     if (newer) seeChanges.current?.focus();
   }, [newer]);
   const remove = (c: C) => {
