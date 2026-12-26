@@ -55,6 +55,8 @@ type ParsedArgs = {
   codeDrawings: boolean;
   /** The repository whose worktree MoonVane made the folder as; null for any other folder. */
   worktreeOf: string | null;
+  /** Tool specs disallowed for this session via `--disallow-tool`. */
+  disallowedTools: string[];
 };
 
 function takeFlagValue(
@@ -77,6 +79,8 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
     out.fork = value;
   } else if (flag === "--worktree-of" && value) {
     out.worktreeOf = value;
+  } else if (flag === "--disallow-tool" && value) {
+    out.disallowedTools.push(value);
   }
 }
 
@@ -86,7 +90,7 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork", "--worktree-of"]);
+const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork", "--worktree-of", "--disallow-tool"]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
@@ -99,6 +103,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     startedByCoordinator: hasFlag(argv, "--started-by-coordinator"),
     codeDrawings: hasFlag(argv, "--code-drawings"),
     worktreeOf: null,
+    disallowedTools: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -408,6 +413,7 @@ function createSessionAgent(
       coordinator: boot.args.coordinator,
       canUseTool: hub.cards.canUseTool,
       threadId: hub.threadId,
+      ...(boot.args.disallowedTools.length > 0 && { disallowedTools: boot.args.disallowedTools }),
       feature,
     },
     {

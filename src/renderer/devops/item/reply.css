@@ -79,3 +79,34 @@
   font-size: var(--text-base);
   line-height: var(--leading-base);
 }
+.kd-write-nothing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--info-surface);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-write-nothing-text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kd-write-nothing-text > .kd-spark {
+  flex: none;
+  color: var(--info);
+}
+.kd-write-nothing strong {
+  color: var(--info);
+}
+.kd-write-nothing > .kd-button {
+  flex: none;
+  white-space: nowrap;
+}
