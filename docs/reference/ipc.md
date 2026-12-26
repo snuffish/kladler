@@ -20,6 +20,8 @@ sending to the page, which listens with `on`.
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:conversation` | ask | `conversationOf(id)` | What was said in a session that can't start because its folder is gone, as Claude Code kept it; empty for one without a conversation. |
+| `session:unsent` | ask | `unsentOf(id)` | What you wrote to a session that it hadn't been sent when MoonVane last closed, oldest first. |
+| `session:keep-unsent` | ask | `keepUnsent(id, messages)` | What a session hasn't been sent now, for main to keep: the messages that wait for its turn to end, and what is left of those that came back as a draft. |
 | `session:make-folder` | ask | `makeFolder(id)` | You pressed Make the folder again: puts back the worktree that was removed outside MoonVane, from its branch, and starts the session there. Rejects with why it can't. Only the window may ask it; no coordinator has a tool for it. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
 | `session:archive` | ask | `archive(id, goesOn?)` | Ends a session and takes it off the list (⌘⌫). Answers what became of the worktree MoonVane made for it: removed, with its branch's name, why it stays, or that something else had removed it; null for any other folder, and with `goesOn`, for Back to CLI, which leaves the folder alone. |
@@ -276,6 +278,9 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
+| `quit:get` | ask | `quit.onChange(fn)` | What ⌘Q asks while sessions are busy, once, as `fn` subscribes; null while it asks nothing. |
+| `quit:changed` | push | `quit.onChange(fn)` | The same after each change: the busy sessions, what you allowed there that hasn't left yet, and whether MoonVane asks or waits for them. |
+| `quit:answer` | ask | `quit.answer(to)` | Your answer: `stay`, `now`, or `later`, once they are done. |
 | `errors:get` | ask | `errors.onChange(fn)` | Active runtime errors buffered in main, once, as `fn` subscribes. |
 | `errors:changed` | push | `errors.onChange(fn)` | The active runtime errors again after one arrives or is dismissed. |
 | `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |

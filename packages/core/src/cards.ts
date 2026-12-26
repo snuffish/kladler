@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CanUseTool, PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
+import { changeOf } from "./card-change.js";
 import type {
   ApprovalAnswer,
   ApprovalCard,
@@ -34,14 +35,12 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
  */
 export function approvalDetail(input: Record<string, unknown>): string {
   const pick = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : undefined);
-  return (
-    pick("command") ??
-    pick("file_path") ??
-    pick("notebook_path") ??
-    pick("url") ??
-    pick("pattern") ??
-    JSON.stringify(input)
-  );
+  const notebook = pick("notebook_path");
+  if (notebook !== undefined) {
+    const cell = `${pick("edit_mode") ?? "replace"} cell ${pick("cell_id") ?? ""}`.trim();
+    return [notebook, cell, pick("new_source") ?? ""].filter((l) => l !== "").join("\n");
+  }
+  return pick("command") ?? pick("file_path") ?? pick("url") ?? pick("pattern") ?? JSON.stringify(input);
 }
 
 /**
@@ -75,6 +74,8 @@ export class CardBroker {
     private events: CardEvents,
     /** The session's own tools (a feature's MCP tools): allowed without a card, but only from an in-process server. */
     private autoAllowed: ReadonlySet<string>,
+    /** Where the session works: a file is read there for what an edit would change. */
+    private cwd: string,
     private newId: () => string = randomUUID,
   ) {}
 
@@ -192,11 +193,13 @@ export class CardBroker {
     more: { agent?: string; detail?: string } = {},
   ): Promise<PermissionResult> {
     const rule = sessionRule(suggestions);
+    const change = changeOf(tool, input, this.cwd);
     const card: ApprovalCard = {
       id: this.newId(),
       kind: "approval",
       tool,
       detail: approvalDetail(input),
+      ...(change && { change }),
       rule: rule?.text ?? null,
       ...more,
     };

@@ -158,7 +158,7 @@ export class WorkspaceStore {
     this.restoring = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
     try {
-      started = sessions.bringBack(saved.sessions);
+      started = sessions.bringBack(saved.sessions, quitAt === null ? "crash" : "quit");
     } finally {
       this.restoring = false;
     }
@@ -329,6 +329,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     lookedAt = null,
     passedOn = null,
     cut = false,
+    cutBeside = false,
     checkout,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
@@ -339,7 +340,9 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
   if (activeAt !== null && typeof activeAt !== "number") throw new Error(`${file}: a session's activeAt is not a time`);
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
-  if (typeof cut !== "boolean") throw new Error(`${file}: a session's cut is not true or false`);
+  if (typeof cut !== "boolean" && cut !== "quit" && cut !== "crash")
+    throw new Error(`${file}: a session's cut is not true, false, quit or crash`);
+  if (typeof cutBeside !== "boolean") throw new Error(`${file}: a session's cutBeside is not true or false`);
   // Files written before the model picker have no model.
   return {
     cwd,
@@ -375,6 +378,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     lookedAt: lookedAtOf(lookedAt, file),
     passedOn: passedOnOf(passedOn, file),
     cut,
+    cutBeside,
     ...checkoutIn(checkout, file),
   };
 }

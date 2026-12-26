@@ -1,4 +1,5 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
+import type { CutBy } from "@moonvane/core/protocol";
 import type { Pull } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
@@ -8,6 +9,7 @@ import { cloudHost } from "../../shared/cloud-host.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { stoppedWords } from "../chat/stopped-words.js";
 import { ageOf, clockTime } from "../clock.js";
 import type { Reviewing } from "../pulls/count.js";
 import { samePull } from "../pulls/same-pull.js";
@@ -160,6 +162,9 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull"
   return info.title ?? info.item?.title ?? info.task ?? folderName(info.cwd);
 }
 
+/** What a session has from before MoonVane closed: how that cut its turn off, and that what you had written is a draft. */
+type Kept = { cut: CutBy | null; drafted: boolean };
+
 /**
  * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
  * where it would say Idle: a card, a screen or a turn still shows, since each is something going on in it. A push you
@@ -169,9 +174,20 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull"
 export function rowStatus(
   info: Pick<
     SessionInfo,
-    "state" | "stoppedAt" | "done" | "push" | "readingPush" | "ended" | "own" | "unpushed" | "asked" | "startedBy"
+    | "state"
+    | "stoppedAt"
+    | "done"
+    | "push"
+    | "readingPush"
+    | "ended"
+    | "own"
+    | "unpushed"
+    | "asked"
+    | "startedBy"
+    | "coordinator"
   >,
   state: SessionState,
+  { cut, drafted }: Kept = { cut: null, drafted: false },
 ): SessionStatus {
   if (info.push) return { ring: "waiting", status: `Needs you · ${pushWords(info.push)}` };
   const ended = endedWords(info);
@@ -184,7 +200,13 @@ export function rowStatus(
   if (over) return over;
   if (info.readingPush) return { ring: "working", status: "Working" };
   if (asksYou(info)) return { ring: "waiting", status: ASKED_YOU };
-  return info.done ? { ring: "done", status: "Done" } : status;
+  if (info.done) return { ring: "done", status: "Done" };
+  // A coordinator hears of its sessions that were cut off, and its row counts those that are idle.
+  const words =
+    cut === null || info.startedBy !== undefined || info.coordinator !== undefined
+      ? status.status
+      : stoppedWords({ cut });
+  return { ring: "idle", status: drafted ? `${words} · draft` : words };
 }
 
 /** Where a pull request's session works, in place of its worktree's path. */

@@ -25,7 +25,7 @@ flowchart LR
 1. Press ⌘0. One card is open; the rest are folded to rows under it.
 2. For a question, pick an option with 1–9, or ⇧R for the one Claude recommends. No option is picked for you. You
    can also type your own answer.
-3. For an approval, read the command or the change it asks for.
+3. For an approval, read the command or the change it asks for. A long change shows its first lines; press E for the rest.
 4. Press ⌘↵ to answer: allow, send your pick, trust and load, or hand off a session whose context is full.
 5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), and start the sessions with ⌘↵.
 6. For a surface, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its

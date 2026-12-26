@@ -7,7 +7,7 @@ import type { SessionFolder } from "../../main/sessions/session-folder.js";
 const MIN = 60_000;
 type Part = UIMessage["parts"][number];
 let calls = 0;
-const said = (content: string): Part => ({ type: "text", content });
+export const said = (content: string): Part => ({ type: "text", content });
 
 /** A finished call: its row in the chat, and whether it failed. */
 function call(name: string, input: Record<string, unknown>, failed = false, content = ""): Part[] {

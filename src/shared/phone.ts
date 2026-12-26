@@ -1,7 +1,7 @@
 // What Settings › Phone shows (decision 1651), as main sends it to the page, and what a phone's page gets
 // and sends.
 
-import type { LatestTurn, Question, WaitingSurface } from "@moonvane/core/protocol";
+import type { ApprovalChange, LatestTurn, Question, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A paired phone, as Settings lists it; `seenAt` is within a minute. */
 export type Phone = { id: string; name: string; pairedAt: number; seenAt: number };
@@ -64,7 +64,7 @@ export type PhoneCard = {
   title: string;
   at: number | null;
   ask:
-    | { kind: "approval"; detail: string }
+    | { kind: "approval"; detail: string; change?: ApprovalChange }
     | { kind: "question"; questions: Question[] }
     | { kind: "pick"; choices: WaitingSurface["choices"]; recommended?: string | null }
     | { kind: "elsewhere" };

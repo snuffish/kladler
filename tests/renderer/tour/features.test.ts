@@ -92,7 +92,7 @@ describe("the Tour's list of features", () => {
 
   it("says why there is no demonstration, and has no place to open, for what is outside the window", () => {
     const outside = FEATURE_GROUPS.at(-1)?.features ?? [];
-    expect(outside).toHaveLength(7);
+    expect(outside).toHaveLength(8);
     for (const f of outside) expect(f).toMatchObject({ noDemonstration: expect.stringMatching(/\.$/) });
     expect(features.filter((f) => !f.place)).toEqual(outside);
   });

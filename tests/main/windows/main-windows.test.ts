@@ -358,6 +358,7 @@ function createHarness(
   const log = openLog(logsDir, "main", 100_000);
 
   let quitting = overrides.quitting ?? false;
+  let mayQuit = true;
   let statusRing = overrides.statusRing ?? false;
   let systemJump = overrides.systemJump ?? true;
   const createdWindows: FakeWindow[] = [];
@@ -371,7 +372,7 @@ function createHarness(
   const onError = vi.fn();
   const onWindowLost = vi.fn();
   const focusApp = vi.fn();
-  const quitFromTray = vi.fn();
+  const quit = vi.fn();
   const setInDock = vi.fn();
   const openExternal = vi.fn(async () => {
     if (overrides.openExternalError) throw overrides.openExternalError;
@@ -397,7 +398,8 @@ function createHarness(
     jumpKey: "Alt+CommandOrControl+J",
     jumpChannel: "needs-you:jump",
     isQuitting: () => quitting,
-    quitFromTray,
+    mayQuit: () => mayQuit,
+    quit,
     setInDock,
     statusRingEnabled: () => statusRing,
     systemJumpEnabled: () => systemJump,
@@ -461,7 +463,7 @@ function createHarness(
   });
 
   return {
-    quitFromTray,
+    quit,
     setInDock,
     root,
     log,
@@ -470,6 +472,9 @@ function createHarness(
     createdTrays,
     poppedContextMenus,
     registeredShortcuts,
+    setMayQuit: (v: boolean) => {
+      mayQuit = v;
+    },
     setQuitting: (v: boolean) => {
       quitting = v;
     },
@@ -684,6 +689,10 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     expect(w.options.autoHideMenuBar).toBe(true);
     expect(w.options.titleBarStyle).toBeUndefined();
     expect(w.options.trafficLightPosition).toBeUndefined();
+    // Closing quits here, so it asks first in the window while a session is busy.
+    h.setMayQuit(false);
+    expect(w.emitClose().defaultPrevented).toBe(true);
+    h.setMayQuit(true);
     expect(w.emitClose().defaultPrevented).toBe(false);
 
     h.windows.controlMainWindow("minimize");
@@ -731,7 +740,8 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       jumpKey: "Alt+CommandOrControl+J",
       jumpChannel: "needs-you:jump",
       isQuitting: () => false,
-      quitFromTray: vi.fn(),
+      mayQuit: () => true,
+      quit: vi.fn(),
       setInDock: vi.fn(),
       statusRingEnabled: () => false,
       systemJumpEnabled: () => false,
@@ -993,7 +1003,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     const quit = h.createdTrays[0]?.poppedMenus[0]?.template.at(-1);
     expect(quit).toMatchObject({ label: "Quit MoonVane" });
     if (quit && "click" in quit) quit.click?.();
-    expect(h.quitFromTray).toHaveBeenCalledTimes(1);
+    expect(h.quit).toHaveBeenCalledTimes(1);
 
     h.setStatusRing(false);
     h.windows.applyStatusRing();

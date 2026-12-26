@@ -427,6 +427,9 @@ describe("turnEnding", () => {
     expect(ending("stopped")).toMatchObject({ title: "You stopped it", detail: `${time(endedAt)}, after 14 min` });
     expect(ending("error")).toMatchObject({ title: "Ended with an error", detail: `${time(endedAt)}, after 14 min` });
     expect(turnEnding({ startedAt }, now)).toBeNull();
+    const cut = (by: "quit" | "crash") => turnEnding({ startedAt, endedAt, end: "stopped", cut: by }, now);
+    expect(cut("quit")).toEqual({ end: "stopped", title: "Stopped", detail: "You quit MoonVane, 14 min in" });
+    expect(cut("crash")).toMatchObject({ title: "Stopped", detail: "MoonVane ended without a quit, 14 min in" });
   });
 
   it("writes short and long turns, and the day when it wasn't today", () => {

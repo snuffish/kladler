@@ -1,7 +1,8 @@
 import type { FileDiff } from "@moonvane/core";
 import { type CSSProperties, memo, type ReactNode, useId, useMemo, useRef } from "react";
 import { CutName } from "../../ui/components/CutName.js";
-import { FileCounts, FileMarks, FileRow, marksInWords, ViewedRing } from "../../ui/components/Diff.js";
+import { FileMarks, FileRow, marksInWords, ViewedRing } from "../../ui/components/Diff.js";
+import { FileCounts } from "../../ui/components/FileCounts.js";
 import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
 import { ScrolledPath } from "./ScrolledPath.js";

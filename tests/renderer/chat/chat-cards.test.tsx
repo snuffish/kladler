@@ -19,6 +19,25 @@ describe("Approval", () => {
     expect(onAnswer).toHaveBeenCalledWith({ decision: "allow" });
   });
 
+  it("shows the change an edit asks for in place of its path, and a long one whole once you ask (E)", () => {
+    const line = (n: number) => ({ kind: "add" as const, text: `line ${n}`, n });
+    const change = {
+      ...{ path: "src/cart/vat.ts", isNew: false },
+      lines: [{ kind: "del" as const, text: "old", n: 1 }, ...Array.from({ length: 13 }, (_, i) => line(i + 1))],
+    };
+    const card = { ...bash, tool: "Edit", detail: "/work/src/cart/vat.ts", change };
+    render(<Approval card={card} onAnswer={vi.fn()} keys />);
+    const shown = screen.getByRole("region", { name: "Edit vat.ts?" });
+    expect(screen.getByRole("figure").textContent).toMatch(/^src\/cart\/vat\.ts\+13−1/);
+    expect(shown.textContent).toContain("Out: old");
+    expect(shown.textContent).toContain("In: line 11");
+    expect(shown.textContent).not.toContain("line 13");
+    expect(button(/^Show all 14 lines/)).toBeTruthy();
+    fireEvent.keyDown(window, { key: "e" });
+    expect(shown.textContent).toContain("line 13");
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+  });
+
   it("offers Always only with a rule to save", () => {
     const onAnswer = vi.fn();
     const { rerender } = render(<Approval card={bash} onAnswer={onAnswer} />);

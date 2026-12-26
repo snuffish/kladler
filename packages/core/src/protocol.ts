@@ -4,12 +4,24 @@
 export type QuestionOption = { label: string; description: string; preview?: string };
 export type Question = { question: string; header: string; multiSelect: boolean; options: QuestionOption[] };
 
+/** A line of an approval's change; `n` is its number in the file, the old one for a line that goes. */
+export type ChangeLine = { kind: "same" | "add" | "del"; text: string; n?: number } | { kind: "gap" };
+/** What an edit that waits for approval would do to its file, all of it. */
+export type ApprovalChange = {
+  path: string;
+  isNew: boolean;
+  lines: ChangeLine[];
+  /** What each line of the file ends with from then on, when that changes too. */
+  endings?: "LF" | "CRLF";
+};
 export type ApprovalCard = {
   id: string;
   kind: "approval";
   tool: string;
   /** Command, path or short input summary shown in the black box. */
   detail: string;
+  /** What it would change, for a tool that edits a file; absent for any other. */
+  change?: ApprovalChange;
   /** Rule "Always" would add for this session, e.g. `Bash(npm test)`; null when the CLI offered none. */
   rule: string | null;
   /** The subagent that asked (its task id, as `SubagentInfo.id`); absent when the main thread did. */
@@ -921,6 +933,7 @@ export const TURN_FLAG = "mvTurn";
  * Claude Code is gone, or the token was refused. `tries`: how often Claude Code sent the request that broke it, when
  * that was more than once. `answered`: Claude finished an answer in it, whatever came after.
  * `stored`: it was read from a stored session, so what happened to the files since isn't known.
+ * `cut`: MoonVane closed in the middle of it, which the stored session doesn't say; the window adds it.
  */
 export type TurnInfo = {
   startedAt: number;
@@ -930,8 +943,11 @@ export type TurnInfo = {
   tries?: number;
   answered?: true;
   stored?: true;
+  cut?: CutBy;
 };
 export type TurnEnd = "done" | "stopped" | "error";
+/** How MoonVane closed in the middle of a turn: you quit it, or it ended without a quit, as in a crash. */
+export type CutBy = "quit" | "crash";
 /** What Claude Code gets, and keeps as the call's result, for a call whose approval still waited when the user stopped the turn. */
 export const STOPPED_WAITING = "The user stopped the turn.";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */

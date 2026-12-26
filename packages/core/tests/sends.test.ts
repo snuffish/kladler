@@ -11,6 +11,7 @@ function session() {
   const broker = new CardBroker(
     { onCard: (c) => cards.push(c), onClosed: () => undefined },
     new Set(),
+    "/repo",
     () => `c${++n}`,
   );
   const hooks = askBeforeSending(broker);

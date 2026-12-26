@@ -70,6 +70,7 @@ import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
   EffortLevel,
+  ImageInput,
   PermissionMode,
   RecentFolder,
   SessionMatch,
@@ -106,6 +107,7 @@ import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
 import type { FolderNotes } from "./notes.js";
 import type { PhoneState } from "./phone.js";
+import type { QuitBridge } from "./quitting.js";
 import type { Rules } from "./rules.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
@@ -578,6 +580,9 @@ export type ErrorsBridge = {
 /** Window chrome actions sent by MoonVane's own traffic-light controls off macOS. */
 export type WindowControlAction = "close" | "minimize" | "maximize";
 
+/** A message you wrote to a session that it hasn't been sent. */
+export type UnsentMessage = { text: string; images: ImageInput[] };
+
 export type MoonVaneBridge = {
   /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
    * (`moonvane:session-port`). */
@@ -608,6 +613,10 @@ export type MoonVaneBridge = {
   restart(id: string): Promise<void>;
   /** What was said in a session that can't start, as Claude Code kept it: its process, which would tell, never ran. */
   conversationOf(id: string): Promise<UIMessage[]>;
+  /** The messages that session `id` hadn't been sent when MoonVane last closed, or the window's page did. */
+  unsentOf(id: string): Promise<UnsentMessage[]>;
+  /** Keeps the messages that session `id` hasn't been sent, all of them, so that a quit or a crash can't lose them. */
+  keepUnsent(id: string, messages: readonly UnsentMessage[]): Promise<void>;
   /** Makes the folder of a session again that was removed outside MoonVane, from its branch, and starts the session there. */
   makeFolder(id: string): Promise<void>;
   /** Names a session (⌘R); a blank name gives back the name it has without one. Main keeps the name across launches. */
@@ -744,6 +753,7 @@ export type MoonVaneBridge = {
   /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
   onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
   errors: ErrorsBridge;
+  quit: QuitBridge;
   /** Puts a view that couldn't be drawn in main's log, with its error's text; resolves with the id it has there. */
   viewFailed(view: string, text: string): Promise<string>;
   settings: SettingsBridge;
