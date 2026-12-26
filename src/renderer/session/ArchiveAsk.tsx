@@ -102,10 +102,12 @@ function Later({ onTo, info, busy, queued, agents, failed, onArchive }: ArchiveA
   const stopped = state !== "running" || stoppedAt !== undefined;
   const stays = asked !== undefined || failed || stopped;
   const over = !busy && (stopped || (queued === 0 && agents === 0));
-  // Set until Claude has taken the turn in which it reads what they came to.
+  // Set from when a subagent is done until Claude starts a turn, in which it reads what that came to.
   const unread = useRef(false);
-  if (busy) unread.current = false;
-  else if (agents > 0) unread.current = true;
+  const was = useRef({ busy, agents });
+  if (busy && !was.current.busy) unread.current = false;
+  if (agents < was.current.agents) unread.current = true;
+  was.current = { busy, agents };
   useEffect(() => {
     if (!over) return;
     const settle = setTimeout(
@@ -113,10 +115,10 @@ function Later({ onTo, info, busy, queued, agents, failed, onArchive }: ArchiveA
         latest.current.onTo();
         if (!stays) latest.current.onArchive();
       },
-      unread.current && !stays ? READS_MS : SETTLE_MS,
+      unread.current && !stopped ? READS_MS : SETTLE_MS,
     );
     return () => clearTimeout(settle);
-  }, [over, stays]);
+  }, [over, stays, stopped]);
   return (
     <div className="kd-archive-ask" role="status">
       <p>

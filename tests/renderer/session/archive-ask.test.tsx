@@ -126,6 +126,27 @@ describe("archiving a session at work", () => {
     expect(onArchive).toHaveBeenCalledOnce();
   });
 
+  it("waits for what Claude does with one that ended while it read another's answer", () => {
+    const { now, onArchive } = ask("later", { busy: false, agents: 2 });
+    now({ agents: 1 });
+    now({ busy: true, agents: 1 });
+    now({ busy: true, agents: 0 });
+    now({ agents: 0 });
+    act(() => void vi.advanceTimersByTime(8000));
+    expect(onArchive).not.toHaveBeenCalled();
+  });
+
+  it("goes by how the turn after a subagent ends, not by the question or error before it", () => {
+    const { now, onArchive, onTo } = ask("later", { busy: false, agents: 1, failed: true });
+    now({ agents: 0 });
+    act(() => void vi.advanceTimersByTime(8000));
+    expect(onTo).not.toHaveBeenCalled();
+    now({ agents: 0, busy: true, failed: false });
+    now({ agents: 0, failed: false });
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(onArchive).toHaveBeenCalledOnce();
+  });
+
   it("goes once a subagent is done that Claude has nothing to say about", () => {
     const { now, onArchive } = ask("later", { busy: false, agents: 1 });
     now({ agents: 0 });
