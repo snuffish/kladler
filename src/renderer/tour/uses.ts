@@ -56,7 +56,7 @@ const PALETTE = ".kd-palette";
 
 export const USES: Record<string, readonly Use[]> = {
   "new-session": [...press("⌘N · ⇧⌘N · {leader} S"), ...click("New session", SIDEBAR)],
-  "pick-a-folder": [...press("⌘O", { in: HOME }), inside(".kd-home-folders")],
+  "pick-a-folder": [...press("⌘O", { in: HOME }), inside('.kd-home-folders[aria-label="Folder"]')],
   "resume-a-cli-session": [...press("⇧⌘O", { in: HOME }), ...click("Resume a CLI session")],
   "start-in-the-same-folder": [...press("⌥⌘N"), ...click("New session in this folder")],
   "new-worktree": [...press("⌘T", { in: HOME }), ...click("New worktree")],
