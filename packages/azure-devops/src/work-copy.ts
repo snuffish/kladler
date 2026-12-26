@@ -60,7 +60,11 @@ const isSprintItem = (v: unknown): boolean =>
 
 const isSprintName = (v: unknown): boolean => isObject(v) && hasTexts(v, ["id", "name", "path", "when"]);
 
-const isColumn = (v: unknown): boolean => isObject(v) && hasTexts(v, ["name"]) && typeof v.done === "boolean";
+const isColumn = (v: unknown): boolean =>
+  isObject(v) &&
+  hasTexts(v, ["name"]) &&
+  typeof v.done === "boolean" &&
+  (v.states === undefined || (Array.isArray(v.states) && v.states.every((s) => typeof s === "string")));
 
 /** A sprint kept before MoonVane read the team's taskboard. */
 const isWithoutBoard = (v: unknown): boolean =>
