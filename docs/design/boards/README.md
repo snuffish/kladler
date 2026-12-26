@@ -61,6 +61,9 @@ pane on `I-Phase`, `I-Handoff`, `I-Next`, `CT-phase` and `PN-running-here`, whic
 `AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
 twice the pixels: a sketch of the group alone, so the build beside it is the whole window.
 
+`New-session-model` is New session with the model's menu open, drawn from the build on 2026-12-26 after Snuffish asked for it
+in the layout of the menu of where a session runs (`CO-where`).
+
 The `CO-*` boards come from [the coordinator's clickable prototype](https://claude.ai/artifact/EjoJhRfiUJykw6NiobjYqj)
 ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)), at 1440×900 in both themes: one made-up day, a screen per
 state. `CO-new` is home with Coordinate picked, and `CO-where` has the menu open. Both were drawn again from the build on

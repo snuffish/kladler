@@ -140,6 +140,15 @@ describe("noticing what you use", () => {
     expect(used).toHaveBeenCalledWith("settings");
   });
 
+  it("takes a row of the folder menu for picking a folder, and none of the menus drawn like it", () => {
+    const menu = (label: string) =>
+      `<div class="kd-ctx kd-home-folders" role="menu" aria-label="${label}"><div role="menuitem">Sonnet</div></div>`;
+    for (const label of ["Model", "Where it runs"]) draw(menu(label), "[role=menuitem]").click();
+    expect(used).not.toHaveBeenCalled();
+    draw(menu("Folder"), "[role=menuitem]").click();
+    expect(used.mock.calls).toEqual([["pick-a-folder"]]);
+  });
+
   it("notices a row of History once it is opened, not while it is only picked", () => {
     const row = draw('<div class="kd-history-list"><button>Fix sheet height</button></div>', "button");
     row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
