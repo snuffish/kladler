@@ -111,6 +111,7 @@ export function FinishReview(props: {
  * drafts Post sends, as they were when it opened, and `settles` the threads you resolved or marked won't fix; `older`
  * counts the other drafts (from an earlier push, or replies in a thread not shown), which stay. Each listed draft has
  * Jump, which closes the sheet and shows it (`onJump`), and Remove, which drops it from the review (`onRemove`).
+ * `unsure` is what an earlier post that was cut off left unknown.
  * `onPosted` gets the comments and states that went out, whether or not the post finished, so they stop being drafts.
  */
 export function PostSheet<C extends Listed>(props: {
@@ -119,6 +120,7 @@ export function PostSheet<C extends Listed>(props: {
   comments: C[];
   settles: SheetSettle[];
   older: number;
+  unsure: string | null;
   post: (comments: PostComment[], settles: PostSettle[], vote: PostVote) => Promise<PostOutcome>;
   onPosted: (posted: C[], settled: SheetSettle[]) => void;
   onJump: (to: C | SheetSettle) => void;
@@ -126,10 +128,11 @@ export function PostSheet<C extends Listed>(props: {
   onRemoveSettle: (settle: SheetSettle) => void;
   onClose: () => void;
 }) {
-  const { pull, picked, comments, settles, older, post, onPosted, onJump, onRemove, onRemoveSettle, onClose } = props;
+  const { pull, picked, comments, settles, older, unsure, post, onPosted, onJump, onRemove, onRemoveSettle, onClose } =
+    props;
   const [vote, setVote] = useState<PostVote | null>(picked);
   const [posting, setPosting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(unsure);
   // After a partial post, only the comments that didn't go out are left to send.
   const [left, setLeft] = useState(comments);
   const [leftSettles, setLeftSettles] = useState(settles);

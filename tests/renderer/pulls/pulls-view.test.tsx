@@ -4450,6 +4450,17 @@ describe("posting a review", () => {
     ]);
   });
 
+  it("says before you post again what a post that was cut off left unknown, and no more once you have", async () => {
+    saved([{ line: 3, text: "First", head: "abc" }]);
+    localStorage.setItem("moonvane.pullUnsure", JSON.stringify({ [key]: ["Comment 2 of 3 may have been posted."] }));
+    const sheet = await open(() => Promise.resolve({ posted: 1, settled: 0, error: null, unsure: false }));
+    expect(within(sheet).getByRole("alert").textContent).toBe("Comment 2 of 3 may have been posted.");
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(localStorage.getItem("moonvane.pullUnsure")).toBe("{}");
+  });
+
   it("says why main refused a post without the words Electron puts before it", async () => {
     saved([{ line: 3, text: "First", head: "abc" }]);
     const refusal = new Error("Error invoking remote method 'pulls:post': Error: The pull request was completed");

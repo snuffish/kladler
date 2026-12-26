@@ -732,6 +732,8 @@ export function installBridge(data: BridgeData): void {
       review: async () => pullSession(data.review),
       reply: refused,
       fixState: async () => null,
+      posted: async () => [],
+      postedPutAway: async () => undefined,
       push: refused,
       target: refused,
       bringIn: refused,
