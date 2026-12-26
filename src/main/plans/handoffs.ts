@@ -130,15 +130,31 @@ export async function editHandoff(file: string, outline: HandoffOutline): Promis
   return { ...readHandoff(await readFile(file, "utf8")), file };
 }
 
+/** Writes `markdown` to `<from>-to-<to>.md` (or `<from>-to-<to>-2.md`, …) without overwriting an existing handoff. */
+async function writeExclusive(folder: string, from: number, to: number, markdown: string): Promise<string> {
+  for (let copy = 1; ; copy += 1) {
+    const name = copy === 1 ? `${from}-to-${to}.md` : `${from}-to-${to}-${copy}.md`;
+    const file = join(folder, name);
+    try {
+      await writeFile(file, markdown, { flag: "wx" });
+      return file;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    }
+  }
+}
+
 /**
- * Saves a handoff in `docs/handoffs/<title as a slug>/<from>-to-<to>.md` at the root of `cwd`'s repository, the next
- * after any already there, and reads the file back. Rejects for a folder outside git: there is nowhere to keep it.
+ * Saves a handoff in `docs/handoffs/<title as a slug>/<from>-to-<to>.md` at the root of `cwd`'s repository, using the
+ * plan's `phases` when given or the next after any already there, and reads the file back. Rejects for a folder outside
+ * git: there is nowhere to keep it.
  */
 export async function saveHandoff(
   cwd: string,
   title: string,
   outline: HandoffOutline,
   checks: HandoffChecks,
+  phases?: { from: number; to: number },
 ): Promise<WrittenHandoff> {
   const root = await git(cwd, ["rev-parse", "--show-toplevel"]).catch((err: Error) => {
     throw new Error(`Handoffs are kept in a git repository: ${err.message}`);
@@ -146,11 +162,19 @@ export async function saveHandoff(
   if (!root) throw new Error(`git can't say which repository ${cwd} is in`);
   const folder = join(root, FOLDER, slug(title, "session"));
   await mkdir(folder, { recursive: true });
-  const ends = (await readdir(folder)).map((f) => /^\d+-to-(\d+)\.md$/.exec(f)?.[1]).filter((n) => n !== undefined);
-  const from = Math.max(1, ...ends.map(Number));
-  const file = join(folder, `${from}-to-${from + 1}.md`);
+  let from: number;
+  let to: number;
+  if (phases) {
+    ({ from, to } = phases);
+  } else {
+    const ends = (await readdir(folder))
+      .map((f) => /^\d+-to-(\d+)(?:-\d+)?\.md$/.exec(f)?.[1])
+      .filter((n) => n !== undefined);
+    from = Math.max(1, ...ends.map(Number));
+    to = from + 1;
+  }
   await exclude(root, EXCLUDE);
-  await writeFile(file, handoffMarkdown({ title, from, to: from + 1, outline, checks }), { flag: "wx" });
+  const file = await writeExclusive(folder, from, to, handoffMarkdown({ title, from, to, outline, checks }));
   return { ...readHandoff(await readFile(file, "utf8")), file };
 }
 

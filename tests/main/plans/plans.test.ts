@@ -1683,7 +1683,7 @@ describe("Plans", () => {
         from: "1",
         step: "failed",
         error: "No session could start",
-        file: expect.stringMatching(/1-to-2\.md$/),
+        file: expect.stringMatching(/2-to-3\.md$/),
       });
       await h2.cleanup();
     });
@@ -1894,6 +1894,102 @@ describe("Plans", () => {
       expect(h.sessions.list().find((s) => s.id === id)?.item).toEqual(item);
     });
 
+    it("uses the plan's phase numbers and plan folder even when sessions are renamed or earlier phases wrote no handoff", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE, 400_000);
+      // Claude renames the phase 2 session to something different from the plan and from phase 1.
+      const s1 = h.live.get("1");
+      if (s1) s1.info.title = "Custom phase two title";
+      h.plans.calledDone("1");
+
+      const written = await h.plans.writeHandoff("1");
+      expect(written).toMatchObject({
+        title: "Checkout rewrite",
+        from: 2,
+        to: 3,
+        file: join(h.cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3.md"),
+      });
+
+      const started = await h.plans.startHandoff(written.file, null, null);
+      expect(h.started.at(-1)?.handoff).toMatchObject({ file: written.file, phase: 2 });
+      expect(started.message).toContain("Do phase 3 of docs/plan.md: Ship it.");
+      const past = await h.plans.past();
+      expect(past[0]?.ran[0]).toMatchObject({ number: 2, handoff: { to: 3 } });
+      await h.cleanup();
+    });
+
+    it("keeps handoffs of two plans in the same folder in separate plan folders even with the same session title", async () => {
+      const h = makeHarness();
+      mkdirSync(join(h.cwd, "docs", "plans"), { recursive: true });
+      const secondPlan = join(h.cwd, "docs", "plans", "billing.md");
+      writeFileSync(secondPlan, "# Billing fix\n\n## 1. Invoices\n- [ ] Generate PDF\n\n## 2. Taxes\n- [ ] VAT\n");
+
+      await h.plans.run({ cwd: h.cwd, file: h.plan });
+      await h.learn("1", CLAUDE, 300_000);
+      await h.plans.run({ cwd: h.cwd, file: secondPlan });
+      await h.learn("2", OTHER, 200_000);
+      for (const id of ["1", "2"]) {
+        const entry = h.live.get(id);
+        if (entry) entry.info.title = "Same session name";
+      }
+
+      const first = await h.plans.writeHandoff("1");
+      const second = await h.plans.writeHandoff("2");
+      expect(first.file).toBe(join(h.cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3.md"));
+      expect(second.file).toBe(join(h.cwd, "docs", "handoffs", "billing-fix", "1-to-2.md"));
+      await h.cleanup();
+    });
+
+    it("separates titleless plans by path, handles renamed/shifted phases before the watcher fires, skips done phases, and falls back on corrupt markdown", async () => {
+      const h = makeHarness();
+      mkdirSync(join(h.cwd, "docs", "plans"), { recursive: true });
+      const alpha = join(h.cwd, "docs", "plans", "alpha.md");
+      const beta = join(h.cwd, "docs", "plans", "beta.md");
+      writeFileSync(
+        alpha,
+        "## 1. Setup\n- [x] Done\n\n## 2. Core\n- [ ] Build core\n\n## 3. Skip\n- [x] Already done\n\n## 4. Ship\n- [ ] Release\n",
+      );
+      writeFileSync(beta, "## 1. Only\n- [ ] Work\n");
+
+      await h.plans.run({ cwd: h.cwd, file: alpha });
+      await h.learn("1", CLAUDE, 200_000);
+      await h.plans.run({ cwd: h.cwd, file: beta });
+      await h.learn("2", OTHER, 100_000);
+
+      // Phase 3 is already done, so phase 2 hands off to phase 4 in docs-plans-alpha; beta uses docs-plans-beta.
+      const a1 = await h.plans.writeHandoff("1");
+      const b1 = await h.plans.writeHandoff("2");
+      expect(a1.file).toBe(join(h.cwd, "docs", "handoffs", "docs-plans-alpha", "2-to-4.md"));
+      expect(a1).toMatchObject({ from: 2, to: 4 });
+      expect(b1.file).toBe(join(h.cwd, "docs", "handoffs", "docs-plans-beta", "1-to-2.md"));
+
+      // Rename phase 2 in place immediately before writeHandoff (before watcher fires): prev phases still locate it and keep open steps.
+      writeFileSync(
+        alpha,
+        "## 1. Setup\n- [x] Done\n\n## 2. Core renamed\n- [ ] Build core\n\n## 3. Skip\n- [x] Already done\n\n## 4. Ship\n- [ ] Release\n",
+      );
+      const a2 = await h.plans.writeHandoff("1");
+      expect(a2.outline.next[0]).toBe("Build core");
+      expect(a2).toMatchObject({ from: 2, to: 4 });
+
+      // Corrupt/unparseable plan markdown falls back to the last parsed plan.
+      await h.cleanup();
+      const h2 = makeHarness();
+      await h2.plans.run({ cwd: h2.cwd });
+      await h2.learn("1", CLAUDE, 300_000);
+      writeFileSync(h2.plan, "# No phases here\n");
+      const fallback = await h2.plans.writeHandoff("1");
+      expect(fallback).toMatchObject({
+        title: "Checkout rewrite",
+        from: 2,
+        to: 3,
+        file: join(h2.cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3.md"),
+      });
+      expect(fallback.outline.next.slice(0, 2)).toEqual(["Cart", "Pay"]);
+      await h2.cleanup();
+    });
+
     it("reads back a handoff a session started from, validates writeHandoff and answers askPhase from the transcript's cwd", async () => {
       const h = makeHarness();
       await expect(h.plans.writeHandoff(9)).rejects.toThrow("MoonVane got a handoff request it can't read.");
@@ -1998,7 +2094,7 @@ describe("Plans", () => {
         session: CLAUDE,
         tokens: 612_000,
         tokensError: null,
-        handoff: expect.objectContaining({ file: handoff.file, to: 2 }),
+        handoff: expect.objectContaining({ file: handoff.file, to: 3 }),
       });
 
       // Updating the transcript with a newer mtime invalidates the cache and reads the new token count.

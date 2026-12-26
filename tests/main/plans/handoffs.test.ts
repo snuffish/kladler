@@ -124,6 +124,30 @@ describe("saveHandoff", () => {
     expect(existsSync(join(cwd, ".gitignore"))).toBe(false);
   });
 
+  it("writes the requested phase numbers even when earlier handoffs are missing, and disambiguates repeats", async () => {
+    const cwd = repo();
+    const first = await saveHandoff(cwd, "Checkout rewrite", outline, checks, { from: 2, to: 3 });
+    expect(first).toMatchObject({
+      title: "Checkout rewrite",
+      from: 2,
+      to: 3,
+      file: join(cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3.md"),
+    });
+    const second = await saveHandoff(cwd, "Checkout rewrite", outline, checks, { from: 2, to: 3 });
+    expect(second).toMatchObject({
+      title: "Checkout rewrite",
+      from: 2,
+      to: 3,
+      file: join(cwd, "docs", "handoffs", "checkout-rewrite", "2-to-3-2.md"),
+    });
+    const next = await saveHandoff(cwd, "Checkout rewrite", outline, checks);
+    expect(next).toMatchObject({
+      from: 3,
+      to: 4,
+      file: join(cwd, "docs", "handoffs", "checkout-rewrite", "3-to-4.md"),
+    });
+  });
+
   it("refuses a folder outside git, where there is nowhere to keep it", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "kladler-no-git-"));
     await expect(saveHandoff(cwd, "Loose", outline, checks)).rejects.toThrow("kept in a git repository");

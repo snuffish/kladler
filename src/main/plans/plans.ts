@@ -894,13 +894,16 @@ export class Plans {
     if (isMarkedReadOnly(sessionId)) throw new Error("A read-only session can't hand off: the next one could write.");
     // Kept from here: another phase can start in the session while Claude writes, and the handoff isn't that one's.
     const running = this.#running.get(id);
-    const outline = midPhase(
-      await this.#deps.ask(handoffReadRequest({ cwd: info.cwd, sessionId }), handoffReplyOf),
-      await this.#openSteps(running),
-    );
+    const rawOutline = await this.#deps.ask(handoffReadRequest({ cwd: info.cwd, sessionId }), handoffReplyOf);
+    // Read now: a box Claude ticked or a phase edit a moment ago may not have reached the watcher yet.
+    const prev = running ? (this.#followed.get(running.run.file)?.plan?.phases ?? null) : null;
+    const plan = running ? await this.#freshPlan(running) : null;
+    const own = running && plan ? locatePhase(running, prev, plan.phases) : null;
+    const outline = midPhase(rawOutline, this.#openSteps(running, own));
     const transcript = await readFile(findTranscript(sessionId, this.#projects), "utf8");
     const checks = await this.#check(info.cwd, transcript, this.#deps.yourPulls());
-    const written = await saveHandoff(info.cwd, sessionName(info), outline, checks);
+    const target = this.#handoffTarget(info, running, plan, own);
+    const written = await saveHandoff(info.cwd, target.title, outline, checks, target.phases);
     this.#files.set(written.file, {
       cwd: info.cwd,
       from: sessionId,
@@ -1185,19 +1188,41 @@ export class Plans {
     return changed;
   }
 
+  /** Reads `running`'s plan file fresh, falling back to the last parsed plan if the file is gone or unreadable. */
+  #freshPlan(running: Running): Promise<Plan | null> {
+    return readFile(running.run.file, "utf8")
+      .then(readPlan)
+      .catch(() => this.#followed.get(running.run.file)?.plan ?? null);
+  }
+
   /**
    * The checkboxes still open in the phase `running` runs, while that phase isn't done: a mid-phase
    * handoff's next steps (HO4c). Null outside a plan, or once the phase ended, ticked or said done by Claude.
    */
-  async #openSteps(running: Running | undefined): Promise<string[] | null> {
+  #openSteps(running: Running | undefined, own: PlanPhase | null): string[] | null {
     if (!running || this.#hasEnded(running)) return null;
-    // Read now: a box Claude ticked a moment ago may not have reached the watcher yet.
-    const plan = await readFile(running.run.file, "utf8").then(
-      readPlan,
-      () => this.#followed.get(running.run.file)?.plan,
-    );
-    const phase = plan ? locatePhase(running, null, plan.phases) : null;
-    return phase && !phase.done ? phase.open : null;
+    return own && !own.done ? own.open : null;
+  }
+
+  /** Where a handoff is saved and which phases it joins: the plan's own folder and phase numbers while running a plan. */
+  #handoffTarget(
+    info: SessionInfo,
+    running: Running | undefined,
+    plan: Plan | null,
+    own: PlanPhase | null,
+  ): { title: string; phases?: { from: number; to: number } } {
+    if (!running) return { title: sessionName(info) };
+    const from = own?.number ?? running.phase;
+    // Target the next undone phase (matching PlanPane's `Handoff N → N+1` and History's `nextPhase`);
+    // repeated handoffs for the same phase (e.g. mid-phase then end-of-phase) disambiguate via `writeExclusive`.
+    const next = plan?.phases.find((p) => p.number > from && !p.done);
+    const to = next?.number ?? from + 1;
+    const title =
+      info.item?.title.trim() ||
+      plan?.title?.trim() ||
+      relative(running.run.cwd, running.run.file).replace(/\.md$/i, "") ||
+      basename(running.run.file);
+    return { title, phases: { from, to } };
   }
 
   /** How full a past session's context was at its end, for History's plans; read again only when its transcript changed. */
