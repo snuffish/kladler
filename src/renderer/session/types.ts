@@ -3,7 +3,6 @@
 import type { Card, CardAnswer, EffortLevel, ModelOption, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
-import { modKey } from "../keys.js";
 
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
@@ -105,21 +104,3 @@ export type SessionState = {
   usage: UsageInfo;
   settings: SessionSettings | null;
 };
-
-/** One row in MoonVane's `?` shortcuts sheet. */
-export interface SessionShortcut {
-  name: string;
-  keys: string;
-}
-
-/** Session-scoped keyboard shortcuts shown in MoonVane's `?` cheat sheet. */
-export function sessionShortcuts(
-  mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform),
-): SessionShortcut[] {
-  return [
-    { name: "Pick option 1–9", keys: "1–9" },
-    { name: "Accept recommended option", keys: "⇧R" },
-    { name: "Send surface reply", keys: modKey(mac, "↵") },
-    { name: "Leave comment or edit mode", keys: "Esc" },
-  ];
-}

@@ -5,7 +5,7 @@ import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PlanView } from "../../../src/main/plans/plans.js";
 import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
@@ -36,8 +36,7 @@ import {
 } from "../../../src/renderer/window/sessions.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import { Window as Bare, type SessionEntry, type WorkspaceEntry } from "../../../src/renderer/window/Window.js";
-import { DEFAULT_KEY_MAP, type VimKeys } from "../../../src/shared/key-map.js";
-import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
+import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../../src/shared/settings.js";
 import {
   activate,
   counter,
@@ -52,6 +51,7 @@ import {
 import { onSession, routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -61,7 +61,7 @@ const PULLS = routeTo({ view: "pulls" });
 const HOME = routeTo({ view: "home" });
 
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
-const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEY_MAP };
+const VIM: VimSettings = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0 };
 
 /** The stage as main.tsx draws it: the frames, and over them the drop layers while a session is dragged. */
 function Stage(p: {
@@ -219,6 +219,14 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
     </Window>
   );
 }
+
+/** Space's panel loads when it first shows, and shows at once from then on. */
+beforeAll(async () => {
+  render(shown(HOME, null));
+  fireEvent.keyDown(screen.getByRole("main"), { key: " " });
+  await screen.findByRole("dialog", { name: "Space: what comes next" });
+  cleanup();
+});
 
 const more = () => screen.getByRole("button", { name: "More" });
 /** Picks an item of More, the menu at the sidebar's foot. */
@@ -2138,7 +2146,8 @@ describe("Settings › Vim in the window", () => {
   });
 
   it("opens the leader, hints and the command line on the keys the key map binds, and not on the old ones", () => {
-    withVim({ keys: { leader: ",", hints: "t", command: ";" } });
+    bindKeys({ leader: ",", hints: "T", command: ";" });
+    withVim({});
     const main = screen.getByRole("main");
     for (const key of [" ", "f", ":"]) press(key, main);
     expect([screen.queryByRole("dialog"), labels(), screen.queryByRole("combobox")]).toEqual([null, [], null]);

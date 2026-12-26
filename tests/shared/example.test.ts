@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import { answerIn, exampleFor, lookOf, type Show, showIn, windowAround } from "../../src/shared/example.js";
-import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 
 const show: Show = {
@@ -9,7 +9,7 @@ const show: Show = {
   step: 0,
   pace: "act",
   look: lookOf(DEFAULT_SETTINGS),
-  keys: DEFAULT_KEY_MAP,
+  keys: DEFAULT_KEYS,
 };
 
 describe("where an example is", () => {

@@ -6,8 +6,8 @@ import { afterAll, beforeAll, it } from "vitest";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import type { FeatureGroup } from "../../src/renderer/tour/features/feature.js";
 import { isNoticed } from "../../src/renderer/tour/marks.js";
+import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
-import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
 import { windowReady } from "./window-ready.js";
@@ -48,7 +48,7 @@ async function noticing(): Promise<string> {
   if (!out || !("output" in out)) throw new Error("Vite built no script");
   return `${out.output[0].code};
     if (location.protocol === "example:" || window !== top)
-      tour.notice({ mac: navigator.userAgent.includes("Mac"), keys: () => (${JSON.stringify(DEFAULT_KEY_MAP)}), used: (id) => console.info("used " + id) });`;
+      tour.notice({ mac: navigator.userAgent.includes("Mac"), keys: () => (${JSON.stringify(DEFAULT_KEYS)}), used: (id) => console.info("used " + id) });`;
 }
 
 /**
@@ -120,7 +120,7 @@ export function playsAll(group: FeatureGroup): void {
     );
     await page.evaluate("loaded");
     for (let step = 1; step <= steps; step++) {
-      const show: Show = { type: "show", feature: id, step, pace: "skip", look, keys: DEFAULT_KEY_MAP };
+      const show: Show = { type: "show", feature: id, step, pace: "skip", look, keys: DEFAULT_KEYS };
       await page.evaluate(
         ({ show, origin }) =>
           document.querySelector<HTMLIFrameElement>("#example")?.contentWindow?.postMessage(show, origin),

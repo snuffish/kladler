@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ChatLog } from "../../../src/renderer/chat/ChatLog.js";
 import { FindInPage } from "../../../src/renderer/find/FindInPage.js";
 import { Finding } from "../../../src/renderer/find/unfold.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -64,6 +65,15 @@ describe("⌘F in a session", () => {
     you("u2", "And the crates?"),
     claude("a2", said("The crates follow the pallet.")),
   ];
+
+  it("opens on a changed key alone", () => {
+    bindKeys({ "window.find": "Mod+Alt+U" });
+    render(<Pane>{chat(messages)}</Pane>);
+    pressFind();
+    expect(box()).toBeNull();
+    fireEvent.keyDown(document.body, { key: "u", code: "KeyU", ctrlKey: true, altKey: true });
+    expect(box()).not.toBeNull();
+  });
 
   it("counts what stands in a folded turn, and opens the turn and the step a match is in", async () => {
     render(<Pane>{chat(messages)}</Pane>);

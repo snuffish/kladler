@@ -3,9 +3,9 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { layerOpen } from "../../ui/sheet-open.js";
+import { isKey } from "../bound-keys.js";
 import { ranked } from "../fuzzy.js";
 import { useActiveInView } from "../in-view.js";
-import { pressed, typing } from "../keys.js";
 
 /** A command the line runs: `name`, or `session <name>` for the one that takes a session. */
 export interface LineCommand {
@@ -53,15 +53,11 @@ export function runLine(
   return command.run(rest.join(" ").trim());
 }
 
-/**
- * : with no ⌘ or Ctrl, outside a text field and a sheet. Option may be down: some Mac layouts (Swerty) type : with
- * it, and the key already says : (issue 311).
- */
-const opensLine = (e: KeyboardEvent, key: string) =>
-  pressed(e, key) &&
+/** The command line's key, outside a sheet. */
+const opensLine = (e: KeyboardEvent, mac: boolean) =>
+  isKey(e, "command", mac) &&
   !e.defaultPrevented &&
-  !(e.metaKey || e.ctrlKey || e.repeat) &&
-  !typing(e.target) &&
+  !e.repeat &&
   !layerOpen() &&
   !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
 
@@ -69,10 +65,10 @@ const opensLine = (e: KeyboardEvent, key: string) =>
  * : opens the line. It listens on the document as the key goes down, after the window's own capture listeners: a :
  * the Space leader or the hints took never gets here, and no listener in the page that stops the key can keep it from
  * the line, as none can keep it from the leader (issue 311). Closing puts focus back where it was. With Settings › Vim's
- * Vim keys off (`on` false), : opens nothing. `key` is the key map's command line key, : unless it says otherwise. Returns whether the line is open, how to open it (Space :), and how to
+ * Vim keys off (`on` false), : opens nothing. Returns whether the line is open, how to open it (Space :), and how to
  * close it.
  */
-export function useCommandLine(on: boolean, key: string): [boolean, () => void, () => void] {
+export function useCommandLine(on: boolean, mac: boolean): [boolean, () => void, () => void] {
   const [open, setOpen] = useState(false);
   const back = useRef<Element | null>(null);
   const show = useCallback(() => {
@@ -85,7 +81,7 @@ export function useCommandLine(on: boolean, key: string): [boolean, () => void, 
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!on || !opensLine(e, key)) return;
+      if (!on || !opensLine(e, mac)) return;
       e.preventDefault();
       show();
     };
@@ -97,7 +93,7 @@ export function useCommandLine(on: boolean, key: string): [boolean, () => void, 
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keydown", onPassed);
     };
-  }, [show, on, key]);
+  }, [show, on, mac]);
   return [open, show, close];
 }
 

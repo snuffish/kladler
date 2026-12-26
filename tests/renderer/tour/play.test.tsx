@@ -3,9 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keysFor } from "../../../src/renderer/example/play.js";
+import { keyEvent, keysFor } from "../../../src/renderer/example/play.js";
+import { isMac } from "../../../src/renderer/keys.js";
 import { usePlay } from "../../../src/renderer/tour/play.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import { keyOf } from "../../../src/shared/key-map.js";
 
 const SAYS = ["One.", "Two.", "Three."];
 
@@ -177,9 +179,22 @@ describe("a demonstration", () => {
 describe("the keys a demonstration runs with", () => {
   const steps = [{ says: "", does: [{ press: "⌘0" }, { press: "X" }], shows: "" }];
   it("are yours, unless it needs one of them for something else", () => {
-    const yours = { leader: ",", hints: "f", command: ":" };
-    expect(keysFor(steps, yours)).toBe(yours);
-    expect(keysFor(steps, { ...yours, leader: "x" })).toEqual(DEFAULT_KEY_MAP);
+    const yours = { ...DEFAULT_KEYS, leader: "," };
+    expect(keysFor(steps, yours)).toEqual(yours);
+    expect(keysFor(steps, { ...yours, leader: "X" })).toEqual(DEFAULT_KEYS);
+  });
+  it("are the first ones when it presses yours with ⇧ or ⌘ for something else", () => {
+    const rename = [{ says: "", does: [{ press: "⇧R" }], shows: "" }];
+    expect(keysFor(rename, { ...DEFAULT_KEYS, leader: "Shift+R" })).toEqual(DEFAULT_KEYS);
+  });
+  it("are pressed as you would, whatever keys they are", () => {
+    for (const leader of ["Space", ",", "F2", "Backspace", "Mod+Shift+U", "Mod+Alt+J", "-"]) {
+      const press = new KeyboardEvent("keydown", keyEvent("{leader}", { ...DEFAULT_KEYS, leader }));
+      expect(keyOf(press, isMac())).toBe(leader);
+    }
+  });
+  it("are the first ones for the shortcuts its steps say and press", () => {
+    expect(keysFor(steps, { ...DEFAULT_KEYS, "window.needsYou": "F2" })).toEqual(DEFAULT_KEYS);
   });
 });
 

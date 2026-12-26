@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import { pickMore } from "../visual/more.js";
@@ -33,7 +34,7 @@ const show: Show = {
   step: 0,
   pace: "skip",
   look,
-  keys: { leader: ",", hints: "f", command: ":" },
+  keys: { ...DEFAULT_KEYS, leader: "," },
 };
 
 /** Puts an example in the window, as the Tour does, and answers once it has said something. */

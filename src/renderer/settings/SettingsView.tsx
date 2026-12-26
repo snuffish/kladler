@@ -14,18 +14,18 @@ import { ageOf } from "../clock.js";
 import "./settings.css";
 import type { RuleList } from "../../main/settings/claude-settings.js";
 import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
-import { KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
+import { isKeyRow, KEY_ROWS } from "../../shared/key-map.js";
 import { codeLookOf } from "../../shared/settings.js";
 import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark, type Spinner } from "../../ui/components/Spark.js";
 import { layerOpen } from "../../ui/sheet-open.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
-import { modKey, typing } from "../keys.js";
-import { sessionShortcuts } from "../session/types.js";
+import { typing } from "../keys.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/shortcut-groups.js";
 import { shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
@@ -117,7 +117,6 @@ const ICONS: Record<string, ReactNode> = {
 };
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
-const isKeyRow = (key: SettingKey): key is KeyRow => key in KEY_ROWS;
 
 /** Rows drawn with their own control, as the board does, not the segmented one. */
 const OWN_CONTROLS: SettingKey[] = ["dockIcon", "textSize", "accent", "leaderKey", "hintKey", "commandKey"];
@@ -313,6 +312,7 @@ export function SettingsView({
   onAt,
   onBack,
 }: Props) {
+  const chips = useKeys(mac);
   const [error, setError] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -339,7 +339,7 @@ export function SettingsView({
   }, [onBack]);
 
   const q = query.trim().toLowerCase();
-  const keys = shortcutGroups(mac, sessionShortcuts(mac), settings.keyMap);
+  const keys = shortcutGroups(mac, settings.keyMap);
   const matchesAccounts = !q || fuzzyMatches(q, ACCOUNT_WORDS);
   const matchesPhone = !q || fuzzyMatches(q, PHONE_WORDS);
   // Searching looks through every section; otherwise only the chosen one shows.
@@ -403,7 +403,7 @@ export function SettingsView({
               else e.currentTarget.blur();
             }}
           />
-          <Kbd keys={`${mac ? "⌘" : "Ctrl"}F`} />
+          <Kbd keys={chips("window.find")} />
         </div>
         {SECTIONS.map((s) => (
           <button
@@ -810,6 +810,7 @@ function ProjectRows({
   overrides: Project["overrides"];
   onSet: SetProject<void>;
 }) {
+  const chips = useKeys(mac);
   const worktreeId = `kd-project-${project.path}-newWorktree`;
   const hasOverrides = !("error" in overrides);
   const local = (key: ProjectKey) => {
@@ -836,8 +837,8 @@ function ProjectRows({
               Always start in a new worktree
             </span>
             <span className="kd-settings-note">
-              A new session in {project.name} gets a folder and a branch of its own. New worktree ({modKey(mac, "T")})
-              on New session turns it off for one.
+              A new session in {project.name} gets a folder and a branch of its own. New worktree (
+              {chips("home.worktree")}) on New session turns it off for one.
             </span>
           </div>
           <button

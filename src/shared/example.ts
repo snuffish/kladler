@@ -88,11 +88,11 @@ function lookIn(data: unknown): ExampleLook | null {
   return { theme, accent, density, codeFont, textSize };
 }
 
-/** A key map with a key for each entry; whether main would take it isn't asked again. */
+/** A key map; whether main would take it isn't asked again. */
 function keysIn(data: unknown): KeyMap | null {
-  const { leader, hints, command } = fieldsOf(data);
-  if (typeof leader !== "string" || typeof hints !== "string" || typeof command !== "string") return null;
-  return { leader, hints, command };
+  const keys = fieldsOf(data);
+  const isKeys = ["leader", "hints", "command"].every((id) => typeof keys[id] === "string");
+  return isKeys ? (keys as KeyMap) : null;
 }
 
 /** The feature and step both messages name; null when `data` names none. */

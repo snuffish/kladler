@@ -23,6 +23,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { letGo } from "../code/code-field.js";
 import { grammarOfFence, useColouredText } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
@@ -165,6 +166,7 @@ function codeMenu(a: { copy: () => void; wrap: { wrapped: boolean; toggle: () =>
  * opens rendered, with Preview and Source to switch (board E).
  */
 export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
+  const chips = useKeys();
   const [copyLabel, copy] = useCopy();
   const [wrap, setWrap] = useState(false);
   const [source, setSource] = useState(false);
@@ -183,9 +185,9 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
   };
   // W and ↵ act on the block the focus is in; ↵ on one of its buttons is that button's.
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("button")) return;
-    if (e.key === "w" || e.key === "W") setWrap(!wrap);
-    else if (e.key === "Enter") show();
+    if ((e.target as Element).closest("button")) return;
+    if (isKey(e.nativeEvent, "code.wrap")) setWrap(!wrap);
+    else if (e.key === "Enter" && !(e.metaKey || e.ctrlKey || e.altKey)) show();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -221,7 +223,7 @@ export function CodeBlock(props: HTMLAttributes<HTMLPreElement>) {
             {copyLabel}
           </Button>
           {(!prose || source) && (
-            <Button variant="quiet" kbd="W" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
+            <Button variant="quiet" kbd={chips("code.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
               Wrap
             </Button>
           )}

@@ -1,6 +1,6 @@
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type ReactNode, useEffect, useState } from "react";
-import { modKey } from "../keys.js";
+import { useKeys } from "../bound-keys.js";
 import type { View } from "./route.js";
 
 /** A 14px icon drawn here: lucide-react would add 3 kB to the window's first paint. */
@@ -44,6 +44,7 @@ interface MoreMenuProps {
 
 /** The menu at the sidebar's foot: what you open now and then, so that the workspaces get the room (decision 1792). */
 export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFold }: MoreMenuProps) {
+  const chips = useKeys(mac);
   const [open, setOpen] = useState(false);
   // The keys the menu shows work while it is open, some from the app's own menu bar, which the page never hears.
   // biome-ignore lint/correctness/useExhaustiveDependencies: it closes when either changes, whatever changed it.
@@ -81,7 +82,7 @@ export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFol
       >
         <Item
           name="History"
-          keys={modKey(mac, "Y")}
+          keys={chips("window.history")}
           onSelect={onHistory}
           icon={
             <Icon>
@@ -92,7 +93,7 @@ export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFol
         />
         <Item
           name="Tour"
-          keys="F1"
+          keys={chips("window.tour")}
           onSelect={onTour}
           icon={
             <Icon box={16} thin>
@@ -103,7 +104,7 @@ export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFol
         />
         <Item
           name="Settings"
-          keys={modKey(mac, ",")}
+          keys={chips("window.settings")}
           onSelect={onSettings}
           icon={
             <Icon box={16}>
@@ -117,7 +118,7 @@ export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFol
             <MenuSeparator className="kd-ctx-rule" />
             <Item
               name={rail ? "Unfold sidebar" : "Fold sidebar"}
-              keys={modKey(mac, "B", true)}
+              keys={chips("window.sidebar")}
               onSelect={onFold}
               icon={
                 <Icon>

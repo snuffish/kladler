@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OptOut } from "../../../src/renderer/settings/Accounts.js";
 import { SETTINGS_START, settingsAt } from "../../../src/renderer/settings/place.js";
 import { SettingsView } from "../../../src/renderer/settings/SettingsView.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { PhoneBridge, Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 
 afterEach(cleanup);
@@ -18,7 +18,7 @@ const snapshot: SettingsSnapshot = {
   claude: { model: null, defaultMode: "plan", rules },
   file: "~/.config/moonvane/settings.json",
   launchAtLogin: false,
-  keyMap: DEFAULT_KEY_MAP,
+  keyMap: DEFAULT_KEYS,
   keysFile: "~/.config/moonvane/keys.json",
 };
 
@@ -443,13 +443,13 @@ describe("Settings", () => {
 
   it("rebinds the leader, hint and command line keys with Change, Esc keeps a key, and opens or resets the key map", async () => {
     const onChange = vi.fn(async (...[, value]: unknown[]) => {
-      if (value === "j") throw new Error(`j can't start the leader: J / K, which move through lists and cards has it`);
+      if (value === "j") throw new Error("J is taken: “Move through the list” in Everywhere has it");
       return undefined;
     });
     const onAction = vi.fn(async (_action: string) => undefined);
-    view(onChange, { ...snapshot, keyMap: { leader: "Space", hints: "t", command: ":" } }, vi.fn(), vi.fn(), onAction);
+    view(onChange, { ...snapshot, keyMap: { ...DEFAULT_KEYS, hints: "T" } }, vi.fn(), vi.fn(), onAction);
     fireEvent.click(screen.getByRole("button", { name: "Vim" }));
-    expect(screen.getByRole("button", { name: "Change hint key" }).previousElementSibling?.textContent).toBe("t");
+    expect(screen.getByRole("button", { name: "Change hint key" }).previousElementSibling?.textContent).toBe("T");
     const press = (key: string, over: object = {}) =>
       fireEvent.keyDown(document.activeElement ?? document.body, { key, ...over });
     fireEvent.click(screen.getByRole("button", { name: "Change hint key" }));
@@ -472,7 +472,7 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change leader key" }));
     expect(screen.getAllByDisplayValue("Press a key")).toHaveLength(1);
     press("j");
-    expect((await screen.findByRole("alert")).textContent).toMatch(/j can't start the leader: J \/ K/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/J is taken: “Move through the list”/);
     expect(onChange).toHaveBeenCalledTimes(2);
     expect(screen.getByText("~/.config/moonvane/keys.json")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
@@ -980,7 +980,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     await waitFor(() => expect(onSetProject).toHaveBeenCalledWith("/home/me/broken-git", "newWorktree", "on"));
   });
 
-  it("wraps native selects in .kd-select and lists sessionShortcuts under Keyboard without the stale note", () => {
+  it("wraps native selects in .kd-select and lists a surface's keys under Keyboard without the stale note", () => {
     view();
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     expect(screen.getByRole("combobox", { name: "Working spinner" }).closest(".kd-select")).not.toBeNull();

@@ -1,7 +1,8 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { isAside, layerOpen, sheetOpen } from "../../ui/sheet-open.js";
+import { isKey } from "../bound-keys.js";
 import { isSelecting } from "../code/code-field.js";
-import { isMac, typing, windowKey } from "../keys.js";
+import { typing } from "../keys.js";
 
 /** Whether `pane` is what the window's keys act on: shown, ready, in the pane you are in, and under no sheet. */
 const isFront = (pane: Element | null) =>
@@ -23,7 +24,7 @@ export function useFindKey(
   latest.current = { open, acts };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const finds = windowKey(e, isMac()) === "f";
+      const finds = isKey(e, "window.find");
       const closes =
         e.key === "Escape" && latest.current.open && !keepsEsc(e.target) && !isSelecting() && !layerOpen(pane.current);
       if ((!finds && !closes) || !isFront(pane.current)) return;

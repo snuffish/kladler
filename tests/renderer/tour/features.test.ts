@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { chipsNow } from "../../../src/renderer/bound-keys.js";
 import { type PaletteContext, paletteItems } from "../../../src/renderer/palette/items.js";
-import { sessionShortcuts } from "../../../src/renderer/session/types.js";
 import { SECTIONS } from "../../../src/renderer/settings/sections.js";
 import { shortcutGroups } from "../../../src/renderer/shortcuts/shortcut-groups.js";
 import { type Claims, written } from "../../../src/renderer/tour/features/feature.js";
@@ -9,7 +9,7 @@ import { FEATURE_GROUPS } from "../../../src/renderer/tour/features/index.js";
 import { UNCLAIMED } from "../../../src/renderer/tour/features/unclaimed.js";
 import { START } from "../../../src/renderer/window/route.js";
 import { lineCommands } from "../../../src/renderer/window/Window.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 
 const features = FEATURE_GROUPS.flatMap((g) => g.features);
 
@@ -32,7 +32,6 @@ function paletteCommands(): string[] {
       settings: act,
       tour: act,
       vimKeys: true,
-      keyMap: DEFAULT_KEY_MAP,
     },
   };
   return paletteItems(context)
@@ -43,14 +42,12 @@ function paletteCommands(): string[] {
 /** Every command the command line can have: with an ordinary session shown. */
 function commandLine(): string[] {
   const props = { session: "s1", rows: [], over: null, pull: false, coordinator: false };
-  return lineCommands(props as unknown as Parameters<typeof lineCommands>[0], true).map((c) => c.name);
+  return lineCommands(props as unknown as Parameters<typeof lineCommands>[0], chipsNow(true)).map((c) => c.name);
 }
 
 /** What the app has, by the claim that names it. */
 const APP: Record<keyof Claims, string[]> = {
-  shortcuts: shortcutGroups(true, sessionShortcuts(true), DEFAULT_KEY_MAP).flatMap((g) =>
-    g.rows.map((r) => `${g.title}: ${r.name}`),
-  ),
+  shortcuts: shortcutGroups(true, DEFAULT_KEYS).flatMap((g) => g.rows.map((r) => `${g.title}: ${r.name}`)),
   commands: paletteCommands(),
   // A section with no rows, such as Permissions, is one thing to know about.
   settings: SECTIONS.flatMap((s) => {
@@ -99,10 +96,8 @@ describe("the Tour's list of features", () => {
 
   it("writes the keys of this computer, and the ones you bound", () => {
     const text = "⇧⌘P · ⌥⌘N · ⌥↵ · ⇧Z · {leader} P · {hints} · {command}";
-    expect(written(text, true, DEFAULT_KEY_MAP)).toBe("⇧⌘P · ⌥⌘N · ⌥↵ · ⇧Z · Space P · F · :");
-    expect(written(text, false, { ...DEFAULT_KEY_MAP, leader: "," })).toBe(
-      "Ctrl⇧P · CtrlAltN · Alt↵ · ⇧Z · , P · F · :",
-    );
+    expect(written(text, true, DEFAULT_KEYS)).toBe("⇧⌘P · ⌥⌘N · ⌥↵ · ⇧Z · Space P · F · :");
+    expect(written(text, false, { ...DEFAULT_KEYS, leader: "," })).toBe("Ctrl⇧P · CtrlAltN · Alt↵ · ⇧Z · , P · F · :");
   });
 
   it("has a file that plays the demonstrations of each group with some", () => {

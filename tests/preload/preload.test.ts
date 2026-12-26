@@ -3,7 +3,9 @@ import { stripTypeScriptTypes } from "node:module";
 import { resolve } from "node:path";
 import { runInThisContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import type { MoonVaneBridge } from "../../src/shared/ipc.js";
+import { KEYS_ARGUMENT } from "../../src/shared/key-map.js";
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
 
@@ -32,16 +34,17 @@ const cjsSource = preloadSource.replace(
 );
 if (cjsSource === preloadSource) throw new Error("Expected preload.cts to import electron via CommonJS require");
 const preloadCode = stripTypeScriptTypes(cjsSource);
-const runPreload = runInThisContext(`(function(require) {\n${preloadCode}\n})`, {
+const runPreload = runInThisContext(`(function(require, process) {\n${preloadCode}\n})`, {
   filename: preloadPath,
-}) as (req: (id: string) => unknown) => void;
+}) as (req: (id: string) => unknown, process: { argv: string[] }) => void;
 
-function loadPreload() {
+const KEYS = { ...DEFAULT_KEYS, "window.palette": "Mod+Shift+K", command: "%" };
+
+function loadPreload(argv = ["moonvane", KEYS_ARGUMENT + encodeURIComponent(JSON.stringify(KEYS))]) {
   const listeners = new Map<string, Set<Listener>>();
   const pending = new Map<string, Deferred[]>();
   const invokeCalls: { channel: string; args: unknown[] }[] = [];
-  let exposedName: string | null = null;
-  let bridge: MoonVaneBridge | null = null;
+  const exposed: Record<string, unknown> = {};
 
   const electron = {
     ipcRenderer: {
@@ -67,9 +70,8 @@ function loadPreload() {
       send: vi.fn(),
     },
     contextBridge: {
-      exposeInMainWorld(name: string, api: MoonVaneBridge) {
-        exposedName = name;
-        bridge = api;
+      exposeInMainWorld(name: string, api: unknown) {
+        exposed[name] = api;
       },
     },
     webUtils: {
@@ -77,16 +79,17 @@ function loadPreload() {
     },
   };
 
-  runPreload((id) => {
-    if (id !== "electron") throw new Error(`Sandboxed preload may only require "electron", got "${id}"`);
-    return electron;
-  });
-
-  if (!bridge) throw new Error("Preload did not expose the bridge");
+  runPreload(
+    (id) => {
+      if (id !== "electron") throw new Error(`Sandboxed preload may only require "electron", got "${id}"`);
+      return electron;
+    },
+    { argv },
+  );
 
   return {
-    exposedName,
-    bridge: bridge as MoonVaneBridge,
+    exposed,
+    bridge: exposed.moonvane as MoonVaneBridge,
     invokeCalls,
     emit(channel: string, ...args: unknown[]) {
       for (const listener of [...(listeners.get(channel) ?? [])]) {
@@ -120,8 +123,13 @@ afterEach(() => {
 
 describe("preload subscribe helpers", () => {
   it("exposes the bridge on window.moonvane and requires only electron", () => {
-    expect(env.exposedName).toBe("moonvane");
+    expect(Object.keys(env.exposed)).toEqual(["moonvane", "moonvaneKeys"]);
     expect(env.bridge).toBeDefined();
+  });
+
+  it("gives the page its keys before it draws, as main bound them, and won't do without", () => {
+    expect(env.exposed.moonvaneKeys).toEqual(KEYS);
+    expect(() => loadPreload(["moonvane"])).toThrow("made without its keys");
   });
 
   it.each([

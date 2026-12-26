@@ -67,6 +67,7 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
     fn({ ...vim, keys });
     return () => undefined;
   };
+  window.moonvaneKeys = keys;
   start.answers?.(window.moonvane);
   const playing: Playing = { steps, stage: { keys, happens: start.happens ?? {} }, at: 0, entered: false };
   if (start.page) {

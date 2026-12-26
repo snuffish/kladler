@@ -6,7 +6,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { ShortcutScope } from "../keys.js";
 import { stepTabs } from "../tabs.js";
-import { findShortcuts, type Shortcut, type ShortcutGroup, shortcutGroups } from "./shortcut-groups.js";
+import { findShortcuts, type ShortcutGroup, shortcutGroups } from "./shortcut-groups.js";
 import "./shortcuts.css";
 
 /**
@@ -16,8 +16,6 @@ import "./shortcuts.css";
  */
 export function ShortcutsSheet(props: {
   mac: boolean;
-  /** The session view's own keys. */
-  session: readonly Shortcut[];
   /** The key map, for the leader, hint and command line keys as bound. */
   keys: KeyMap;
   scope: ShortcutScope;
@@ -25,7 +23,7 @@ export function ShortcutsSheet(props: {
   onClose: () => void;
 }) {
   const { onKeyboardSettings, onClose } = props;
-  const groups = shortcutGroups(props.mac, props.session, props.keys);
+  const groups = shortcutGroups(props.mac, props.keys);
   const [scope, setScope] = useState<ShortcutGroup["title"]>(props.scope);
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";

@@ -322,8 +322,6 @@ const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
 const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_EARLIER = "needs-you:earlier";
-/** ⌥⌘J (Ctrl+Alt+J elsewhere): from any app, the window comes forward on the next card that waits. */
-const JUMP_KEY = "Alt+CommandOrControl+J";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
 const QUIT_FLUSH_MS = 3000;
 
@@ -799,7 +797,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
     main: join(root, "dist", "preload", "preload.cjs"),
     panel: join(root, "dist", "preload", "preload-panel.cjs"),
   },
-  jumpKey: JUMP_KEY,
+  keys: () => settingsStore.vimKeys().keys,
   jumpChannel: NEEDS_YOU_JUMP,
   isQuitting: () => quitting,
   mayQuit: () => quitAsk.mayQuit(),
@@ -859,6 +857,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
         tourMarks.tried("next-card-from-any-app");
         callback();
       }),
+    unregister: (accelerator) => globalShortcut.unregister(accelerator),
   },
   alerts: {
     onMainWindowFocused: () => alerts.onMainWindowFocused(),
@@ -895,7 +894,6 @@ const showTray = (count: number, entries: readonly TrayEntry[]): void => windows
 const applyStatusRing = (): void => windows.applyStatusRing();
 const createPanel = (): BrowserWindow => windows.createPanel();
 const fromPanel = (e: IpcMainInvokeEvent): boolean => windows.fromPanel(e);
-const holdJump = (): boolean => windows.holdJump();
 const applyJump = (): void => windows.applyJump();
 
 /** Nobody at the computer for this long isn't looking at the window in front there. */
@@ -1432,8 +1430,9 @@ const settingsStore = new MainSettings({
     nativeTheme.themeSource = source;
   },
   isDark: () => nativeTheme.shouldUseDarkColors,
-  holdJump,
-  unregisterJump: () => globalShortcut.unregister(JUMP_KEY),
+  holdJump: (key) => windows.holdJump(key),
+  releaseJump: (key) => windows.releaseJump(key),
+  onKeysChanged: () => windows.setMenu(),
   applyStatusRing,
   windows: () => BrowserWindow.getAllWindows().map((w) => w.webContents),
   sendSettingsChanged: (snapshot) => win?.webContents.send("settings:changed", snapshot),

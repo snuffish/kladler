@@ -3,11 +3,11 @@
 import type { Inbox, Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../shared/cards.js";
 import type { PastDecision } from "../../shared/ipc.js";
-import type { KeyMap } from "../../shared/key-map.js";
 import type { Zoom } from "../../shared/settings.js";
+import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
-import { keyLabel, modKey } from "../keys.js";
+import { modKey } from "../keys.js";
 import { byNext } from "../pulls/next.js";
 import { sectionsOn } from "../settings/sections.js";
 import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
@@ -224,8 +224,6 @@ export interface PaletteContext {
   tour(feature?: string): void;
   /** Whether Settings › Vim's Vim keys are on, which decides whether the leader key chip shows. */
   vimKeys: boolean;
-  /** The leader, hint and command line keys as they are bound. */
-  keyMap: KeyMap;
 }
 
 /**
@@ -268,6 +266,7 @@ export function workItem(
  * that row.
  */
 export function paletteItems(c: PaletteContext): PaletteItem[] {
+  const chips = chipsNow(c.mac);
   const cards = c.queue.map((w) => ({
     id: `card-${w.card.id}`,
     group: "Needs you" as const,
@@ -351,7 +350,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
   const sessionCommands =
     sessionId && c.reviewable
       ? [
-          command("review", "Show the Review tab", modKey(c.mac, "R", true), c.review),
+          command("review", "Show the Review tab", chips("session.review"), c.review),
           command(
             "surface-stage",
             "Toggle surface stage",
@@ -397,7 +396,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
           command(
             "surface-accept",
             "Accept recommended surface option",
-            "⇧R",
+            chips("question.recommended"),
             () => dispatchSurfaceCommand({ kind: "accept-recommended" }, sessionId),
             "surface recommend pick",
           ),
@@ -412,32 +411,32 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       : [];
   const commands = [
     // "new" is how docs/design/README.md says to start a session from the palette.
-    command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
-    command("home", "Show home", modKey(c.mac, "N", true), c.newSession, "home start"),
-    command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.go({ view: "needs-you" })),
-    command("next", "Go to the next card that waits", modKey(c.mac, "J"), c.next),
-    command("pulls", "Show Pull requests", modKey(c.mac, "P", true), () => c.go({ view: "pulls" }), "pr inbox review"),
+    command("new", "Start a session", chips("window.newSession"), c.newSession, "new session"),
+    command("home", "Show home", chips("window.home"), c.newSession, "home start"),
+    command("needs-you", "Show Needs you", chips("window.needsYou"), () => c.go({ view: "needs-you" })),
+    command("next", "Go to the next card that waits", chips("window.nextCard"), c.next),
+    command("pulls", "Show Pull requests", chips("window.pulls"), () => c.go({ view: "pulls" }), "pr inbox review"),
     command(
       "devops",
       "Show DevOps",
-      modKey(c.mac, "D", true),
+      chips("window.devops"),
       () => c.go({ view: "devops" }),
       "azure work items sprint board",
     ),
-    command("history", "Show History", modKey(c.mac, "Y"), () => c.go({ view: "history" })),
+    command("history", "Show History", chips("window.history"), () => c.go({ view: "history" })),
     ...maximizeCommands,
     ...sessionCommands,
     command(
       "messages",
       "Show earlier messages",
-      c.vimKeys ? `${keyLabel(c.keyMap.leader)} E` : undefined,
+      c.vimKeys ? `${chips("leader")} ${chips("space.earlier")}` : undefined,
       () => window.dispatchEvent(new Event(OPEN_MESSAGES)),
       "status bar log",
     ),
     command(
       "sidebar",
       "Fold or unfold the sidebar",
-      modKey(c.mac, "B", true),
+      chips("window.sidebar"),
       () => window.dispatchEvent(new Event(TOGGLE_SIDEBAR)),
       "rail narrow widen collapse expand toggle",
     ),
@@ -445,10 +444,10 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("zoom-in", "Zoom in", modKey(c.mac, "+"), () => c.zoom("in"), "bigger larger text size"),
     command("zoom-out", "Zoom out", modKey(c.mac, "−"), () => c.zoom("out"), "smaller text size"),
     command("zoom-reset", "Zoom to actual size", undefined, () => c.zoom("reset"), "reset 100% default text size"),
-    command("feedback", "Send feedback", modKey(c.mac, "F", true), c.feedback, "issue report"),
-    command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
-    command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),
-    command("tour", "Open the Tour", "F1", () => c.tour(), "help features"),
+    command("feedback", "Send feedback", chips("window.feedback"), c.feedback, "issue report"),
+    command("shortcuts", "Show keyboard shortcuts", chips("window.shortcuts"), c.shortcuts),
+    command("settings", "Open Settings", chips("window.settings"), () => c.settings()),
+    command("tour", "Open the Tour", chips("window.tour"), () => c.tour(), "help features"),
   ];
   const sectionKeywords: Record<string, string> = {
     permissions: "rules allow deny ask claude",
@@ -511,8 +510,8 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
  * The Tour's features, each a row that opens the Tour on it. One that is a command here stays the command's row, which
  * is then found by the feature's name too (`named`).
  */
-function featureItems({ mac, keyMap, tour }: PaletteContext, commands: readonly PaletteItem[]) {
-  const say = (text: string) => written(text, mac, keyMap);
+function featureItems({ mac, tour }: PaletteContext, commands: readonly PaletteItem[]) {
+  const say = (text: string) => written(text, mac, boundKeys());
   const listed = new Map(commands.map((item) => [item.id, item]));
   const features: PaletteItem[] = [];
   for (const group of FEATURE_GROUPS) {

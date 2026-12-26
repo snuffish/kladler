@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture, EmptyState } from "../../ui/components/EmptyState.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { isMac, modKey } from "../keys.js";
+import { useKeys } from "../bound-keys.js";
+import { isMac } from "../keys.js";
 import { count } from "./next.js";
 import { RunningRing } from "./PullList.js";
 import "./pulls.css";
@@ -161,10 +162,11 @@ function FirstSync({ progress }: { progress: SyncProgress | undefined }) {
 
 /** What stands over the list, or in its place: signed out, still reading, a sync that failed, no pull request. */
 export function SyncState({ inbox, now, ...fixes }: Fixes & { inbox: Inbox; now: number }) {
+  const chips = useKeys(mac);
   if (inbox.state === "signed-out")
     return (
       <EmptyState scene="signed-out" line="Sign in to Azure DevOps to see the pull requests you review and your own.">
-        <Button variant="secondary" kbd={modKey(mac, ",")} onClick={() => fixes.onSignIn()}>
+        <Button variant="secondary" kbd={chips("window.settings")} onClick={() => fixes.onSignIn()}>
           Open Settings
         </Button>
       </EmptyState>

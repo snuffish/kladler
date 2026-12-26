@@ -4,8 +4,8 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { railData } from "../../src/renderer/example/rail-data.js";
+import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
-import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
 import { windowReady } from "./window-ready.js";
@@ -54,7 +54,7 @@ async function open(theme: "mocha" | "latte", more: Partial<Show> = {}, prepare?
     step: 0,
     pace: "skip",
     look: { ...lookOf(DEFAULT_SETTINGS), theme },
-    keys: DEFAULT_KEY_MAP,
+    keys: DEFAULT_KEYS,
     ...more,
   };
   await page.evaluate(

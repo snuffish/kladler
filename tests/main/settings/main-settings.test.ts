@@ -6,6 +6,7 @@ import type { ModelInfo } from "@moonvane/core/default-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
 import type { VimKeys } from "../../../src/shared/key-map.js";
 import type { WorkingSpinner } from "../../../src/shared/settings.js";
@@ -108,7 +109,9 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const onQueueSettingsChanged = vi.fn();
   const onReadSettingsChanged = vi.fn();
   const onClaudeDefaultsChanged = vi.fn();
-  const unregisterJump = vi.fn();
+  /** The key held for the whole system, and those another app has. */
+  const held = new Set<string>();
+  const onKeysChanged = vi.fn();
   const applyStatusRing = vi.fn();
   const openPath = vi.fn(async () => "");
 
@@ -124,8 +127,9 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onError: (title, detail) => errors.push({ title, detail }),
     setThemeSource: (source) => themeSources.push(source),
     isDark: () => dark,
-    holdJump: () => jumpAvailable,
-    unregisterJump,
+    holdJump: (key) => jumpAvailable && Boolean(held.add(key)),
+    releaseJump: (key) => void held.delete(key),
+    onKeysChanged,
     applyStatusRing,
     windows: () => [target],
     sendSettingsChanged: (s) => snapshots.push(s),
@@ -198,7 +202,8 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onQueueSettingsChanged,
     onReadSettingsChanged,
     onClaudeDefaultsChanged,
-    unregisterJump,
+    held,
+    onKeysChanged,
     applyStatusRing,
     openPath,
     onZoomed,
@@ -271,7 +276,7 @@ describe("MainSettings", () => {
     expect(h.onQueueSettingsChanged).toHaveBeenCalledTimes(2);
     expect(h.onReadSettingsChanged).toHaveBeenCalledTimes(1);
     expect(h.applyStatusRing).toHaveBeenCalledTimes(1);
-    expect(h.unregisterJump).toHaveBeenCalledTimes(1);
+    expect([...h.held]).toEqual([]);
     expect(h.snapshots.length).toBeGreaterThan(0);
 
     // Turning systemJump back on fails unsaved when another app holds it.
@@ -325,21 +330,94 @@ describe("MainSettings", () => {
     expect(h.keptItems).toEqual([{ "shop/7": "2026-10-01T08:00:00Z" }]);
   });
 
-  it("protects a broken keys.json from rebind overwrites until resetKeys restores defaults", async () => {
+  it("protects a keys.json that can't be read from a rebind until resetKeys restores the defaults", async () => {
     const h = harness();
-    writeFileSync(join(h.userData, "keys.json"), JSON.stringify({ leader: "j" }));
-    await h.store.loadKeyMap();
+    writeFileSync(join(h.userData, "keys.json"), '{"leader": ",",');
+    await h.store.loadKeyMap("launch");
 
     expect(h.errors).toHaveLength(1);
     expect(h.errors[0]?.title).toBe("MoonVane could not use your key map");
     await expect(h.store.set("leaderKey", ",")).rejects.toThrow(/Fix keys\.json or reset it first/);
 
     await h.store.set("resetKeys", null);
-    expect(h.store.vimKeys().keys).toEqual({ leader: "Space", hints: "f", command: ":" });
+    expect(h.store.vimKeys().keys).toEqual(DEFAULT_KEYS);
 
     await h.store.set("leaderKey", ",");
     expect(h.store.vimKeys().keys.leader).toBe(",");
     expect(h.vims.at(-1)?.keys.leader).toBe(",");
+  });
+
+  it("starts with the keys that can be used, says what is wrong with the others once, and leaves them in the file", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, JSON.stringify({ "window.history": "F2", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("launch");
+    expect(h.store.vimKeys().keys).toEqual({ ...DEFAULT_KEYS, "window.history": "F2" });
+    expect(h.errors[0]?.detail).toContain(
+      '"window.palette" can\'t be ⌘J: “Go to the next card that waits” in Everywhere',
+    );
+
+    await h.store.set("leaderKey", ",");
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({
+      ...{ "window.history": "F2", "window.palette": "Mod+J", leader: "," },
+    });
+    await h.store.loadKeyMap("save");
+    expect(h.errors).toHaveLength(1);
+  });
+
+  it("keeps the last keys that worked when a keys.json you saved has something wrong", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, JSON.stringify({ leader: "," }));
+    await h.store.loadKeyMap("launch");
+    writeFileSync(keysPath, JSON.stringify({ leader: ";", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(",");
+    expect(h.errors[0]?.detail).toContain("Your keys stay as they were.");
+    // Settings can't write over it: it would put the shortcut that is wrong there back on its own key.
+    await expect(h.store.set("hintKey", ";")).rejects.toThrow(
+      /^Fix keys\.json or reset it first, so your edit there isn't lost: "window\.palette" can't be ⌘J/,
+    );
+    // Saved again with the same thing wrong, it still changes nothing, and says so.
+    writeFileSync(keysPath, JSON.stringify({ leader: ".", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(",");
+    expect(h.errors).toHaveLength(2);
+    writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(";");
+  });
+
+  it("moves the key for every app to the one keys.json binds, and leaves the old one to other apps", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    await h.store.set("systemJump", "on");
+    expect([...h.held]).toEqual(["Mod+Alt+J"]);
+    writeFileSync(keysPath, JSON.stringify({ "window.nextCardAnywhere": "Mod+Alt+K" }));
+    await h.store.loadKeyMap("save");
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+    expect(h.onKeysChanged).toHaveBeenCalled();
+
+    h.setJumpAvailable(false);
+    writeFileSync(keysPath, JSON.stringify({ "window.nextCardAnywhere": "Mod+Alt+U", "window.palette": "F2" }));
+    await h.store.loadKeyMap("save");
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+    expect(h.store.vimKeys().keys).toMatchObject({ "window.nextCardAnywhere": "Mod+Alt+K", "window.palette": "Mod+K" });
+    expect(h.errors.at(-1)?.detail).toContain("Another app has ⌥⌘U");
+
+    // The same from Settings, whose change then isn't saved either.
+    await expect(h.store.set("resetKeys", null)).rejects.toThrow("Another app has ⌥⌘J");
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toHaveProperty("window.palette");
+  });
+
+  it("binds a key for every app without holding it while that is off", async () => {
+    const h = harness();
+    await h.store.set("systemJump", "off");
+    writeFileSync(join(h.userData, "keys.json"), JSON.stringify({ "window.nextCardAnywhere": "Mod+Alt+K" }));
+    await h.store.loadKeyMap("save");
+    expect([...h.held]).toEqual([]);
+    await h.store.set("systemJump", "on");
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
   });
 
   it("creates keys.json on first openKeyMap and throws if the system editor reports an error", async () => {
