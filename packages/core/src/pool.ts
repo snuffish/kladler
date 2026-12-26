@@ -130,6 +130,8 @@ export type SessionRunOpts = {
   pageOrigin: string;
   liveKey: string;
   trustedEnv?: string | undefined;
+  /** Folders trusted for this session's current plan run (PL7), JSON-encoded like `trustedEnv`. */
+  planTrustedEnv?: string | undefined;
   /** Subscription OAuth token from main's keychain store; absent falls back to `loadToken()`. */
   token?: string | undefined;
   host: HostPort;
@@ -293,6 +295,7 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
             pageOrigin: runtime.pageOrigin,
             liveKey: runtime.liveKey,
             trustedEnv: msg.trusted || undefined,
+            ...(msg.planTrusted !== undefined ? { planTrustedEnv: msg.planTrusted } : {}),
             ...(msg.token !== undefined ? { token: msg.token } : {}),
             host: tracked.host,
             stdout: sendStdout,

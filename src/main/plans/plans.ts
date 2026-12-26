@@ -434,6 +434,8 @@ export type PlansDeps = {
   onPlanChanged(id: string, view: PlanView): void;
   /** Called when session `id` starts on a phase of a plan whose phases `before` it are open. */
   onPhaseLinked(id: string, before: string[]): void;
+  /** Called when session `id` links to a plan run that already has plan-scoped folder trust (PL7). */
+  onPlanTrusted?(id: string): void;
   /** Pushes a phase's checks to the page (`phase:done`); null once the session runs another phase. */
   onPhaseDone(id: string, done: PhaseDone | null): void;
   /** Pushes what follows a phase's end to the page (`phase:next`). */
@@ -476,6 +478,10 @@ export class Plans {
   readonly #waitingTurn = new Map<string, WaitingTurn>();
   /** Paused plan sessions currently running `continuePaused`, preventing duplicate handoffs on double-click. */
   readonly #continuing = new Set<string>();
+  /** Folders trusted for the life of a plan run without ticking Remember (PL7); never persisted to global settings. */
+  readonly #planTrust = new Map<PlanRun, Map<string, string>>();
+  /** Plan run currently spawning a session synchronously inside `#runInNew`, for spawn-time plan trust lookup (PL7). */
+  #spawningRun: PlanRun | null = null;
   /** Checks of the phase each session last ended, for `phase:get`. */
   readonly #done = new Map<string, PhaseDone>();
   /** Per-session check generation, so an earlier slow check never overwrites a newer one. */
@@ -605,6 +611,52 @@ export class Plans {
     this.#push(running.run.file);
   }
 
+  /**
+   * Records a folder trusted for this plan run without ticking Remember (PL7); returns the open window session ids in
+   * the same plan run so main can push the updated plan trust to each of them.
+   */
+  trustFolder(id: string, cwd: string, fingerprint: string): string[] {
+    const running = this.#running.get(id);
+    if (!running) return [];
+    let trusted = this.#planTrust.get(running.run);
+    if (!trusted) {
+      trusted = new Map();
+      this.#planTrust.set(running.run, trusted);
+    }
+    trusted.set(cwd, fingerprint);
+    return [...this.#running].filter(([, r]) => r.run === running.run).map(([sessionId]) => sessionId);
+  }
+
+  /** Folders trusted for session `id`'s current plan run (PL7); empty outside a plan or before trust is granted. */
+  trustedFoldersFor(id: string): Record<string, string> {
+    const running = this.#running.get(id);
+    const trusted = running ? this.#planTrust.get(running.run) : undefined;
+    return trusted ? Object.fromEntries(trusted) : {};
+  }
+
+  /**
+   * Folders trusted for a session being spawned (PL7): covers restarts (`id`), handoff phases (`handoffFile`), and
+   * synchronous starts via `run` (`#spawningRun`), so Phase 2 starts trusted before `askFolderTrust` runs.
+   */
+  trustedFoldersForSpawn(id: string, handoffFile?: string): Record<string, string> {
+    const running = this.#running.get(id);
+    const run =
+      running?.run ??
+      (handoffFile && this.#files.has(handoffFile) ? this.#wrote(handoffFile)?.run : undefined) ??
+      this.#spawningRun;
+    const trusted = run ? this.#planTrust.get(run) : undefined;
+    return trusted ? Object.fromEntries(trusted) : {};
+  }
+
+  /** Drops plan-scoped trust once a plan run has no open or starting sessions left. */
+  #prunePlanTrust(): void {
+    for (const run of [...this.#planTrust.keys()]) {
+      const open = [...this.#running.values()].some((r) => r.run === run);
+      const starting = [...this.#starting].some((s) => s.file === run.file);
+      if (!open && !starting) this.#planTrust.delete(run);
+    }
+  }
+
   /** Whether a run of the plan `file` is kept, also once the file is gone. */
   hasRun(file: string): boolean {
     return this.#runs.some((run) => run.file === file);
@@ -640,6 +692,7 @@ export class Plans {
     this.#cancelWait(id);
     this.#done.delete(id);
     this.#checkGen.delete(id);
+    this.#prunePlanTrust();
     const { run, claude, replaced } = running;
     const own = run.phases.find((p) => samePhase(p, running) && p.session === claude);
     // Another session has taken the phase since: its record stays the only one.
@@ -668,6 +721,7 @@ export class Plans {
       followed.watcher?.close();
       this.#followed.delete(file);
     }
+    this.#prunePlanTrust();
     if (learned || givenBack.length > 0) await this.#save();
     for (const file of givenBack) this.#push(file);
   }
@@ -1203,7 +1257,15 @@ export class Plans {
     const pending: StartingPhase = { file, phase, name: nonEmpty(name) };
     this.#starting.add(pending);
     try {
-      const id = await start();
+      const prevSpawning = this.#spawningRun;
+      this.#spawningRun = this.#runs.find((r) => r.file === file) ?? null;
+      let started: Promise<string>;
+      try {
+        started = start();
+      } finally {
+        this.#spawningRun = prevSpawning;
+      }
+      const id = await started;
       await this.#link(id, file, cwd, pending.phase, pending.name ?? name);
       const running = this.#running.get(id);
       const current = { phase: running?.phase ?? pending.phase, name: running?.name ?? pending.name };
@@ -1277,6 +1339,8 @@ export class Plans {
     }
     const running: Running = { run, phase, name: nonEmpty(name), order: ++this.#order, ...known };
     this.#running.set(id, running);
+    // Notify immediately before awaiting `#follow(file)` so any joined or concurrent trust card closes without delay.
+    if (this.#planTrust.has(run)) this.#deps.onPlanTrusted?.(id);
     await this.#follow(file);
     // Reconcile in case the plan shifted while the new session was starting.
     const plan = this.#followed.get(file)?.plan;

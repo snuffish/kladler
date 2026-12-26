@@ -294,21 +294,37 @@ function trustedAlready(
   cwd: string,
   worktreeOf: string | null,
   remembered: ReadonlyMap<string, string>,
+  planTrusted: ReadonlyMap<string, string>,
   fp: string,
 ): string | null {
   if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
   // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
   if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
     return `Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`;
+  if (planTrusted.get(cwd) === fp) return "Trusted this folder's project settings for this plan.";
+  if (worktreeOf !== null && isRemembered(planTrusted, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+    return `Trusted this worktree's project settings for this plan (${worktreeOf}).`;
   return null;
 }
 
-/** Answers the open trust card once the user had the same settings remembered from another session's card. */
-function trustedMeanwhile(hub: SessionHub, cwd: string, worktreeOf: string | null, remembered: Map<string, string>) {
+/** Answers the open trust card once the user had the same settings trusted from another session's card. */
+function trustedMeanwhile(
+  hub: SessionHub,
+  cwd: string,
+  worktreeOf: string | null,
+  remembered: ReadonlyMap<string, string>,
+  planTrusted: ReadonlyMap<string, string>,
+  setAutoTrusting: (on: boolean) => void,
+) {
   const card = hub.cards.cards().find((c) => c.kind === "trust");
-  const said = card && trustedAlready(cwd, worktreeOf, remembered, trustFingerprint(cwd));
+  const said = card && trustedAlready(cwd, worktreeOf, remembered, planTrusted, trustFingerprint(cwd));
   if (!said) return;
-  hub.cards.answer(card.id, { trusted: true });
+  setAutoTrusting(true);
+  try {
+    hub.cards.answer(card.id, { trusted: true });
+  } finally {
+    setAutoTrusting(false);
+  }
   hub.notice(said);
 }
 
@@ -316,18 +332,24 @@ async function askFolderTrust(
   hub: SessionHub,
   cwd: string,
   worktreeOf: string | null,
-  remembered: Map<string, string>,
-  onRemember: (cwd: string, fp: string) => void,
+  remembered: ReadonlyMap<string, string>,
+  planTrusted: ReadonlyMap<string, string>,
+  onTrust: (cwd: string, fp: string, remember: boolean) => void,
 ): Promise<boolean> {
   const settings = folderSettings(cwd);
   if (settings.files.length === 0) return false;
   const fp = trustFingerprint(cwd);
-  const said = trustedAlready(cwd, worktreeOf, remembered, fp);
+  const said = trustedAlready(cwd, worktreeOf, remembered, planTrusted, fp);
   if (said) {
     hub.notice(said);
     return true;
   }
-  return hub.cards.askTrust(cwd, settings, () => onRemember(cwd, fp));
+  return hub.cards.askTrust(
+    cwd,
+    settings,
+    () => onTrust(cwd, fp, true),
+    () => onTrust(cwd, fp, false),
+  );
 }
 
 /** Runs one MoonVane session over `opts.host`, reporting completion via `opts.onExit`. */
@@ -347,6 +369,7 @@ type SessionBootstrap = {
   token: string;
   cwd: string;
   remembered: Map<string, string>;
+  planTrusted: Map<string, string>;
   readOnly: boolean;
 };
 
@@ -360,6 +383,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
       token: opts.token ?? loadToken(),
       cwd: args.fork ? sessionCwd(args.fork) : opts.cwd,
       remembered: rememberedTrustOf(opts.trustedEnv),
+      planTrusted: rememberedTrustOf(opts.planTrustedEnv),
       readOnly: args.readOnly || [args.resume, args.fork].some((id) => id !== null && isMarkedReadOnly(id)),
     };
   } catch (err) {
@@ -613,7 +637,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
 async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void): Promise<void> {
   const boot = loadBootstrap(opts, errOut);
   if (!boot) return;
-  const { args, cwd, remembered, readOnly } = boot;
+  const { args, cwd, remembered, planTrusted, readOnly } = boot;
   // Main said it of the folder it named: a copy of a past session can run in another.
   const worktreeOf = cwd === opts.cwd ? args.worktreeOf : null;
   const effort = args.coordinator ? COORDINATOR_EFFORT : null;
@@ -691,6 +715,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     if (unsure) unsure.push(id);
     else told(id);
   };
+  let autoTrusting = false;
   connectHostPort(hub, opts.host, {
     plan: () => {
       compact.plan();
@@ -703,7 +728,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     },
     trusted: (msg) => {
       for (const [folder, fp] of Object.entries(msg.folders)) remembered.set(folder, fp);
-      trustedMeanwhile(hub, cwd, worktreeOf, remembered);
+      if (msg.planFolders) {
+        for (const [folder, fp] of Object.entries(msg.planFolders)) planTrusted.set(folder, fp);
+      }
+      trustedMeanwhile(hub, cwd, worktreeOf, remembered, planTrusted, (on) => {
+        autoTrusting = on;
+      });
     },
   });
   out(`MoonVane session host ready in ${cwd}\n`);
@@ -714,9 +744,10 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const trusted =
     !readOnly &&
     !args.coordinator &&
-    (await askFolderTrust(hub, cwd, worktreeOf, remembered, (dir, fp) => {
-      remembered.set(dir, fp);
-      opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
+    (await askFolderTrust(hub, cwd, worktreeOf, remembered, planTrusted, (dir, fp, remember) => {
+      if (autoTrusting) return;
+      if (remember) remembered.set(dir, fp);
+      opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp, remember });
     }));
 
   if (stopping) return donePromise;

@@ -123,6 +123,7 @@ function OpenAskBody({
   item,
   covered,
   mac,
+  inPlan,
   answer,
   skip,
   goTo,
@@ -131,6 +132,7 @@ function OpenAskBody({
   item: Waiting;
   covered: boolean;
   mac: boolean;
+  inPlan: boolean;
   answer: (item: Waiting, answer: QueueAnswer) => void;
   skip: (() => void) | null;
   goTo: (item: Waiting) => void;
@@ -162,6 +164,7 @@ function OpenAskBody({
         card={card}
         keys={!covered}
         mac={mac}
+        inPlan={inPlan}
         answer={(_, a) => answer(item, a)}
         onSkip={skip ?? undefined}
         onOpen={() => goTo(item)}
@@ -200,6 +203,7 @@ function OpenBody(props: {
   item: Counted;
   covered: boolean;
   mac: boolean;
+  inPlan: (sessionId: string) => boolean;
   skip: (() => void) | null;
   answer: (item: Waiting, answer: QueueAnswer) => void;
   /** Goes where the entry is answered. */
@@ -208,12 +212,13 @@ function OpenBody(props: {
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   onHandOff: (sessionId: string) => void;
 }) {
-  const { item, skip, goTo, onNotNow, onFix, ...rest } = props;
+  const { item, inPlan, skip, goTo, onNotNow, onFix, ...rest } = props;
   if ("build" in item)
     return (
       <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
     );
-  if ("sessionId" in item) return <OpenAskBody item={item} {...{ skip, goTo }} {...rest} />;
+  if ("sessionId" in item)
+    return <OpenAskBody item={item} inPlan={inPlan(item.sessionId)} {...{ skip, goTo }} {...rest} />;
   if ("cloud" in item)
     return (
       <Suspense fallback={null}>
@@ -319,6 +324,8 @@ interface NeedsYouProps {
   /** Takes an answer back out of main's outbox. */
   undo: (cardId: string) => void;
   sessionName: (sessionId: string) => string;
+  /** Whether a session currently runs a phase of a plan, so trust cards show the plan-trust note (PL7). */
+  inPlan?: (sessionId: string) => boolean;
   /** A held compact's Hand off: the handoff sheet for that session (HO4d). */
   onHandOff: (sessionId: string) => void;
   /** With nothing waiting, New session (⌘N): the sheet that starts one. */
@@ -360,6 +367,7 @@ export function NeedsYou(props: NeedsYouProps) {
     answer,
     undo,
     sessionName,
+    inPlan = () => false,
     onHandOff,
     onNewSession,
     mac,
@@ -484,6 +492,7 @@ export function NeedsYou(props: NeedsYouProps) {
           item={item}
           covered={covered}
           mac={mac}
+          inPlan={inPlan}
           skip={shown.length > 1 ? skip : null}
           answer={answer}
           goTo={goTo}

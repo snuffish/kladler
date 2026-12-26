@@ -243,7 +243,12 @@ export class CardBroker {
    * folder is trusted. Cancel counts as "no". `onRemember`: the user asked not to be asked again for this folder while
    * its settings stay the same.
    */
-  askTrust(cwd: string, settings: FolderSettings, onRemember: () => void): Promise<boolean> {
+  askTrust(
+    cwd: string,
+    settings: FolderSettings,
+    onRemember: () => void,
+    onSessionTrust?: () => void,
+  ): Promise<boolean> {
     const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings };
     return new Promise((resolve) => {
       const settle = (answer: unknown): CardAnswer | null => {
@@ -254,6 +259,7 @@ export class CardBroker {
         // waits for the card, then for the settings write this starts in main.
         resolve(taken.trusted);
         if (taken.remember) onRemember();
+        else if (taken.trusted) onSessionTrust?.();
         return taken;
       };
       this.open(card, settle, () => resolve(false));

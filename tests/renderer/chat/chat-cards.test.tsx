@@ -84,6 +84,16 @@ describe("FolderTrust", () => {
     fireEvent.keyDown(button("User settings only"), { key: "Enter", metaKey: true });
     expect(onAnswer).toHaveBeenCalledWith({ trusted: true });
   });
+
+  it("notes that trusting carries across all phases when the session runs a plan (PL7)", () => {
+    const onAnswer = vi.fn();
+    const { rerender } = render(
+      <FolderTrust card={{ id: "t", kind: "trust", cwd: "/r", settings }} onAnswer={onAnswer} />,
+    );
+    expect(screen.queryByText(/Trusting here carries across all phases of this plan/)).toBeNull();
+    rerender(<FolderTrust card={{ id: "t", kind: "trust", cwd: "/r", settings }} onAnswer={onAnswer} inPlan />);
+    expect(screen.getByText(/Trusting here carries across all phases of this plan/)).toBeTruthy();
+  });
 });
 
 const asked: QuestionCard = {

@@ -899,12 +899,12 @@ function usePlans(ids: readonly string[]): ReadonlyMap<string, PlanView> {
 /** The sidebar's rows: a session each, and one per plan for its phases' sessions. */
 function useRows(
   sessions: readonly SessionSnapshot[],
+  plans: ReadonlyMap<string, PlanView>,
   now: number,
   reviews: ReadonlyMap<string, Reviewing>,
   comments: readonly NewComment[],
   limits: Limits | null,
 ): SessionEntry[] {
-  const plans = usePlans(sessions.map((s) => s.info.id));
   const found = new Map(sessions.flatMap((s) => (s.info.wouldConflict ? [[s.info.id, s.info.wouldConflict]] : [])));
   const rows = planRows(
     sessions.map((s) => {
@@ -1860,7 +1860,8 @@ function App({ views }: { views: SessionViews }) {
   const now = useNow();
   const [reviews, onReviewing] = useReviews();
   const comments = useNewComments(setNotice);
-  const entries = useRows(sessions, now, reviews, comments, views.limits);
+  const plans = usePlans(sessions.map((s) => s.info.id));
+  const entries = useRows(sessions, plans, now, reviews, comments, views.limits);
   const local = useWorkspaceRows(entries, setNotice);
   const { resizeTo } = local;
   const { cloud, remove: removeCloud } = useCloudSessions(setNotice);
@@ -2531,6 +2532,7 @@ function App({ views }: { views: SessionViews }) {
                 }}
                 covered={overlay !== null}
                 sessionName={sessionName}
+                inPlan={(id) => plans.has(id)}
                 onHandOff={(id) => handOff.start(id)}
                 onNewSession={() => openHome()}
                 mac={mac}

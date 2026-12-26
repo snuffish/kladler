@@ -31,6 +31,8 @@ interface WaitingBandProps {
   held?: boolean;
   /** A held compact's Hand off, for the card with this id. */
   onHandOff: (id: string) => void;
+  /** True when the session runs a plan's phase, so a trust card notes trust carries across phases (PL7). */
+  inPlan?: boolean;
   /** Phase done, or a pull request to follow, for when no card waits: a card stops Claude, so it goes first. */
   children: ReactNode;
   /** Names what the children are, so that another one starts as new. */
@@ -50,6 +52,7 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
         // The other cards' keys in the chat are the message box's too.
         keys={card.kind === "proposal" && on.keys === true}
         held={on.held}
+        {...(on.inPlan ? { inPlan: true } : {})}
       />
     </div>
   );

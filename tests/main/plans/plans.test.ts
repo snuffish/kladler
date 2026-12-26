@@ -97,6 +97,7 @@ type HarnessOptions = {
   failArchive?: Error | null;
   yourPulls?: readonly Pull[] | null;
   turnWaitMs?: number;
+  onPlanTrusted?: (id: string) => void;
 };
 
 /** Real temp git repo with `docs/plan.md`, temp profile `plans.json`, temp `~/.claude/projects`, and a `Plans` harness. */
@@ -232,6 +233,7 @@ function makeHarness(opts: HarnessOptions = {}) {
       claudeProjects: projects,
       ...(opts.check ? { check: opts.check } : {}),
       ...(opts.turnWaitMs === undefined ? {} : { turnWaitMs: opts.turnWaitMs }),
+      ...(opts.onPlanTrusted ? { onPlanTrusted: opts.onPlanTrusted } : {}),
       ...overrides,
     });
 
@@ -2487,6 +2489,50 @@ describe("Plans", () => {
       await reloaded.sync([]);
       await h3.cleanup();
       await h2.cleanup();
+      await h.cleanup();
+    });
+  });
+
+  describe("plan-scoped folder trust (PL7)", () => {
+    it("carries folder trust across all phases of a plan, passes it at spawn, and cleans up once all sessions close", async () => {
+      const notified: string[] = [];
+      const h = makeHarness({ onPlanTrusted: (id) => notified.push(id) });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+
+      // Trust phase 1's folder without ticking Remember.
+      const affected = h.plans.trustFolder("1", h.cwd, "fp-v1");
+      expect(affected).toContain("1");
+      expect(h.plans.trustedFoldersFor("1")).toEqual({ [h.cwd]: "fp-v1" });
+
+      // Hand off to phase 2: spawn lookup sees plan trust by handoff file before linking, and linking notifies onPlanTrusted.
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      const written = await h.plans.writeHandoff("1");
+      expect(h.plans.trustedFoldersForSpawn("pending", written.file)).toEqual({ [h.cwd]: "fp-v1" });
+      const next = await h.plans.startHandoff(written.file, null, null);
+      expect(next.id).toBe("2");
+      expect(h.plans.trustedFoldersFor("2")).toEqual({ [h.cwd]: "fp-v1" });
+      expect(notified).toEqual(["2"]);
+
+      // An unrelated non-plan session in the same folder does NOT inherit or record plan trust.
+      const standalone = await h.sessions.start(h.cwd, null);
+      expect(h.plans.trustedFoldersFor(standalone)).toEqual({});
+      expect(h.plans.trustedFoldersForSpawn(standalone)).toEqual({});
+      expect(h.plans.trustFolder(standalone, h.cwd, "fp-other")).toEqual([]);
+
+      // Closing all sessions of the plan clears in-memory plan trust so a later run starts fresh.
+      await h.plans.sync([{ id: standalone, claude: null }]);
+      expect(h.plans.trustedFoldersForSpawn("fresh", written.file)).toEqual({});
+      const rerun = await h.plans.run({ cwd: h.cwd });
+      expect(rerun).not.toBeNull();
+      expect(h.plans.trustedFoldersFor(rerun?.id ?? "")).toEqual({});
+
+      // Stopping the only session of a plan also clears its plan trust.
+      const rerunId = rerun?.id ?? "";
+      h.plans.trustFolder(rerunId, h.cwd, "fp-v2");
+      expect(h.plans.trustedFoldersFor(rerunId)).toEqual({ [h.cwd]: "fp-v2" });
+      await h.plans.stop(rerunId);
+      expect(h.plans.trustedFoldersFor(rerunId)).toEqual({});
       await h.cleanup();
     });
   });
