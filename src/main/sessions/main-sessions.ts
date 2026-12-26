@@ -51,6 +51,7 @@ import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
+import { adoMcpServers } from "./ado-tools.js";
 import type { Looked } from "./looked.js";
 import { checkoutOf, onDisk, openSessionFolder, repositoryIn, repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
@@ -612,7 +613,8 @@ export function serveSessions<
       throw new Error("A project has an organization and a name");
     const folder = itemStartFolder(organization, project, repositoryId, repository);
     if (folder !== null) knownFolders.hand([folder]);
-    return { folder, discussions: settings.readDiscussions() };
+    const adoTools = adoMcpServers(home, folder);
+    return { folder, discussions: settings.readDiscussions(), ...(adoTools.length > 0 && { adoTools }) };
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, async (arg) => {

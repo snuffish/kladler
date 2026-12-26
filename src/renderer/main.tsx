@@ -26,6 +26,7 @@ import { Linked } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
+import { useSessionPull } from "./review/use-session-pull.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
@@ -219,6 +220,9 @@ const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).
 const SettingsPage = lazyView(async () => (await import("./settings/SettingsPage.js")).SettingsPage);
 const TourView = lazyView(async () => (await import("./tour/TourView.js")).TourView);
 const ReviewView = lazyView(async () => (await import("./review/ReviewView.js")).ReviewView);
+const SessionOpenPullSheet = lazyView(
+  async () => (await import("./review/SessionOpenPullSheet.js")).SessionOpenPullSheet,
+);
 const ShortcutsSheet = lazyView(async () => (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet);
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
@@ -626,7 +630,12 @@ function HomeView(
       readFolder={bridge().folderAt}
       busy={busy}
       onStart={async (at, { text, images }, where) => {
-        const id = await startAt(at, home.draft.from?.item ?? undefined, where, text);
+        const from = home.draft.from;
+        const item =
+          from?.item && from.blockAdoTools && from.adoTools?.length
+            ? { ...from.item, blockAdoTools: from.adoTools }
+            : (from?.item ?? undefined);
+        const id = await startAt(at, item, where, text);
         const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
         // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
         const its =
@@ -640,9 +649,14 @@ function HomeView(
         onCloud(id);
       }}
       openPlans={bridge().plan.open}
-      onRunPlan={(at, first, file) =>
-        runFromHome(home.draft, { at, first, item: home.draft.from?.item ?? undefined }, file, onStarted)
-      }
+      onRunPlan={(at, first, file) => {
+        const from = home.draft.from;
+        const item =
+          from?.item && from.blockAdoTools && from.adoTools?.length
+            ? { ...from.item, blockAdoTools: from.adoTools }
+            : (from?.item ?? undefined);
+        return runFromHome(home.draft, { at, first, item }, file, onStarted);
+      }}
       onReview={async (at) => onReview(await startAt(at))}
     />
   );
@@ -1829,6 +1843,31 @@ function OwnPullOver({
   );
 }
 
+function SessionPullOver({
+  sessionPull,
+  onNotice,
+}: {
+  sessionPull: ReturnType<typeof useSessionPull>;
+  onNotice: (text: string) => void;
+}) {
+  if (!sessionPull.open || !sessionPull.target || !sessionPull.sessionId) return null;
+  return (
+    <ErrorBoundary view="Open pull request">
+      <Suspense fallback={null}>
+        <SessionOpenPullSheet
+          sessionId={sessionPull.sessionId}
+          target={sessionPull.target}
+          onOpened={(id) => {
+            sessionPull.clear();
+            onNotice(`Draft pull request !${id} opened on Azure DevOps.`);
+          }}
+          onClose={sessionPull.closeSheet}
+        />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
 /** What stands behind Settings or the Tour, kept as it was with what you were writing in it, and hearing no keys meanwhile. */
 function Behind({ away, children }: { away: boolean; children: ReactNode }) {
   return <Activity mode={away ? "hidden" : "visible"}>{children}</Activity>;
@@ -1909,6 +1948,7 @@ function App({ views }: { views: SessionViews }) {
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
   const { pullShown, bare, openReview, pullWords } = usePullShown(sessions, route, reviews, pullOpen, inbox);
   const shown = sessions.find((s) => s.info.id === session);
+  const sessionPull = useSessionPull(shown?.info, inbox);
   const pages = useCoordinatorTab(shown, route.session.page, go, mac);
   const covered = over !== null || pages.onPage;
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -2351,6 +2391,7 @@ function App({ views }: { views: SessionViews }) {
       onArchive={onArchive}
       onHandOff={onHandOff}
       onPanes={onPanes}
+      onOpenPull={sessionPull.onOpenPull}
       rowActions={rowActions}
       notice={notice ?? connection(shown)}
       onNotice={setNotice}
@@ -2614,6 +2655,7 @@ function App({ views }: { views: SessionViews }) {
         onBack={backToPulls}
         wrap={vim.listWrap}
       />
+      <SessionPullOver sessionPull={sessionPull} onNotice={setNotice} />
       <NewPlan
         from={newPlan}
         draft={homeDraft}

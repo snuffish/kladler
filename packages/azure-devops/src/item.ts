@@ -125,11 +125,22 @@ export function workItemKeyOf(value: unknown): WorkItemKey {
 }
 
 /** The work item a session is started from, from the window or a saved list. */
-export function sessionItemOf(value: unknown): WorkItemKey & { project: string; title: string; fixesBuild?: true } {
+export function sessionItemOf(
+  value: unknown,
+): WorkItemKey & { project: string; title: string; fixesBuild?: true; blockAdoTools?: string[] } {
   const key = workItemKeyOf(value);
-  const { project, title, fixesBuild } = isObject(value) ? value : {};
+  const { project, title, fixesBuild, blockAdoTools } = isObject(value) ? value : {};
   if (!isText(project) || !isText(title)) throw new Error("A session's work item has a project and a title");
-  return { ...key, project, title, ...(fixesBuild === true && { fixesBuild }) };
+  const blocked = Array.isArray(blockAdoTools)
+    ? [...new Set(blockAdoTools.filter((s): s is string => isText(s) && !/\s/.test(s)))]
+    : [];
+  return {
+    ...key,
+    project,
+    title,
+    ...(fixesBuild === true && { fixesBuild }),
+    ...(blocked.length > 0 && { blockAdoTools: blocked }),
+  };
 }
 
 /** A picture the window asks for, checked where it enters main. */
