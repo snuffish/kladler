@@ -577,15 +577,21 @@ describe("Earlier history inside NeedsYou", () => {
         said: "Hand off",
       },
       {
+        open: () => openCard("s1", "c1b", { id: "c1b", kind: "compact" }),
+        close: () => q.onHostMessage("s1", { type: "card-closed", id: "c1b", outcome: { answer: { compact: true } } }),
+        outcome: "answered",
+        said: "Compact",
+      },
+      {
         open: () => openCard("s1", "c2", { id: "c2", kind: "compact" }),
         close: () =>
           q.onHostMessage("s1", {
             type: "card-closed",
             id: "c2",
-            outcome: { cancelled: "The request was interrupted." },
+            outcome: { cancelled: "Claude Code compacted by itself" },
           }),
-        outcome: "answered",
-        said: "Compact",
+        outcome: "expired",
+        said: "Claude Code compacted by itself",
       },
       {
         open: () => openCard("s1", "x1"),
