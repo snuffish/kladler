@@ -79,7 +79,7 @@ it("makes only the ticked tasks, as you edited them, and only when you say so", 
   const { sent, onChanged, onClose } = show(async () => ({ state: "sent", made: [9071, 9072] }));
   await ready();
   expect(screen.getByRole("status").textContent).toBe("Claude's suggestion, from the item and how #9012 was split");
-  expect(screen.getByText("3 tasks, 9.5 h, under #9063")).toBeTruthy();
+  expect(screen.getByText("3 tasks, 9.5 h on 2, under #9063")).toBeTruthy();
   const [first] = titles();
   if (!first) throw new Error("no title");
   fireEvent.change(first, { target: { value: " Read both balances " } });
@@ -234,4 +234,12 @@ it("still makes tasks for nobody when it can't be read who is in the team", asyn
   expect(read).toHaveBeenCalledTimes(2);
   press(/^Create 3 tasks/);
   await waitFor(() => expect(sent[0]?.tasks.map((task) => task.who)).toEqual([null, null, null]));
+});
+
+it("says how many tasks have hours when only some of the ticked tasks do", async () => {
+  show();
+  await ready();
+  expect(screen.getByText("3 tasks, 9.5 h on 2, under #9063")).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "Hours for “Tell support”" }), { target: { value: "2" } });
+  expect(screen.getByText("3 tasks, 11.5 h, under #9063")).toBeTruthy();
 });

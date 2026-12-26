@@ -281,6 +281,7 @@ describe("the Tour's example", () => {
     const own = ["a bridge of its own", "local storage", "session storage", "database", "caches", "file system"];
     const got = Object.keys(await frame.evaluate("first"));
     expect(got.filter((name) => !own.includes(name))).toEqual([]);
+    expect(await frame.evaluate("tryFrames()")).toEqual({});
     const byPolicy =
       "background.png beacon events fetch font.woff2 import.css module.js picture.png script.js sheet.css video.mp4 xhr";
     expect(await frame.evaluate("[...refused]")).toEqual(expect.arrayContaining(byPolicy.split(" ")));

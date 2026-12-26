@@ -364,6 +364,13 @@ function useVimKeys(onError: (message: string) => void): VimKeys {
   return vim;
 }
 
+/** Whether Settings › Accounts allows Claude to read work item discussions. */
+function useReadDiscussions(): boolean {
+  const [readDiscussions, setReadDiscussions] = useState(DEFAULT_SETTINGS.readDiscussions);
+  useEffect(() => bridge().settings.onChange((s) => setReadDiscussions(s.readDiscussions)), []);
+  return readDiscussions;
+}
+
 /** The Azure DevOps pull request inbox, which main pushes again after each sync. */
 function useInbox(onError: (message: string) => void): { inbox: Inbox; syncNow: () => void } {
   const [inbox, setInbox] = useState<Inbox>({ state: "syncing" });
@@ -1881,6 +1888,7 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
   useEffect(() => bridge().onOpenTour(() => queueMicrotask(openTour)), [openTour]);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
+  const readDiscussions = useReadDiscussions();
   const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(
     {
@@ -2394,10 +2402,15 @@ function App({ views }: { views: SessionViews }) {
                   onWords={setTabWords}
                   onError={setNotice}
                   items={bridge().items}
-                  claude={{ sessions: allSessions(entries), onStart: startItem, onSession: goToSession }}
+                  claude={{
+                    sessions: allSessions(entries),
+                    onStart: startItem,
+                    onSession: goToSession,
+                    readDiscussions,
+                  }}
                   at={route.devops}
                   onAt={change.devops}
-                  onSignIn={openSettings}
+                  onSignIn={() => openSettings("Accounts")}
                   onReadNow={() =>
                     void (route.devops.tab === "threads" ? bridge().discussions : bridge().work)
                       .readNow()

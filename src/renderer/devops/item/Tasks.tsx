@@ -198,8 +198,10 @@ function sumOf(rows: Row[]) {
   const chosen = rows.filter((r) => r.on && r.made === undefined);
   const hours = chosen.map((r) => hoursIn(r.hours));
   const ready = chosen.length > 0 && chosen.every((r) => r.title.trim()) && !hours.includes(undefined);
+  const timed = hours.filter((h) => h !== null && h !== undefined && h > 0).length;
   const total = Math.round(hours.reduce<number>((sum, h) => sum + (h ?? 0), 0) * 100) / 100;
-  return { chosen, ready, words: `${plural(chosen.length, "task")}${total > 0 ? `, ${total} h` : ""}` };
+  const sum = total > 0 ? `, ${total} h${timed < chosen.length ? ` on ${timed}` : ""}` : "";
+  return { chosen, ready, words: `${plural(chosen.length, "task")}${sum}` };
 }
 
 /** Makes the ticked tasks, in order, and keeps which exist, so another try makes only the rest. */

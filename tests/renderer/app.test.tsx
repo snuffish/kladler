@@ -2928,6 +2928,16 @@ it("reads work items and discussions again as soon as the network comes back", a
   await waitFor(() => expect(discussionsRead).toHaveBeenCalledOnce());
 });
 
+it("opens Settings at Accounts when pressing Open Settings in signed-out DevOps", async () => {
+  await open({ sessions: two, work: { state: "signed-out" } });
+  await press("d", { ctrlKey: true, shiftKey: true });
+  const btn = await screen.findByRole("button", { name: /^Open Settings/ });
+  await act(async () => void fireEvent.click(btn));
+  await waitFor(() =>
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Accounts"),
+  );
+});
+
 it("restores focus inside DevOps when ⇧⌘D or the sidebar opens it with a page already open", async () => {
   await open({ sessions: two, work: withTask }, { items: { read: vi.fn(async () => TASK) } });
   // Go to DevOps and open the work item's page.

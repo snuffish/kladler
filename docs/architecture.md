@@ -849,10 +849,12 @@ itself. A link of any other scheme isn't opened, and main logs it. Every window 
 links and images (`src/main/windows/context-menu.ts` decides its items; main shows it): Cut, Copy, Paste and Select all, spelling
 suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
 click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
-doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
+doesn't interrupt marking. A right-click in a drawing with code offers only what changes the drawing. Every web permission is denied except copying text from MoonVane's own pages.
 A drawing with code runs in a frame on the `drawing:` scheme, which main answers (`serveDrawingRequest`) with the page its
 address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
-Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
+Nothing in a drawing reaches the clipboard: the frame's first script takes the old ways to copy away, main ends a drawing
+that makes a frame, where a page could find them again, and Trusted Types refuse a `javascript:` address, which would run
+before that. Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
 on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
 drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
 
