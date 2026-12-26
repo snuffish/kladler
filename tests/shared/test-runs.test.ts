@@ -82,6 +82,13 @@ describe("testCounts", () => {
     "docker compose exec -T web npm test",
     ".venv/bin/python3.12 -m pytest",
     'bash -lc "cd app && npm test"',
+    "quiet npm test",
+    "quiet -q --label unit npx vitest run",
+    "CI=1 timeout 60 .claude/scripts/quiet.sh pytest -q",
+    "$HOME/bin/quiet ./node_modules/.bin/vitest run",
+    "~/bin/quiet -- cargo test",
+    'bash -c "quiet npm test"',
+    "mise exec -- npm test",
   ])("takes it for a test run where a command starts: %s", (command) => {
     expect(isTestCommand(command)).toBe(true);
   });
@@ -97,6 +104,17 @@ describe("testCounts", () => {
     "npm --prefix test install",
     "grep -rn vitest src | head",
     "ls # npm test comes later",
+    "echo npm test",
+    "/bin/echo -n npm test",
+    "quiet echo npm test",
+    "quiet -q echo npm test",
+    "quiet --max-lines=20 echo npm test",
+    "quiet npm install -D vitest",
+    "quiet -- echo npm test",
+    "which vitest",
+    "command -v vitest",
+    "for vitest in a b; do echo $vitest; done",
+    "realpath ./node_modules/.bin/vitest",
   ])("doesn't take it for a test run where it only names a runner: %s", (command) => {
     expect(isTestCommand(command)).toBe(false);
   });

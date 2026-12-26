@@ -43,6 +43,23 @@ describe("posting a review", () => {
         rightFileEnd: { line: 12, offset: 1 },
       },
     });
+    const on = { iteration: 1, trackingId: 5 };
+    await postReview(
+      ref,
+      "me-1",
+      [{ path: "a.ts", line: 8, removed: false, text: "Why?", on }],
+      [],
+      "wait",
+      "",
+      devOps(asked),
+    );
+    // Azure DevOps moves the thread along with later pushes only when it has both.
+    expect(asked[3]?.body).toMatchObject({
+      pullRequestThreadContext: {
+        iterationContext: { firstComparingIteration: 1, secondComparingIteration: 1 },
+        changeTrackingId: 5,
+      },
+    });
     // A removed line is on the old side.
     expect(asked[1]?.body).toMatchObject({
       threadContext: { filePath: "/src/old.ts", leftFileStart: { line: 3, offset: 1 } },
