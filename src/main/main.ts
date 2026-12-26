@@ -122,7 +122,7 @@ import { Tailscale } from "./phone/tailscale.js";
 import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
 import { SavedPlans } from "./plans/saved-plans.js";
-import { Follows, followAnswerOf } from "./pulls/follows.js";
+import { Follows, followAnswerOf, sessionBranch } from "./pulls/follows.js";
 import {
   serveClaudeAccount,
   serveDevOps,
@@ -1554,6 +1554,7 @@ const devOps = new AzureDevOps({
 const follows = new Follows({
   file: join(app.getPath("userData"), "pull-follows.json"),
   sessions: () => sessions?.list() ?? null,
+  branchOf: (s) => sessionBranch(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
   asks: () => settingsStore.current.followPulls,
   follow: (item, ask) => devOps.follow(item, ask),
   endOf: (pull) => devOps.endOf(pull),
