@@ -245,6 +245,26 @@ describe("a drawing with code that tries to get out", () => {
       };
       await expect.poll(past).toBe("in view");
     }
+
+    // A press on one that is half in view stays where it is, so the click lands on it.
+    await frame?.evaluate("low.onclick = () => (low.value = 'clicked')");
+    await page.evaluate("document.activeElement.blur()");
+    const cut = Number(await frame?.evaluate("low.getBoundingClientRect().top + low.offsetHeight / 2"));
+    await page.evaluate(
+      `pane.scrollTop += document.querySelector("iframe").getBoundingClientRect().top + ${cut} - pane.getBoundingClientRect().bottom`,
+    );
+    const from = await at();
+    const [left, bottom] = (await page.evaluate(
+      "[document.querySelector('iframe').getBoundingClientRect().left, pane.getBoundingClientRect().bottom]",
+    )) as [number, number];
+    // The frame, in a process of its own, learns of the scroll a moment later.
+    await page.waitForTimeout(300);
+    await page.mouse.move(left + 20, bottom - 4);
+    await page.mouse.down();
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+    await expect.poll(() => frame?.evaluate("low.value")).toBe("clicked");
+    expect(await at()).toBe(from);
   }, 30_000);
 
   it("tells Claude only what the user pressed, and hears the surface's data and its own mistakes", async () => {

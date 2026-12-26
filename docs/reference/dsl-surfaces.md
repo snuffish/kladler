@@ -124,8 +124,8 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
   `--fg`. When the theme changes, the variables do, and the page gets a `moonvane-look` event, for a canvas to draw again.
 - **Motion:** `moonvane.reducedMotion` is true when the user asked for less motion.
 - **Size:** as wide as its tile and as tall as its content, from 80 to 900 pixels; a taller page scrolls.
-- **Scrolling:** a drawing scrolls only what is inside it, never the stage. When you move to something in it with Tab or a
-  press, MoonVane brings that into view.
+- **Scrolling:** a drawing scrolls only what is inside it, never the stage. When you move to something in it with Tab,
+  MoonVane brings that into view.
 - **The keyboard:** it gets the keys once the user presses it or moves into it with Tab, not by `focus()` or `autofocus`.
   While it has them, the window's own keys don't act. Esc gives them back.
 - **Telling Claude:** `moonvane.emit("name", payload)` does what [`emit`](#actions-and-expressions) does on a button. It

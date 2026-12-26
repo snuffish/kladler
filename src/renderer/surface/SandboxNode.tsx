@@ -93,8 +93,13 @@ function insideFrame(first: Look, mostHeight: number, mostPayload: number, actio
     true,
   );
   // Nothing in here scrolls the stage, not even Tab to a field further down, so MoonVane does that.
+  // What a press reaches is in view already, and it has to stay under the pointer until the button is up.
+  let byKey = true;
+  addEventListener("keydown", () => (byKey = true), true);
+  addEventListener("pointerdown", () => (byKey = false), true);
+  addEventListener("blur", () => (byKey = true));
   addEventListener("focusin", (e) => {
-    if (!(e.target instanceof Element)) return;
+    if (!byKey || !(e.target instanceof Element)) return;
     const { top, bottom } = e.target.getBoundingClientRect();
     parent.postMessage({ focused: { top, bottom } }, "*");
   });
@@ -129,7 +134,7 @@ const FIRST_STYLE = [
   ':root{--font-ui:"Figtree",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace}',
   "body{margin:0;font:13px/1.5 var(--font-ui);color:var(--fg)}",
   // A browser gives a slider a margin, so one as wide as the page is cut at its end.
-  "input[type=range]{margin:0}",
+  ":where(input[type=range]){margin:0}",
 ].join("\n");
 
 const HEAD = `<!doctype html><meta charset="utf-8"><style>${FIRST_STYLE}</style><script>(${insideFrame})`;
