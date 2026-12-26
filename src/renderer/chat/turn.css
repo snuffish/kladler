@@ -130,6 +130,15 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* A session brought home from claude.ai: what else it was told, on a line of its own under your task. */
+.kd-said-told-open {
+  display: block;
+}
+.kd-turn-words .kd-said-told {
+  margin-top: var(--space-2);
+  color: var(--fg-2);
+  font-weight: 400;
+}
 
 /* What Claude is doing now, on top of its side. */
 .kd-turn-now {

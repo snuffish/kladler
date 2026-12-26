@@ -20,6 +20,7 @@ import {
   yoursHello,
 } from "../../src/renderer/example/cart.js";
 import {
+  CSV_BRIEF,
   CSV_COMMITS,
   CSV_DIFFS,
   CSV_FILES,
@@ -136,6 +137,77 @@ import { windowReady } from "./window-ready.js";
  * dist/screenshots/compare, which CI uploads with each PR. The Settings boards open Settings the same way. It checks only that the views open without a page error:
  * how close they come to the board is for the PR's author and reviewer to judge.
  */
+
+/** The session here once Claude read the branch and said where the work stands (board CL-told). */
+const csvTold: BridgeData = {
+  ...csvHome,
+  said: {
+    ...csvHome.said,
+    "2": [
+      {
+        ...(csvHome.said?.["2"]?.[0] as object),
+        threadId: "2",
+        messages: [
+          {
+            ...{ id: "u1", role: "user" as const },
+            parts: [{ type: "text", content: CSV_BRIEF }],
+            metadata: { mvTurn: { startedAt: clockAt(9, 40), endedAt: clockAt(9, 41), end: "done" } },
+          },
+          {
+            ...{ id: "a1", role: "assistant" as const },
+            parts: [
+              {
+                type: "text",
+                content:
+                  "The CSV export works, and nothing is left of the task.\n\nThe report list has an Export as CSV button that follows the PDF export. Names with commas and quotes are escaped, and four tests cover it. Dates are still written as ISO dates, where the PDF export writes 24 Dec 2026.",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+};
+
+/** A launch where none of 22 sessions came back, for one reason (board Not-back). */
+const NOT_BACK = [
+  "CSV export for reports",
+  "Login redirect loop",
+  "Translate the error texts",
+  "Upgrade the linter",
+  "Round the total once",
+  "Faster report list",
+  "Sprint board cleanup",
+  "Fix the Safari button",
+  "Move to the new API",
+  "Invoice totals",
+  "Keyboard help",
+  "Dark mode for mail",
+  "Retry failed uploads",
+  "Search in archive",
+  "Print the receipt",
+  "Remove old flags",
+  "Sort by last used",
+  "Offline banner",
+  "Import from Excel",
+  "Cache the avatars",
+  "Shorter start time",
+  "Rename the queue",
+];
+const notBack: BridgeData = {
+  ...beforeCoordinator,
+  errors: [
+    {
+      ...{ id: "e1", title: `${NOT_BACK.length} sessions didn't come back` },
+      detail: "MoonVane won't try these again on the next launch.",
+      each: NOT_BACK.map((name, i) => ({
+        ...{ name, id: `a1b2${i + 10}` },
+        why: "Claude Code ended before it was ready: No conversation found with session ID",
+      })),
+    },
+  ],
+};
+
 const root = resolve(import.meta.dirname, "..", "..");
 const boards = resolve(root, "docs", "design", "boards");
 const out = resolve(root, "dist", "screenshots", "compare");
@@ -809,6 +881,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42), "CL-ended": clockAt(10, 10) },
   ...{
     "CL-home-working": clockAt(9, 16),
+    "CL-told": clockAt(9, 42),
     "CL-remove": clockAt(9, 16),
     "CL-words": clockAt(9, 20),
     "CL-moved": clockAt(9, 30),
@@ -1067,6 +1140,34 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: csvHome,
+  },
+  {
+    board: "CL-told",
+    keys: ["Meta+2"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "What else this session was told" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvTold,
+  },
+  {
+    board: "Not-back",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Show all" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: notBack,
+  },
+  {
+    board: "Not-back-all",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Show all" }).click();
+      await p.getByRole("button", { name: "Show less" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: notBack,
   },
   {
     board: "CL-home-working",

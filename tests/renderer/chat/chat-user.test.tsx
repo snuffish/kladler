@@ -8,6 +8,7 @@ import { splitFences } from "../../../src/renderer/chat/fences.js";
 import { SessionNote, SurfaceTitles, surfaceTitles, UserMessage } from "../../../src/renderer/chat/UserMessage.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 import { NOTES } from "../../../src/shared/copied.js";
+import { taskPart } from "../../../src/shared/home-task.js";
 
 afterEach(cleanup);
 
@@ -41,6 +42,22 @@ describe("UserMessage", () => {
     const { container } = render(<UserMessage message={you([{ type: "text", content: "**not bold** <b>x</b>" }])} />);
     expect(container.querySelector("strong, b")).toBeNull();
     expect(container.querySelector(".kd-said")?.textContent).toBe("**not bold** <b>x</b>");
+  });
+
+  it("puts your task on top where a cloud session was brought home, and what else it was told behind a button", () => {
+    const task = "Add a CSV export.\n\nFollow the PDF export.";
+    const content = `I brought it home.\n\n${taskPart(task)}\n\nIt pushed:\n\n- 3f9c2a1 Add the writer`;
+    const { container } = render(<UserMessage message={you([{ type: "text", content }])} />);
+    expect(screen.getByRole("heading").textContent).toBe("You · on claude.ai");
+    expect(container.querySelector(".kd-said")?.textContent).toContain("Add a CSV export.");
+    expect(screen.getByRole("button", { name: "1 more paragraph" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "What else this session was told" }));
+    expect(container.querySelector(".kd-said-told")?.textContent).toBe(
+      "I brought it home.\n\nIt pushed:\n\n- 3f9c2a1 Add the writer",
+    );
+    expect(container.textContent).not.toContain("<task>");
+    fireEvent.click(screen.getByRole("button", { name: "Hide what else it was told" }));
+    expect(screen.getByRole("button", { name: "What else this session was told" })).toBeTruthy();
   });
 
   it("shows their ``` blocks in the code view, with Copy and Open", () => {

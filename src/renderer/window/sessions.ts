@@ -306,6 +306,23 @@ export function cloudRows(sessions: readonly CloudRow[], now: number): Workspace
 }
 
 /**
+ * The rows on this computer, where the session each cloud session was brought home to stands under it: it says where
+ * it is in place of the name they share. One that shares its workspace keeps its place there.
+ */
+export function underCloud(
+  rows: readonly WorkspaceEntry[],
+  cloud: readonly CloudRow[],
+  sessions: readonly Pick<SessionInfo, "id" | "cwd">[],
+): WorkspaceEntry[] {
+  return rows.map((row) => {
+    const [here, other] = row.sessions;
+    const from = cloud.find(({ home }) => home && sessions.find((s) => s.cwd === home.cwd)?.id === here?.id);
+    if (!here || other || !from) return row;
+    return { ...row, under: { row: from.id, name: here.name === from.name ? "On this computer" : here.name } };
+  });
+}
+
+/**
  * The workspace the stage lays out in panes for the shown session (WS3): its row when it holds more than one session,
  * else null and the session shows alone. The pane holding the session shows it, as main is told to and may not have
  * answered yet. A coordinator's row in one pane needs no tabs over it: the sidebar lists its sessions. While that pane

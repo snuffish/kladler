@@ -2,6 +2,7 @@ import { BASH_FLAG, type BashResult, NOTICE_FLAG, type SaidBy } from "@moonvane/
 import { parseReply } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
 import { createContext, memo, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { taskIn } from "../../shared/home-task.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { cutsOff, Folded, useUnfold } from "../find/unfold.js";
@@ -219,9 +220,32 @@ function UserText({ text }: { text: string }) {
   );
 }
 
+/** What a session brought home from claude.ai was told first: your task there, and the rest behind a button. */
+function HomeTask({ task, rest }: { task: string; rest: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <FoldedText text={task} />
+      <button
+        type="button"
+        className="kd-said-more kd-said-told-open"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Hide what else it was told" : "What else this session was told"}
+      </button>
+      <Folded open={open} onUnfold={() => setOpen(true)}>
+        {() => <div className="kd-said kd-said-told">{rest}</div>}
+      </Folded>
+    </>
+  );
+}
+
 /** A message's words: a wake's, when you started the session again, or the text and what of yours it was sent under. */
 function Words({ by, text }: { by: SaidBy | undefined; text: string }) {
   if (by?.wake) return <WakeWords wake={by.wake} text={text} />;
+  const home = by ? null : taskIn(text);
+  if (home) return <HomeTask {...home} />;
   return (
     <>
       <FoldedText text={by?.again ? `${againWords(by.again, Date.now())}.` : text} />
@@ -264,7 +288,7 @@ export const UserMessage = memo(function UserMessage({
       data-command={(!by && text.startsWith("! ")) || undefined}
       data-said={by?.who}
     >
-      {by && <h3 className="kd-said-by">{signature(by)}</h3>}
+      {(by || taskIn(text)) && <h3 className="kd-said-by">{by ? signature(by) : "You · on claude.ai"}</h3>}
       {surfaceMsg && <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} />}
       {!surfaceMsg && <Words by={by} text={text} />}
       {images.length > 0 && (
