@@ -23,6 +23,7 @@ import {
   pushEntry,
 } from "../../../src/shared/entries.js";
 import "../../helpers/setup-ui-sdk.js";
+import { Earlier } from "../../../src/renderer/needs-you/Earlier.js";
 import { NeedsYou as View } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../../../src/renderer/needs-you/outbox.js";
 import { NEEDS_YOU_START, type NeedsYouAt } from "../../../src/renderer/needs-you/place.js";
@@ -179,7 +180,7 @@ describe("Needs you", () => {
     const { onOpen } = view([trust, approval]);
     expect(screen.getByRole("region", { name: "Load this folder's settings?" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Approve Bash?" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Approve Bash\?\s*session 2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approve.*session 2/ }));
     expect(onOpen).toHaveBeenCalledWith("a");
     fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
     expect(onOpen).toHaveBeenLastCalledWith("a");
@@ -472,6 +473,17 @@ describe("Needs you", () => {
     expect(rows()).toEqual(["QuestionWhich layout?Answered: Rail rightkladler1m"]);
     fireEvent.click(screen.getByRole("radio", { name: /Surfaces/ }));
     expect(rows()).toEqual(["SurfaceWhich layout?Answered: Rail rightkladler1m"]);
+  });
+
+  it("shows an approval's command in Earlier, on one line with the whole of it on hover (SS12)", () => {
+    const ask: PastAsk = {
+      ...{ id: "a", kind: "approval", asked: "Approve Bash?", command: "npm run seed \\\n  --env test", said: "Allow" },
+      ...{ outcome: "approved", sessionName: "Refund emails", cwd: "/w", claudeSession: "c", since: NOW, at: NOW },
+    };
+    const { container } = render(<Earlier asks={[ask]} onReopen={vi.fn()} now={NOW} />);
+    const row = within(container).getByRole("button", { name: /seed/ });
+    expect(row.textContent).toBe("Approvenpm run seed \\ --env testApproved: AllowRefund emailsnow");
+    expect(row.title).toContain("npm run seed \\\n  --env test · Approved: Allow");
   });
 
   it("folds a card to what it asks", () => {
@@ -1037,7 +1049,7 @@ describe("a card's menu", () => {
         undo={vi.fn()}
       />,
     );
-    const row = screen.getByRole("button", { name: /Approve Bash\?\s*session 2/ });
+    const row = screen.getByRole("button", { name: /^Approve.*session 2/ });
     rightClick(row);
     expect(labels()).toEqual(["Open", "Show session"]);
     expect(onOpen).not.toHaveBeenCalled();

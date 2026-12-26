@@ -185,7 +185,8 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "comment-on-code": [...press("C", { in: REVIEW }), ...click("Comment", REVIEW)],
   "suggest-a-change": [...press("⌘G", { at: REVIEW }), ...click("Suggestion", REVIEW)],
-  "revert-a-hunk": [...click("Revert", REVIEW)],
+  "show-the-newest": [...press("R", { in: REVIEW }), ...click("Show the newest", REVIEW)],
+  "revert-a-hunk": [...click("Revert · Bring back · Remove", REVIEW)],
   "open-in-editor": [...click("Open in…", REVIEW), ...click("Open in… · Copy path · Reveal…", ".kd-ctx")],
   "overview-ruler": [inside(".kd-ruler, .kd-ruler *")],
   "changed-images": [inside(".kd-image-diff")],
@@ -226,6 +227,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "ask-an-earlier-phase": [...click("Ask phase…"), inside(".kd-phase-ask")],
   "start-again-from-a-handoff": [...click("Start again from this handoff")],
+  "kept-worktrees": [...click("Worktrees kept", HISTORY)],
   "plans-in-history": [...click("Plans", HISTORY)],
   coordinate: [...click("Coordinate…")],
   "its-proposal": [

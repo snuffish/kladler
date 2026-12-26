@@ -2,7 +2,7 @@
 // what the review asks of them. The review around them keeps its own keys, header, file list and panels.
 
 import type { FileDiff } from "@moonvane/core";
-import { type ComponentProps, type ReactNode, useCallback, useRef, useState } from "react";
+import { type ComponentProps, Fragment, type ReactNode, useCallback, useRef, useState } from "react";
 import { backToCode, goToTop, land } from "../code/code-field.js";
 import { articleOf, pathAt } from "../code/file-at.js";
 import { type FileActs, type FileDiffHandle, ReviewedFile, useFileActs } from "./FileDiffView.js";
@@ -117,6 +117,8 @@ export function Diffs(props: {
   notes: readonly RulerNote[];
   /** What a file shows of the review's own: whether it is folded, its drafts, and what can be done with it. */
   file: (f: FileDiff) => Omit<FileProps, "file" | "viewed" | "changed" | "writing" | "acts" | "views">;
+  /** What stands over one file. */
+  over?: (f: FileDiff) => ReactNode;
   /** What stands over the files and scrolls with them. */
   above?: ReactNode;
   /** Whether `of` holds only some of the review's files, as one chapter's. */
@@ -126,7 +128,7 @@ export function Diffs(props: {
   /** Whether there are comments/threads/drafts outside the ruler marks (e.g. PR/file-level threads or replies). */
   hasNotes?: boolean;
 }) {
-  const { of, writing, notes, file, above, narrowed = false, onReveal, hasNotes } = props;
+  const { of, writing, notes, file, over, above, narrowed = false, onReveal, hasNotes } = props;
   const { files, viewed, draw, inView, views } = of;
   const acts = useFileActs({ ...props.acts, onRead: inView.onRead, onGaps: of.onGaps });
   const opened = (f: FileDiff) => {
@@ -147,16 +149,18 @@ export function Diffs(props: {
       >
         {above}
         {files.map((f) => (
-          <ReviewedFile
-            key={f.path}
-            file={f}
-            viewed={isViewed(viewed, f)}
-            changed={isChanged(viewed, f)}
-            writing={writing?.path === f.path ? writing : null}
-            acts={acts}
-            views={views}
-            {...opened(f)}
-          />
+          <Fragment key={f.path}>
+            {over?.(f)}
+            <ReviewedFile
+              file={f}
+              viewed={isViewed(viewed, f)}
+              changed={isChanged(viewed, f)}
+              writing={writing?.path === f.path ? writing : null}
+              acts={acts}
+              views={views}
+              {...opened(f)}
+            />
+          </Fragment>
         ))}
         {props.acts.onWrite && <SelectionComment onWrite={props.acts.onWrite} />}
       </section>

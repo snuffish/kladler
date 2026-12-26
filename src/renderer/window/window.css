@@ -763,8 +763,8 @@ body,
 .kd-workspace-member[aria-current="true"] .kd-session-path,
 .kd-workspace-member:hover .kd-session-status[data-checked],
 .kd-workspace-member[aria-current="true"] .kd-session-status[data-checked],
-.kd-workspace-member:hover .kd-session-clash,
-.kd-workspace-member[aria-current="true"] .kd-session-clash,
+.kd-workspace-member:hover :is(.kd-session-clash, .kd-session-branch),
+.kd-workspace-member[aria-current="true"] :is(.kd-session-clash, .kd-session-branch),
 .kd-workspace-member:hover .kd-session-since > span,
 .kd-workspace-member[aria-current="true"] .kd-session-since > span {
   color: var(--fg-2);
@@ -1453,7 +1453,8 @@ body,
     width: var(--space-2);
     content: "";
   }
-  .kd-session-words > :is(.kd-session-status, .kd-session-since, .kd-session-clash, .kd-session-path) {
+  .kd-session-words
+    > :is(.kd-session-status, .kd-session-since, .kd-session-clash, .kd-session-path, .kd-session-branch) {
     grid-column: 1 / -1;
   }
   .kd-sidebar-count:not([data-line]) {

@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -16,6 +17,7 @@ import {
   Sessions,
   type WorktreeOf,
 } from "../../../src/main/sessions/sessions.js";
+import { nameOf } from "../../../src/shared/session-name.js";
 
 /**
  * A session's host process: what crosses the process boundary is faked, nothing else.
@@ -293,6 +295,20 @@ describe("Sessions", () => {
     expect(sessions.connectTab("1", "port")).toBe(true);
     expect(last().posted).toEqual([{ msg: { type: "plan" } }, { msg: { type: "tab" }, transfer: ["port"] }]);
     expect(lists.at(-1)).toMatchObject([{ state: "running" }]);
+  });
+
+  it("numbers the sessions of one name after the first, until their names differ (SS12)", async () => {
+    const { sessions, last } = setup();
+    for (const cwd of ["/work/a", "/work/a", "/work/b"]) {
+      const started = sessions.start(cwd, null);
+      last().ready();
+      await started;
+    }
+    const names = () => sessions.list().map(nameOf);
+    expect(names()).toEqual(["a", "a (2)", "b"]);
+    sessions.describe("3", "Fix sheet height");
+    sessions.describe("2", "Fix sheet height");
+    expect(names()).toEqual(["a", "Fix sheet height", "Fix sheet height (2)"]);
   });
 
   it("says something to a running session only, with who says it", async () => {
@@ -1831,6 +1847,81 @@ describe("starting from a handoff", () => {
     expect(sessions.list().map((s) => s.branch)).toEqual([undefined, branch, undefined]);
     sessions.noteBranch("/trees/a", null);
     expect(sessions.list()[1]).not.toHaveProperty("branch");
+  });
+
+  describe("in a folder that sessions share (SS8)", () => {
+    const main = { name: "main", pushed: true };
+    const refunds = { name: "refund-emails", pushed: false };
+    /** Two sessions in one folder on main, both begun, and what each was given to know of it. */
+    async function two() {
+      const { sessions, forked, last } = setup();
+      for (const claude of ["0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b"]) {
+        void sessions.start("/work/shop", null);
+        last().ready();
+        last().emit("message", { type: "session", id: claude });
+      }
+      sessions.noteBranch("/work/shop", main, { by: null });
+      const [cart, refund] = sessions.list();
+      if (!cart || !refund) throw new Error("no sessions");
+      const told = (at: number) =>
+        forked[at]?.posted.flatMap(({ msg }) => (msg.type === "context" ? [msg.text] : [])) ?? [];
+      return { sessions, forked, cart, refund: { id: refund.id, name: "Refund emails" }, told };
+    }
+
+    it("shows the branch, and tells the other session who switched it until Claude has its next turn", async () => {
+      const { sessions, forked, refund, told } = await two();
+      expect(sessions.list().map((s) => s.branch)).toEqual([main, main]);
+      sessions.noteBranch("/work/shop", refunds, { by: refund });
+      const [first, second] = sessions.list();
+      expect(first?.switched).toMatchObject({ from: "main", to: "refund-emails", by: "Refund emails" });
+      expect(second).not.toHaveProperty("switched");
+      expect(told(0)).toEqual([expect.stringContaining('from main to refund-emails by "Refund emails"')]);
+      expect(told(1)).toEqual([]);
+      sessions.noteBranch("/work/shop", refunds, { by: null });
+      expect(told(0)).toHaveLength(1);
+      forked[0]?.emit("message", { type: "turn" });
+      expect(sessions.list()[0]).not.toHaveProperty("switched");
+    });
+
+    it("takes it back when the branch is there again before that, and shows none once a session is alone", async () => {
+      const { sessions, refund, told } = await two();
+      sessions.noteBranch("/work/shop", refunds, { by: refund });
+      sessions.noteBranch("/work/shop", main, { by: null });
+      expect(sessions.list()[0]).not.toHaveProperty("switched");
+      expect(told(0).at(-1)).toBe("Your working folder is on main again.");
+      sessions.noteBranch("/work/shop", null);
+      expect(sessions.list()[0]).not.toHaveProperty("branch");
+    });
+
+    it("drops what it said once the session switches the branch itself", async () => {
+      const { sessions, cart, refund, told } = await two();
+      sessions.noteBranch("/work/shop", refunds, { by: refund });
+      sessions.noteBranch("/work/shop", main, { by: { id: cart.id, name: "Cart" } });
+      expect(sessions.list()[0]).not.toHaveProperty("switched");
+      expect(told(0)).toHaveLength(1);
+    });
+
+    it("tells of a branch that comes where there was none", async () => {
+      const { sessions, refund, told } = await two();
+      sessions.noteBranch("/work/shop", null, { by: { id: "1", name: "Cart" } });
+      sessions.noteBranch("/work/shop", refunds, { by: refund });
+      expect(sessions.list()[0]?.switched).toMatchObject({ from: null, to: "refund-emails" });
+      expect(told(0).at(-1)).toContain("from a detached HEAD to refund-emails");
+    });
+
+    it("counts two folders of one checkout as side by side", async () => {
+      const { sessions, forked, last } = setup();
+      const top = mkdtempSync(join(tmpdir(), "moonvane-side-"));
+      execFileSync("git", ["init", "-q", top]);
+      mkdirSync(join(top, "web"));
+      for (const cwd of [top, join(top, "web")]) {
+        void sessions.start(cwd, null);
+        last().ready();
+      }
+      expect(sessions.workSideBySide()).toBe(false);
+      forked[1]?.emit("message", { type: "turn" });
+      expect(sessions.workSideBySide()).toBe(true);
+    });
   });
 
   it("says which folder a session's worktree is of, as of each start, and names its branch", async () => {

@@ -14,7 +14,15 @@ import type {
   SurfaceReplyMsg,
   WaitingSurface,
 } from "@moonvane/core/protocol";
-import { type Ask, type Outcome, type PastAsk, type SurfaceAsk, summaryOf, type Waiting } from "../../shared/cards.js";
+import {
+  type Ask,
+  commandOf,
+  type Outcome,
+  type PastAsk,
+  type SurfaceAsk,
+  summaryOf,
+  type Waiting,
+} from "../../shared/cards.js";
 import type { QuitSession } from "../../shared/quitting.js";
 
 /** A message the queue can answer or hold in the outbox: a card answer or a DSL surface reply. */
@@ -473,10 +481,12 @@ export class NeedsYou {
   private recordEarlier(item: Waiting, how: Closing): void {
     const meta = this.history.sessionMeta(item.sessionId);
     const now = Date.now();
+    const command = commandOf(item.card);
     const ask: PastAsk = {
       id: item.card.id,
       kind: item.card.kind,
       asked: summaryOf(item.card),
+      ...(command !== null && { command }),
       ...resolutionOf(item.card.kind, how),
       sessionName: meta.sessionName,
       cwd: meta.cwd,
@@ -497,7 +507,7 @@ export class NeedsYou {
   }
 
   private saveHistory(): Promise<void> {
-    const data = this.earlierAsks;
+    const data = this.earlierAsks.map(({ command: _, ...ask }) => ask);
     const run = this.saveQueue
       .then(() => writeJsonAtomic(this.history.file, data))
       .catch((err: unknown) => this.history.onError(err));

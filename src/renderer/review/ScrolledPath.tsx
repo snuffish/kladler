@@ -21,6 +21,7 @@ export function namedOver(rows: readonly Row[], scrolled: number, height: number
 
 function labelOf(row: Row): string {
   if (row.kind === "folder") return row.folder.name;
+  if (row.kind === "whose") return row.title;
   return row.kind === "chapter" ? chapterName(row) : "Generated";
 }
 

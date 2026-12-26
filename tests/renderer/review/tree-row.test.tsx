@@ -142,6 +142,7 @@ it("counts your drafts on a file's row in a session's review", async () => {
   const refused = () => Promise.reject(new Error("Not part of this test"));
   render(
     <ReviewView
+      newer={() => Promise.resolve(0)}
       onChat={() => undefined}
       sessionId="s1"
       link="s1-link"

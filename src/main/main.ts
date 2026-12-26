@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, release } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import {
@@ -66,6 +66,7 @@ import { waitingBuilds } from "../shared/cards.js";
 import { Entries } from "../shared/entries.js";
 import { EXAMPLE_SCHEME } from "../shared/example.js";
 import { costs } from "../shared/limits.js";
+import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
@@ -140,6 +141,7 @@ import {
 } from "./pulls/main-pulls.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
+import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
@@ -444,19 +446,12 @@ const workspaceStore = new WorkspaceStore({
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
-const pullName = ({ id, title }: ReviewPull) => `!${id} ${title}`;
 /** Session display details for Needs you's Earlier history and the Status ring tray. */
 function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSession: string | null } {
   const info = sessions?.list().find((s) => s.id === id);
   const cwd = info?.cwd ?? "";
   return {
-    sessionName:
-      (info?.pull && pullName(info.pull)) ??
-      info?.title ??
-      (info?.own && pullName(info.own)) ??
-      info?.item?.title ??
-      info?.task ??
-      (cwd ? basename(cwd) : `Session ${id}`),
+    sessionName: info ? nameOf(info) : `Session ${id}`,
     cwd,
     claudeSession: sessions && info ? sessions.claudeSession(id) : null,
   };
@@ -557,6 +552,13 @@ function tellAlerts(id: string, msg: HostMsg): void {
   keepAwake.look();
   quitAsk.look(msg.type === "background" && !msg.running ? READS_MS : undefined);
 }
+
+/**
+ * Whether `msg` comes when the branch of the session's folder can be another: around its turns, and as one starts
+ * beside another session's, also while no window is in front.
+ */
+const canSwitch = (all: Sessions, msg: HostMsg): boolean =>
+  msg.type === "ready" || msg.type === "idle" || (msg.type === "turn" && all.workSideBySide());
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
@@ -672,7 +674,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
-        if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
+        if (canSwitch(all, msg)) void workLeft.look();
         tellPhones(id, msg);
         if (msg.type === "idle") {
           plans.turnEnded(id);
@@ -721,6 +723,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         coordinators.follow(list);
         doneChecks.look();
         looked.track(list);
+        editors.track();
         forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
@@ -1031,8 +1034,16 @@ async function versionText(): Promise<string> {
   return `${version}, commit ${commit}`;
 }
 
+/** Who edited what in a folder that sessions share, for Review (SS7). */
+const editors = new FolderEditors({
+  sessions: () => sessions?.list() ?? [],
+  claudeSession: (id) => sessions?.claudeSession(id) ?? null,
+  nameOf: (s) => sessionMeta(s.id).sessionName,
+  projects: PROJECTS_ROOT,
+});
+
 /** What each session changed, for the Review tab (plan step 6). */
-const reviews = new Reviews();
+const reviews = new Reviews((id, since, committed) => editors.since(id, since, committed));
 
 /** The folders of the open sessions, and those you worked in before: one of them has the repository of a worktree that is gone. */
 async function workedIn(): Promise<string[]> {
@@ -1048,14 +1059,17 @@ const workLeft = new WorkLeft({
   read: workLeftIn,
   note: (cwd, left) => sessions?.noteWorkLeft(cwd, left),
   readBranch: branchIn,
-  noteBranch: (cwd, branch) => sessions?.noteBranch(cwd, branch),
+  noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
+  switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),
   failed: (cwd, err) => log.error(`reading the branch and what isn't committed or pushed in ${cwd}`, err),
   settled: () => {
     sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id));
     wakes.settled();
     void landings.look();
+    forecasts.look();
   },
-  inFront: () => !quitting && win?.isFocused() === true,
+  // Behind other windows too while sessions work side by side: one that switches the branch does it to the others.
+  inFront: () => !quitting && (win?.isFocused() === true || sessions?.workSideBySide() === true),
 });
 
 /** Which sessions' work would conflict if merged now, for their rows (plan AW4). */
@@ -1225,6 +1239,10 @@ const wakes = new Wakes({
 const landings = new Landings({
   sessions: () => sessions,
   nameOf: (id) => sessionMeta(id).sessionName,
+  titleOf: (id) => {
+    const info = sessions?.list().find((s) => s.id === id);
+    return info ? givenName(info) : `Session ${id}`;
+  },
   cardWaits: (id) => needsYou.waitsIn(id),
   file: join(app.getPath("userData"), "landing.json"),
   landed: join(app.getPath("userData"), "landed.json"),

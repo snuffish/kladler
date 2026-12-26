@@ -5,6 +5,7 @@ import {
   type AskedEntry,
   aboutOf,
   type Counted,
+  commandOf,
   type DecidedEntry,
   type Entry,
   type MentionEntry,
@@ -36,6 +37,7 @@ import { buildWay, fixable, logUrl } from "../parts/FailedBuild.js";
 import { moveBy } from "../window/focus.js";
 import type { Go } from "../window/route.js";
 import { Asked } from "./Asked.js";
+import { AskText } from "./AskText.js";
 import { BuildView } from "./Build.js";
 import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
@@ -511,7 +513,7 @@ export function NeedsYou(props: NeedsYouProps) {
       <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
         <StatusRing state="waiting" size={12} />
         <span className="kd-needs-kind">{wordsOf(item).kind}</span>
-        <span className="kd-needs-row-text">{wordsOf(item).row}</span>
+        <AskText asked={wordsOf(item).row} command={"sessionId" in item ? commandOf(item.card) : null} />
         <span className="kd-needs-row-session kd-needs-row-about" title={about(item)}>
           <span>{about(item)}</span> · {waited(item)}
         </span>
@@ -589,7 +591,7 @@ export function NeedsYou(props: NeedsYouProps) {
           >
             <div className="kd-needs-row kd-needs-sent">
               <StatusRing state="done" size={14} />
-              <span className="kd-needs-row-text">{summaryOf(item.card)}</span>
+              <AskText asked={summaryOf(item.card)} command={commandOf(item.card)} />
               <span className="kd-needs-row-session">Sending · {sessionName(item.sessionId)}</span>
               <Button
                 variant="quiet"

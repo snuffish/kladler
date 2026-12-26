@@ -77,6 +77,8 @@ export type PastAsk = {
   kind: Ask["kind"] | "screen";
   /** What it asked, one line (`summaryOf`): an approval's command is left out. */
   asked: string;
+  /** An approval's command (`commandOf`), as long as the app runs: it can hold a token, so the kept file leaves it out. */
+  command?: string;
   outcome: Outcome;
   /** The answer in words (an option, "Always", a denial's note), why it was cancelled, or null. */
   said: string | null;
@@ -127,6 +129,12 @@ export function approvalAsks({ tool, change }: Pick<ApprovalCard, "tool" | "chan
   return `${tool === "Write" ? "Write" : "Edit"} ${change.path.split(/[/\\]/).at(-1)}?`;
 }
 
+/** The command an approval would run, which stands where its question would, or null when it runs none. */
+export const commandOf = (card: Ask): string | null =>
+  card.kind === "approval" && (card.tool === "Bash" || card.tool === "PowerShell") && card.detail !== ""
+    ? card.detail
+    : null;
+
 /** What each kind's words are made from. */
 type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
   mention: Discussion;
@@ -153,7 +161,7 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
   }),
   approval: ({ tool, detail, change }) => ({
     kind: "Approve",
-    // Without the command, so a token in it never reaches the Earlier list or the file that keeps it.
+    // Without the command, so a token in it never reaches the file that keeps the Earlier list (`commandOf` has it).
     row: approvalAsks({ tool, ...(change && { change }) }),
     menu: `${tool}: ${line(detail)}`,
     title: `Claude wants to use ${tool}`,

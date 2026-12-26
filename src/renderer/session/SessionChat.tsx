@@ -15,6 +15,7 @@ import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { counted, nameOf, shortPath } from "../window/sessions.js";
+import { Switched } from "./Switched.js";
 import type { First, SessionViews } from "./session-views.js";
 
 export type StoppableViews = Pick<SessionViews, "subscribe" | "getSnapshot" | "startAgain" | "makeFolder">;
@@ -200,6 +201,7 @@ export function SessionChat({
       {...(asking && { placeholder: `Reply to ${shortName(nameOf(asking))}` })}
       rest={asking ? asked : takenBack ? waitsForWord : undefined}
       asks={info?.startedBy !== undefined}
+      above={info?.switched && <Switched switched={info.switched} told={chat.busy} />}
     />
   );
 }

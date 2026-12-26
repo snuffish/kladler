@@ -31,6 +31,8 @@ type LandingsDeps = {
   sessions: () => Pick<Sessions, "list" | "linkOf" | "working" | "worksIn"> | null;
   /** A session's name, for what keeps it from being pushed. */
   nameOf: (id: string) => string;
+  /** What its pull request is called: the name without the number that tells it from one of the same name here. */
+  titleOf: (id: string) => string;
   /** A card of session `id` waits for you. */
   cardWaits: (id: string) => boolean;
   /** The profile's `landing.json`. */
@@ -394,7 +396,7 @@ export class Landings {
       }
       if (left.open) {
         at = "open";
-        const said = { title: this.#deps.nameOf(session), description: await this.#deps.brief(session) };
+        const said = { title: this.#deps.titleOf(session), description: await this.#deps.brief(session) };
         const pull = await this.#deps.pulls.open({ to, source: branch, target: onto.branch }, said);
         at = "keep";
         const now = this.landed.of(link, its);

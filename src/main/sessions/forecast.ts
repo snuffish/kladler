@@ -1,9 +1,9 @@
 // Whether sessions that work in one repository, each in a checkout of its own, would conflict if their folders were
 // merged now, with each other or with the branch they land on as last fetched, for their rows (plan AW4). Asked of
-// git at each turn's end, on the folders as they are, committed or not. No Electron import, so tests run it on real
+// git at each turn's end and once a branch has moved, on the folders as they are, committed or not. No Electron import, so tests run it on real
 // repositories.
 
-import { landsOn, lastSubject, mergeConflicts, snapshot, withGenerated } from "@moonvane/core/diff";
+import { git, landsOn, lastSubject, mergeConflicts, snapshot, withGenerated } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { checkoutOf, repositoryOf } from "./repository.js";
 import { hasStart } from "./review.js";
@@ -26,6 +26,10 @@ async function clash(a: Folder, b: Folder | { commit: string }): Promise<string[
   const files = (await mergeConflicts(a, b)).map((path) => ({ path }));
   return (await withGenerated(a.cwd, files)).filter((f) => !isGenerated(f)).map((f) => f.path);
 }
+
+/** Where every branch of the repository is, yours and as last fetched: a commit, a merge or a fetch changes it. */
+const branchesIn = (repository: string) =>
+  git(repository, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes"]);
 
 /** Every two of `items`, once. */
 const pairs = <T>(items: readonly T[]): [T, T][] =>
@@ -87,6 +91,8 @@ export class Forecasts {
   /** The repository of each folder seen, null outside git: asked of the disk once, since the list changes often. */
   private repositories = new Map<string, string | null>();
   private broken = new Set<string>();
+  /** Where each repository's branches were when it was compared last. */
+  private branches = new Map<string, string>();
   /** One repository's reads at a time. */
   private last = new Map<string, Promise<void>>();
   /** The repositories with a forecast that hasn't started: it reads the folders as they are then, so one is enough. */
@@ -122,6 +128,21 @@ export class Forecasts {
     if (repository) this.after(repository);
   }
 
+  /** Compares a repository again once a branch in it has moved, as a commit or a merge in a terminal does (SS12). */
+  look(): void {
+    for (const repository of new Set(this.known.values())) {
+      const was = this.branches.get(repository);
+      if (was === undefined || this.waiting.has(repository)) continue;
+      branchesIn(repository).then(
+        (now) => {
+          if (now !== was && this.branches.get(repository) === was) this.after(repository);
+        },
+        // A repository that can't be read is said by the comparison itself.
+        () => this.after(repository),
+      );
+    }
+  }
+
   /** The repository a session's work would merge in; null for one that only reads, or works outside git. */
   private repositoryOf(s: SessionInfo): string | null {
     if (!hasStart(s)) return null;
@@ -133,6 +154,8 @@ export class Forecasts {
   }
 
   private async forecast(repository: string): Promise<void> {
+    this.branches.delete(repository);
+    const branches = await branchesIn(repository);
     const sessions = [...this.known]
       .filter(([, r]) => r === repository)
       .map(([id]) => this.opts.sessions().find((s) => s.id === id))
@@ -141,6 +164,7 @@ export class Forecasts {
     for (const [id, found] of await clashesOf(sessions)) {
       if (this.known.get(id) === repository) this.opts.note(id, found.length === 0 ? undefined : found);
     }
+    this.branches.set(repository, branches);
     this.opts.compared();
   }
 

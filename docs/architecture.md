@@ -82,7 +82,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Notifications.** `src/main/needs-you/alerts.ts`, `src/shared/settings.ts`, `src/preload/preload-panel.cts`. Notifications, quiet hours, the Dock badge and icon, and the menu-bar ring and answer panel. [Alerts](#alerts)
 
-- **Review.** `src/main/sessions/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
+- **Review.** `src/main/sessions/review.ts`, `src/main/sessions/editors.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
 
 - **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its header and panels. `shell.tsx` beside it (`useShell`, `ShellBody`, `LayoutPick`) is what the reviews share around the diffs: the file list that ⌘B hides and a narrow review opens over them, Unified or Split, and the keys. [Review](#review)
 
@@ -696,6 +696,13 @@ window is in front. It never fetches: a commit counts as pushed when a remote-tr
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
+**One folder, several sessions.** `WorkLeft` also reads the branch of a folder that sessions share, on the same poll and
+behind other windows too while they work side by side. When it changed, `Sessions.noteBranch` puts `switched` on each
+session but the one that did it, tells their Claude at once with a `context` message, and takes it off at the next turn's
+start. `FolderEditors` (`src/main/sessions/editors.ts`) reads the sessions' transcripts, subagents' too, for who did it
+(a `git` or `gh` command that switches) and for who edited which file, which `Reviews` puts on each file as `editors`.
+Nothing of it is saved. The number after a name that two sessions have is `sameName`, which `Sessions.list` gives.
+
 **Marking itself done.** Claude calls core's `work_done` tool when everything you asked for is finished, and the host posts
 `work-done`. `Sessions` keeps that word until the host posts `work`: Claude itself got something to do, which a `! <cmd>`
 isn't. Each time `WorkLeft` has read the folders,
@@ -724,7 +731,8 @@ list, for Needs you's quiet row (`src/renderer/needs-you/Quiet.tsx`) and the coo
 session, whose chat opens the newest turn that holds a decision it counts, once those are read, and scrolls to the turn's
 list.
 
-**Would conflict.** Each time a session ends a turn, and when one joins or leaves a repository, `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
+**Would conflict.** Each time a session ends a turn, when one joins or leaves a repository, and when a branch has moved since
+the last time (`Forecasts.look`, each time `WorkLeft` has read the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
 (`mergeConflicts` in `packages/core/src/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
 the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session and the files on the
@@ -1079,7 +1087,7 @@ stops. With Screens to review off, surfaces are followed but left out of the que
 A card closes with its outcome: core's `CardBroker` reports the answer the session took, or why it was cancelled, and
 the host passes it on in `card-closed`, as `SurfaceBroker` does a surface's status and picks in `surface-closed`. When
 a card that counted leaves the queue, `NeedsYou` records it in `needs-you-history.json` for Needs you's Earlier list:
-what it asked (an approval's tool, never its command), the outcome, the answer cut to 200 characters, the session's
+what it asked (an approval's tool; its command is on the list in memory and never in the file), the outcome, the answer cut to 200 characters, the session's
 name, folder and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
@@ -1147,6 +1155,12 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 The first four, and the row's count, leave out what came in from the main line since that point, such as by a pull:
 core's `workSince` merges main's new commits into the snapshot in git's object store before it diffs, except the
 commits that hold work committed in this folder ([decision 0076](decisions/0076-review-leaves-out-main.md)).
+
+What Review shows stands still: every 5 s while it is on screen, `Reviews.newer` counts the files that have changed since
+the last read, and only R reads again. Where other sessions work in the same checkout, `FolderEditors`
+(`src/main/sessions/editors.ts`) says who edited each file, from the edit calls that succeeded in the sessions'
+transcripts and their subagents' since the scope began; nobody's name is on what a command changed. The row's count leaves
+out the files only others edited.
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's

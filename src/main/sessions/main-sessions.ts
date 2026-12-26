@@ -146,6 +146,7 @@ const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
 const HISTORY_BRING_BACK = "history:bring-back";
+const HISTORY_KEPT = "history:kept";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
@@ -158,6 +159,7 @@ const WINDOW_CONTROL = "window:control";
 /** The Review tab's diffs (src/shared/ipc.ts's ReviewBridge). */
 const REVIEW_DIFF = "review:diff";
 const REVIEW_CHANGED = "review:changed";
+const REVIEW_NEWER = "review:newer";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
 const REVIEW_IMAGE = "review:image";
@@ -327,6 +329,7 @@ export interface MainSessionsDeps<
     | "remove"
     | "bringBack"
     | "removedOf"
+    | "keptFor"
     | "startedIn"
     | "makeAgain"
     | "takeBack"
@@ -354,7 +357,7 @@ export interface MainSessionsDeps<
   reviewedIn: AzureDevOps["reviewedIn"];
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
   reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
-  reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "image" | "revert" | "editorLink">;
+  reviews: Pick<Reviews, "diff" | "changed" | "newer" | "reviewed" | "lines" | "image" | "revert" | "editorLink">;
   looked: Pick<Looked, "look">;
   waitingMessages: Pick<WaitingMessages, "of" | "keep">;
   quitAsk: Pick<QuitAsk, "quitting" | "answer">;
@@ -1048,6 +1051,7 @@ export function serveSessions<
     return sessions.continueFrom(await folderAgain(past.cwd), past.sessionId);
   });
 
+  handle(HISTORY_KEPT, async () => worktrees.keptFor(await readHistory(), openFolders()));
   handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
 
   handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl) => {
@@ -1065,6 +1069,10 @@ export function serveSessions<
   handle(REVIEW_CHANGED, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
     return reviews.changed(sessionId);
+  });
+  handle(REVIEW_NEWER, (sessionId) => {
+    if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
+    return reviews.newer(sessionId);
   });
   handle(REVIEW_DONE, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review it can't read.");

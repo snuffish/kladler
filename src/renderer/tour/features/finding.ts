@@ -145,6 +145,15 @@ export const FINDING: FeatureGroup = {
       },
     },
     {
+      id: "kept-worktrees",
+      name: "Worktrees that stayed",
+      does: "Lists the worktrees that archiving left behind, each with why: files not committed, or a program that runs.",
+      wayIn: "Worktrees kept, over the list in History.",
+      needs: "A worktree that stayed.",
+      place: "history",
+      noDemonstration: "It lists real folders on your disk, and the example has none.",
+    },
+    {
       id: "decisions",
       name: "Decisions",
       does: "Every surface you answered, found by what you picked, the options, why or your note.",

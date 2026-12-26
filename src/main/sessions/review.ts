@@ -10,6 +10,7 @@ import {
   branchBase,
   diffSince,
   type FileDiff,
+  git,
   type Hunk,
   type Point,
   pointNow,
@@ -20,6 +21,7 @@ import {
 } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { lastCommit } from "@moonvane/core/git-feeds";
+import type { Editors, SessionDiff } from "../../shared/ipc.js";
 import { sessionEditorLink } from "../settings/editor.js";
 import { hasWork, type SessionInfo } from "./sessions.js";
 
@@ -32,7 +34,7 @@ export type ChangedFile = { file: string; path: string };
 type Kept = Point | { error: Error };
 
 // Held as a result, not a rejected promise: a folder outside git is ordinary, and fails only when asked for a diff.
-function pointOf(cwd: string): Promise<Kept> {
+function keptNow(cwd: string): Promise<Kept> {
   return pointNow(cwd).catch((err: unknown): Kept => ({ error: err instanceof Error ? err : new Error(String(err)) }));
 }
 
@@ -42,7 +44,39 @@ function pointOf(cwd: string): Promise<Kept> {
  */
 export const hasStart = (s: SessionInfo): boolean => hasWork(s) && (!s.own || s.state === "running");
 
+/** Whether only other sessions edited a file. */
+const isOthers = ({ editors }: SessionDiff) => editors?.self === false && editors.others.length > 0;
+
+/** How far back a file's last commit is looked for: longer than a session's edits stay uncommitted. */
+const COMMITTED_SINCE = "--since=30.days";
+
+/** When each file was last committed, in ms since the epoch, by its path from the repository's root. */
+async function lastCommitted(root: string): Promise<Map<string, number>> {
+  // Before the first commit git has no log, and no file was committed.
+  const log = ["log", COMMITTED_SINCE, "--no-renames", "--name-only", "--format=%x00%ct"];
+  const out = await git(root, log).catch(() => "");
+  const found = new Map<string, number>();
+  for (const commit of out.split("\0").slice(1)) {
+    const [time, ...paths] = commit.split("\n").filter(Boolean);
+    // Newest first, so the first one that names a file is its last.
+    for (const path of paths) if (!found.has(path)) found.set(path, Number(time) * 1000);
+  }
+  return found;
+}
+
+/** From when edits count: a time (null: ever), and for each file since it was last `committed`. */
+type From = { since: number | null; committed?: ReadonlyMap<string, number> };
+
+/** Who edited each file of session `id`'s folder since then; null when no other session works there. */
+type WhoEdited = (
+  id: string,
+  since: number | null,
+  committed?: ReadonlyMap<string, number>,
+) => Promise<((path: string) => Editors) | null>;
+
 export class Reviews {
+  constructor(private whoEdited: WhoEdited = async () => null) {}
+
   private sessions = new Map<
     string,
     {
@@ -64,7 +98,7 @@ export class Reviews {
    */
   async track(id: string, cwd: string): Promise<void> {
     if (this.sessions.has(id)) return;
-    const start = pointOf(cwd);
+    const start = keptNow(cwd);
     this.sessions.set(id, { cwd, start });
     await start;
   }
@@ -80,7 +114,7 @@ export class Reviews {
   async turnStarted(id: string): Promise<void> {
     const session = this.sessions.get(id);
     if (!session) return;
-    session.turn = pointOf(session.cwd);
+    session.turn = keptNow(session.cwd);
     await session.turn;
   }
 
@@ -101,13 +135,13 @@ export class Reviews {
   async lookedAway(id: string): Promise<void> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
-    session.looked = pointOf(session.cwd);
+    session.looked = keptNow(session.cwd);
     await session.looked;
   }
 
   /**
    * The lines added and removed in session `id`'s folder since the user last looked at it, or since it started. A
-   * generated file's lines don't count, as Review folds them away. A count that finds lines is what Since I looked
+   * generated file's lines don't count, as Review folds them away, nor do those of a file only other sessions edited. A count that finds lines is what Since I looked
    * shows from then on.
    */
   async sinceLooked(id: string): Promise<{ added: number; removed: number }> {
@@ -118,7 +152,8 @@ export class Reviews {
     const point = await from;
     if ("error" in point) throw point.error;
     const files = await withGenerated(session.cwd, await workSince(session.cwd, point));
-    const read = files.filter((f) => !isGenerated(f));
+    const edited = await this.withEditors(id, files, { since: point.at * 1000 });
+    const read = edited.filter((f) => !isGenerated(f) && !isOthers(f));
     const count = { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
     // Since I looked stays on what was counted while you read it, though looking away moves the mark.
     // A review sent while this counted has settled it.
@@ -155,14 +190,33 @@ export class Reviews {
   }
 
   /** What Review shows in `scope`. */
-  async diff(id: string, scope: ReviewScope): Promise<FileDiff[]> {
+  async diff(id: string, scope: ReviewScope): Promise<SessionDiff[]> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     // Before the diff, so an edit that lands in between shows again rather than counting as reviewed.
     const read = await pointNow(session.cwd);
     const files = await this.changes(id, scope);
+    const edited = await this.withEditors(id, files, await this.fromOf(id, scope));
     session.read = read;
-    return files;
+    return edited;
+  }
+
+  /** The files with who edited each since then, where other sessions work in the folder too. */
+  private async withEditors(id: string, files: FileDiff[], { since, committed }: From): Promise<SessionDiff[]> {
+    const editorsOf = await this.whoEdited(id, since, committed);
+    if (!editorsOf) return files;
+    return files.map((f) => {
+      const [now, was] = [editorsOf(f.path), f.oldPath ? editorsOf(f.oldPath) : null];
+      const others = [...new Set([...now.others, ...(was?.others ?? [])])];
+      return { ...f, editors: { self: now.self || was?.self === true, others } };
+    });
+  }
+
+  /** How many files of session `id`'s folder have changed since Review last read it. */
+  async newer(id: string): Promise<number> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    return session.read ? (await workSince(session.cwd, session.read)).length : 0;
   }
 
   private async changes(id: string, scope: ReviewScope): Promise<FileDiff[]> {
@@ -175,11 +229,29 @@ export class Reviews {
       const root = await repoRoot(realpathSync(session.cwd));
       return withGenerated(root, await diffSince(root, await lastCommit(root)));
     }
-    // Before its first turn, count or review, those scopes are everything since the session started.
-    const since = { turn: session.turn, looked: session.counted, review: session.review, session: undefined }[scope];
-    const point = await (since ?? session.start);
+    const point = await this.pointOf(id, scope);
     if ("error" in point) throw point.error;
     return withGenerated(session.cwd, await workSince(session.cwd, point));
+  }
+
+  /** Where `scope` starts from, for those that start at a time. */
+  private pointOf(id: string, scope: "turn" | "looked" | "review" | "session"): Promise<Kept> | Point {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    // Before its first turn, count or review, those scopes are everything since the session started.
+    const since = { turn: session.turn, looked: session.counted, review: session.review, session: undefined }[scope];
+    return since ?? session.start;
+  }
+
+  /** From when the edits count that `scope` can show; what was committed before it isn't in it. */
+  private async fromOf(id: string, scope: ReviewScope): Promise<From> {
+    const cwd = this.sessions.get(id)?.cwd;
+    if (cwd && scope === "uncommitted") return { since: null, committed: await lastCommitted(cwd) };
+    if (cwd && scope === "branch")
+      return { since: Number(await git(cwd, ["log", "-1", "--format=%ct", await branchBase(cwd)])) * 1000 };
+    if (scope === "branch" || scope === "uncommitted") return { since: null };
+    const point = await this.pointOf(id, scope);
+    return { since: "error" in point ? null : point.at * 1000 };
   }
 
   /** The files session `id` has changed since it started, without their diffs. */

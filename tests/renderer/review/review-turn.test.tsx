@@ -27,6 +27,7 @@ const ADDED: FileDiff = {
 function view(ask: ReviewAsk | null, onAskShown = vi.fn(), approvalWaiting: string | null = null) {
   return (
     <ReviewView
+      newer={() => Promise.resolve(0)}
       onChat={() => undefined}
       sessionId="1"
       link="1-link"
@@ -46,6 +47,7 @@ function view(ask: ReviewAsk | null, onAskShown = vi.fn(), approvalWaiting: stri
 describe("the Review tab once a review is sent", () => {
   const review = (more: Partial<ComponentProps<typeof ReviewView>> = {}) => (
     <ReviewView
+      newer={() => Promise.resolve(0)}
       onChat={() => undefined}
       sessionId="1"
       link="1-link"

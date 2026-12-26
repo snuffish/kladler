@@ -185,6 +185,7 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | W | Wrap the file's diff lines, or unwrap them |
+| R | Show the newest, once files have changed under a session's Review |
 | ⌘L | Go to the chat's message box, in a session's Review |
 | ⌘↵ | Approve the changes, in a session's Review |
 | ⇧⌘↵ | Request changes, in a session's Review |

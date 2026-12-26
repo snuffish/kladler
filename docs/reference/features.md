@@ -110,7 +110,8 @@ claims.
 | A cursor in the code | Move and select as in an editor. Every other use of the name under the cursor is marked. | Click in a diff's code. | ↑ ↓ ← → · ⇧ selects | |
 | Comment on code | Write on a line, several lines or a few words. Comments wait as drafts until you send your review. | + beside a line, its number, or Comment once code is selected. | C or ↵ | |
 | Suggest a change | Write the lines as they should be. Claude gets them before and after. | Suggestion, in a comment box on new lines. | ⌘G | |
-| Revert one change | Takes one hunk back out of the file, once you confirm it. | Revert hunk on the hunk, or right-click one of its lines. | | |
+| Files that change while you read | The review stands still and says how many files have changed since. You load them when you are ready. | Show the newest, over the diffs in Review. | R | |
+| Revert one change | Takes one hunk back out of the file, brings a deleted file back or removes a new one, once you confirm it. | Revert hunk on the hunk, or right-click one of its lines. | | |
 | Open in editor, copy a path | Open a file in your editor at a line, or copy its path or the line. | Right-click a file or a line in Review. | | |
 | Overview ruler | The whole file as a strip, with its changes and your drafts. Press it to go there. | The diffs' right edge. | | |
 | Changed images | A picture as it was beside how it is, with its size. | In the diffs, where Claude changed an image. | | |
@@ -258,6 +259,7 @@ claims.
 | Find in what you look at | Marks every match in a conversation, a diff or an item, also in what is folded, and counts them. | The key in any view. Lists with a field of their own go to that. | ⌘F · ↵ next · ⇧↵ previous | |
 | History | Search the titles and words of every past session, its handoffs and its surfaces. | History in More, the menu at the foot of the sidebar. | ⌘Y · Space Y | |
 | Reopen a past session | Go on in the same conversation, or in a new one from a copy of it. Archive hides one from the list. | The buttons beside a session in History. | ↵ · ⌘↵ in a new one | |
+| Worktrees that stayed | Lists the worktrees that archiving left behind, each with why: files not committed, or a program that runs. | Worktrees kept, over the list in History. | | A worktree that stayed. |
 | Decisions | Every surface you answered, found by what you picked, the options, why or your note. | Decisions, over the list in History. | | A surface you have answered. |
 | Copy as decision record | Copies a decision as Markdown, for the folder where your repository keeps its own. | Beside a decision in History. | | A surface you have answered. |
 | Show a past surface again | Has Claude open a surface from an earlier session in a new one, or in the one you were in last. | Open in a new session, under a surface or a decision in History. | | A session that showed a surface. |

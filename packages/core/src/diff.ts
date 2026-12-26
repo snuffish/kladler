@@ -27,6 +27,8 @@ export type Hunk = {
   /** The text after the second `@@`: git's guess at the enclosing function. */
   section: string;
   lines: DiffLine[];
+  /** The hunk is the whole of a file that was added or deleted, with git's mode for it (`100755` for a program). */
+  whole?: { change: "added" | "deleted"; mode: string };
 };
 
 export type FileDiff = {
@@ -530,7 +532,8 @@ export async function blobLines(cwd: string, blob: string): Promise<string[]> {
 }
 
 /**
- * Takes one hunk of a diff back out of the folder: Claude's change in it goes, the rest of the file stays. Works on
+ * Takes one hunk of a diff back out of the folder: Claude's change in it goes, the rest of the file stays; the hunk of
+ * a deleted file brings it back, and that of a new one removes it, where nothing else has been written there. Works on
  * the files only, so what the user has staged is untouched. git checks the hunk's lines against the file first, so a
  * hunk the file has moved on from fails instead of landing in the wrong place.
  */
@@ -554,9 +557,14 @@ function hunkPatch(path: string, h: Hunk): string {
     const line = `${{ context: " ", add: "+", del: "-" }[l.kind]}${l.text}`;
     return l.noNewline ? [line, "\\ No newline at end of file"] : [line];
   });
+  const [was, is] = [quote(`a/${path}`), quote(`b/${path}`)];
+  const meta = h.whole
+    ? [`diff --git ${was} ${is}`, `${h.whole.change === "added" ? "new" : "deleted"} file mode ${h.whole.mode}`]
+    : [];
   return [
-    `--- ${quote(`a/${path}`)}`,
-    `+++ ${quote(`b/${path}`)}`,
+    ...meta,
+    `--- ${h.whole?.change === "added" ? "/dev/null" : was}`,
+    `+++ ${h.whole?.change === "deleted" ? "/dev/null" : is}`,
     `@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`,
     ...body,
     "",
@@ -588,7 +596,15 @@ export function hunkOf(value: unknown): Hunk {
     newLines: newLines ?? 0,
     section: "",
     lines: h.lines.map(lineOf),
+    ...(h.whole !== undefined && { whole: wholeOf(h.whole) }),
   };
+}
+
+function wholeOf(value: unknown): NonNullable<Hunk["whole"]> {
+  const w = value as Partial<Record<"change" | "mode", unknown>> | null;
+  if ((w?.change !== "added" && w?.change !== "deleted") || typeof w.mode !== "string" || !/^1[0-7]{5}$/.test(w.mode))
+    throw new Error("MoonVane got a hunk it can't read.");
+  return { change: w.change, mode: w.mode };
 }
 
 function lineOf(value: unknown): DiffLine {
@@ -634,6 +650,8 @@ function parseDiff(text: string): FileDiff[] {
   return sections.map(parseFile);
 }
 
+const MODE = /^(?:new|deleted) file mode (\d+)$/;
+
 function parseFile([header = "", ...rest]: string[]): FileDiff {
   const file: FileDiff = {
     path: headerPath(header.slice("diff --git ".length)),
@@ -650,6 +668,8 @@ function parseFile([header = "", ...rest]: string[]): FileDiff {
     const match = HUNK.exec(line);
     if (match) {
       hunk = startHunk(match);
+      const mode = rest.find((l) => MODE.test(l))?.match(MODE)?.[1];
+      if (mode && (file.status === "added" || file.status === "deleted")) hunk.whole = { change: file.status, mode };
       file.hunks.push(hunk);
       next.old = hunk.oldStart;
       next.new = hunk.newStart;

@@ -1,7 +1,9 @@
 // A review's file tree (plan FT1): files in folders as a file explorer shows them, and the flat rows its list draws.
 
 import type { FileDiff } from "@moonvane/core";
+import type { SessionDiff } from "../../shared/ipc.js";
 import { isGenerated } from "./generated.js";
+import { groupsOf } from "./whose.js";
 
 /** A folder: `name` is what its row says, `path` the whole folder with its slash. */
 export type Folder = { path: string; name: string; inside: (Folder | FileDiff)[] };
@@ -44,6 +46,8 @@ export type Row = { id: string; depth: number } & (
   /** One of Claude's chapters, `at` its place among them, with the files shown of it. */
   | { kind: "chapter"; at: number; chapter: ListChapter; files: FileDiff[]; open: boolean }
   | { kind: "generated"; files: FileDiff[]; open: boolean }
+  /** The files of this session, or of the others in its folder. */
+  | { kind: "whose"; title: string; files: FileDiff[]; open: boolean }
 );
 export type Holder = Exclude<Row, { kind: "file" }>;
 
@@ -89,13 +93,38 @@ export function turnAll(
  * The list's rows from its top: the folders and files, then the generated ones under a row of their own. In Claude's
  * suggested order (`chapters`, none when its read has none) its chapters come first, and the files are in the order
  * they are given. What a folded row holds is left out; without `folds` every row is open. The files `hides` says yes to
- * have no row, nor has what holds only those; the other rows stay as they are, so what you folded stays folded.
+ * have no row, nor has what holds only those; the other rows stay as they are, so what you folded stays folded. Where
+ * sessions share a folder, all of that stands under whose the files are.
  */
 export function rowsOf(
-  files: FileDiff[],
+  files: SessionDiff[],
   chapters: readonly ListChapter[] | null,
   folds: Folds | null,
   hides: (f: FileDiff) => boolean = () => false,
+): Row[] {
+  const groups = groupsOf(files);
+  if (!groups) return rowsIn(files, chapters, folds, hides);
+  return groups.flatMap(({ whose, title, files }): Row[] => {
+    const left = files.filter((f) => !hides(f));
+    if (left.length === 0) return [];
+    const within = `${whose}: `;
+    const open = folds?.turned.has(within) !== true;
+    const turned = [...(folds?.turned ?? [])]
+      .filter((id) => id.startsWith(within))
+      .map((id) => id.slice(within.length));
+    const inside = open ? rowsIn(files, chapters, folds && { ...folds, turned: new Set(turned) }, hides) : [];
+    return [
+      { kind: "whose", id: within, depth: 0, title, files: left, open },
+      ...inside.map((row) => ({ ...row, id: `${within}${row.id}`, depth: row.depth + 1 })),
+    ];
+  });
+}
+
+function rowsIn(
+  files: FileDiff[],
+  chapters: readonly ListChapter[] | null,
+  folds: Folds | null,
+  hides: (f: FileDiff) => boolean,
 ): Row[] {
   const rows: Row[] = [];
   const someLeft = (held: FileDiff[]) => held.some((f) => !hides(f));

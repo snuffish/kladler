@@ -58,4 +58,8 @@ The worktree stays when something would be lost with it, and the status bar says
 commit that isn't pushed, an ignored file that differs from the one in your folder, or a program that still runs there.
 Work that would be lost is named before a program. When something else, such as a clean-up script, had already removed
 the worktree, the status bar says that it is gone.
+
+**Worktrees kept** in History (⌘Y) lists the ones that stayed, each with why. Take care of that, then reopen the session and
+archive it again to remove its worktree.
+
 Reopen the session in History to go on; that brings a removed worktree back.

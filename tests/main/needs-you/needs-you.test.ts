@@ -745,6 +745,17 @@ describe("Earlier history inside NeedsYou", () => {
     expect(await q.sessionLearned("s4", "c4")).toBe(false);
   });
 
+  it("has an approval's command in Earlier while MoonVane runs, and never in the file (SS12)", async () => {
+    const file = historyFile();
+    const { q, openCard } = needsYou(OUTBOX_MS, {}, { file });
+    openCard("s1", "a", { id: "a", kind: "approval", tool: "Bash", detail: "curl -H TOKEN", rule: null });
+    q.onHostMessage("s1", { type: "card-closed", id: "a", outcome: { answer: { decision: "allow" } } });
+    expect(q.earlier[0]).toMatchObject({ asked: "Approve Bash?", command: "curl -H TOKEN" });
+    await expect.poll(() => existsSync(file)).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain("Approve Bash?");
+    expect(readFileSync(file, "utf8")).not.toContain("TOKEN");
+  });
+
   it("refuses a malformed history file naming it, and reports write errors without losing the list", async () => {
     const file = historyFile();
     writeFileSync(file, JSON.stringify([{ id: "x" }]));

@@ -469,3 +469,28 @@ describe("bringing a worktree back", () => {
     expect(existsSync(join(src, "dates.ts"))).toBe(true);
   });
 });
+
+describe("the worktrees that stayed, for History (SS12)", () => {
+  const past = (sessionId: string, cwd: string) => ({ sessionId, cwd, title: "", lastModified: 0, gitBranch: null });
+
+  it("says why each is still there, by the newest session that worked in it", async () => {
+    writeFileSync(join(tree, "notes.md"), "not committed");
+    const empty = await make("lanes/2-export");
+    expect(
+      await worktrees.keptFor([past("new", tree), past("old", tree), past("done", empty), past("own", web)], []),
+    ).toEqual({
+      new: "1 file not committed",
+      done: "nothing in it would be lost. Reopen the session and archive it to remove it",
+    });
+  });
+
+  it("names what still runs in one, and leaves out one that a session is in and one that is gone", async () => {
+    const child = await run(tree);
+    expect(await worktrees.keptFor([past("a", tree)], [])).toEqual({
+      a: expect.stringMatching(new RegExp(`\\(${child.pid}\\) still runs in it$`)),
+    });
+    expect(await worktrees.keptFor([past("a", tree)], [join(tree, "src")])).toEqual({});
+    git(web, "worktree", "remove", "--force", tree);
+    expect(await worktrees.keptFor([past("a", tree)], [])).toEqual({});
+  });
+});

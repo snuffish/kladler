@@ -286,10 +286,12 @@ function PreviewPane(props: {
   row: HistoryRow;
   preview: Preview | null;
   now: number;
+  /** Why its worktree is still there with nobody in it. */
+  kept: string | undefined;
   surfaces: SurfaceSessions;
   act: PreviewActions & { toCli: () => Promise<Report> };
 }) {
-  const { row, preview, now, act } = props;
+  const { row, preview, now, kept, act } = props;
   const { session, snippet } = row;
   return (
     <aside className="kd-history-preview" aria-label="Preview">
@@ -299,6 +301,11 @@ function PreviewPane(props: {
         {!session.review && session.gitBranch && ` · ${session.gitBranch}`} ·{" "}
         {ageOf(Math.max(0, now - session.lastModified))}
       </p>
+      {kept !== undefined && (
+        <p className="kd-history-kept-why">
+          <span className="kd-history-kept">Its worktree is kept:</span> {kept}.
+        </p>
+      )}
       <div className="kd-history-actions">
         <Button variant="primary" kbd="↵" disabled={act.busy} onClick={() => act.open("reopen")}>
           Reopen
@@ -390,6 +397,7 @@ const SCOPES: { value: Scope; label: string; title?: string }[] = [
   { value: "screens", label: "Surfaces", title: "Sessions that showed surfaces" },
   { value: "decisions", label: "Decisions", title: "Sessions that recorded decisions" },
   { value: "project", label: "This project" },
+  { value: "kept", label: "Worktrees kept", title: "Sessions whose worktree is still there with nobody in it" },
   { value: "archived", label: "Archived" },
 ];
 
@@ -448,6 +456,18 @@ function useArchived(
     );
   };
   return [ids, change];
+}
+
+/** Why each kept worktree is still there, by its last session; null until that is read. */
+function useKept(history: HistoryBridge, onError: (message: string) => void): Readonly<Record<string, string>> | null {
+  const [kept, setKept] = useState<Readonly<Record<string, string>> | null>(null);
+  useEffect(() => {
+    history.kept().then(setKept, (err: unknown) => {
+      setKept({});
+      onError(`Couldn't look at the worktrees that are kept: ${errorText(err)}`);
+    });
+  }, [history, onError]);
+  return kept;
 }
 
 /** Whether a past session belongs under a filter that narrows the unarchived ones; `project` is a repository. */
@@ -532,12 +552,15 @@ const NOUN: Record<Scope, string> = {
   screens: "surface",
   decisions: "decision",
   project: "session",
+  kept: "session",
   archived: "session",
 };
 
 interface Records {
   sessions: readonly PastSession[] | null;
   archived: ReadonlySet<string> | null;
+  /** Why a session's worktree is still there, by its id; null until that is read. */
+  kept: Readonly<Record<string, string>> | null;
   /** The repository of This project. */
   project: string | null;
   screens: readonly PastScreen[];
@@ -564,6 +587,7 @@ function offeredScopes(from: Records): Scope[] {
     screens: has("screens"),
     decisions: has("decisions"),
     project: from.project !== null,
+    kept: rowsIn("kept", from, "", []).length > 0,
     archived: (from.archived?.size ?? 0) > 0,
   };
   return SCOPES.map((o) => o.value).filter((scope) => offered[scope]);
@@ -574,9 +598,17 @@ function rowsIn(scope: Scope, from: Records, query: string, matches: readonly Se
   const live = liveIn(from);
   if (scope === "plans")
     return planRows(from.plans, live, query, from.sessions ?? []).map((row) => ({ ...row, snippet: null }));
+  const all = from.sessions ?? [];
+  // Archived ones too: their worktrees take as much room.
+  if (scope === "kept")
+    return historyRows(
+      all.filter((s) => from.kept?.[s.sessionId] !== undefined),
+      query,
+      matches,
+    );
   const pool =
     scope === "archived"
-      ? (from.sessions ?? []).filter((s) => from.archived?.has(s.sessionId))
+      ? all.filter((s) => from.archived?.has(s.sessionId))
       : live.filter((s) => IN_SCOPE[scope]?.(s, from.project) ?? true);
   if (scope === "screens") return screenRows(pool, from.screens, query);
   if (scope === "decisions") return decisionRows(pool, from.decisions, query);
@@ -596,6 +628,7 @@ function countsOf(from: Records): Record<Scope, number> {
     screens: count("screens"),
     decisions: count("decisions"),
     project: count("project"),
+    kept: count("kept"),
     archived: count("archived"),
   };
 }
@@ -936,15 +969,20 @@ export function HistoryView({
   }, [history, synced]);
   const { matches, searched } = useMatches(history, sessions, query, setError);
   const [archived, archive] = useArchived(history, setError);
+  const kept = useKept(history, setError);
+  const isArchived = ({ session }: HistoryRow) => archived?.has(session.sessionId) ?? false;
   const { screens, decisions, plans, read } = useRecords(history, setError);
   // The shown session is itself in Claude Code's history once it has had a turn; until then only its own folder is known.
   const repository = sessions?.find((s) => s.cwd === project)?.repository ?? project;
   const from = useMemo(
-    () => ({ sessions, archived, project: repository, screens, decisions, plans, read }),
-    [sessions, archived, repository, screens, decisions, plans, read],
+    () => ({ sessions, archived, kept, project: repository, screens, decisions, plans, read }),
+    [sessions, archived, kept, repository, screens, decisions, plans, read],
   );
   const offered = useMemo(() => offeredScopes(from), [from]);
-  const counts = useMemo(() => (read && from.sessions && from.archived ? countsOf(from) : null), [read, from]);
+  const counts = useMemo(
+    () => (read && from.sessions && from.archived && from.kept ? countsOf(from) : null),
+    [read, from],
+  );
   // All when the chosen one has nothing left.
   const scope = offered.includes(at.scope) ? at.scope : "all";
   const rows = rowsIn(scope, from, query, matches);
@@ -994,10 +1032,10 @@ export function HistoryView({
     rowMenu({
       mac,
       busy: reopening !== null,
-      archived: scope === "archived",
+      archived: isArchived(row),
       review: row.session.review !== undefined,
       open: (how) => void open(row.session.sessionId, how),
-      archive: () => archive(row.session.sessionId, scope !== "archived"),
+      archive: () => archive(row.session.sessionId, !isArchived(row)),
       copy: () => void copyCliCommand(history, row.session).then(setCopied),
     });
   const handoffActions: HandoffActions = {
@@ -1056,6 +1094,7 @@ export function HistoryView({
             settled={settled}
             query={query}
             now={now}
+            kept={kept}
             opening={reopening}
             onPick={pick}
             onOpen={openRow}
@@ -1070,15 +1109,16 @@ export function HistoryView({
           row={shown}
           preview={preview}
           now={now}
+          kept={kept?.[shown.session.sessionId]}
           handoff={handoffActions}
           surfaces={{ last, openInNew: async (cwd, message) => onReopened(await start(cwd), message) }}
           act={{
             mac,
             busy: reopening !== null,
-            archived: scope === "archived",
+            archived: isArchived(shown),
             open: (how) => void open(shown.session.sessionId, how),
             toCli: () => copyCliCommand(history, shown.session),
-            archive: () => archive(shown.session.sessionId, scope !== "archived"),
+            archive: () => archive(shown.session.sessionId, !isArchived(shown)),
           }}
         />
       )}

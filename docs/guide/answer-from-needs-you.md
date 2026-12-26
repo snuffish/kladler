@@ -46,7 +46,9 @@ waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 sec
 Below the cards, **Earlier** lists what left the queue, newest first: what it asked, how it left (answered, approved,
 denied, dismissed by its session, or expired when its session ended or a newer surface took its place) and your
 answer, with the session and when. The filter chips narrow it as they narrow the cards. Click a row, or Tab to the
-list and walk it with J and K, then press ↵, to open its session. It keeps the last 30 days, across launches.
+list and walk it with J and K, then press ↵, to open its session. It keeps the last 30 days, across launches. A command
+you allowed is there in full until MoonVane quits. After that the row says only "Approve Bash?", since a command can hold a
+token and MoonVane doesn't write it to disk.
 
 ## Move through the queue
 

@@ -157,6 +157,7 @@ describe("the foot of the list", () => {
   it("folds and opens every folder of a session's review, and its folder's ring marks the files in the diffs", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
         onChat={() => undefined}
         sessionId="holders"
         link="holders-link"
@@ -187,6 +188,7 @@ describe("the foot of the list", () => {
   it("counts what the list leaves out in a folder's ring and sum, and keeps the focus in the list as rows go", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
         onChat={() => undefined}
         sessionId="hidden"
         link="hidden-link"
@@ -234,6 +236,7 @@ describe("the foot of the list", () => {
   it("marks all of a folder while a filter shows part of it, and keeps the focus as the last match goes", async () => {
     render(
       <ReviewView
+        newer={() => Promise.resolve(0)}
         onChat={() => undefined}
         sessionId="filtered"
         link="filtered-link"

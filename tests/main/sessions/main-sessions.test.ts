@@ -164,6 +164,7 @@ function createHarness(
       return { branch: "lanes/4211" };
     }),
     bringBack: vi.fn(async (_cwd: string) => false),
+    keptFor: vi.fn(async () => ({ [PAST]: "2 files not committed" })),
     makeAgain: vi.fn(async (_cwd: string, _made: object) => undefined),
     takeBack: vi.fn(async (_cwd: string) => undefined),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
@@ -216,6 +217,7 @@ function createHarness(
   const reviews = {
     diff: vi.fn(async () => []),
     changed: vi.fn(async () => []),
+    newer: vi.fn(async () => 0),
     reviewed: vi.fn(async () => {}),
     lines: vi.fn(async () => ["a"]),
     image: vi.fn(async () => "iVBO"),
@@ -1406,6 +1408,7 @@ describe("serveSessions History channels", () => {
     h.worktrees.removedOf.mockResolvedValueOnce("/code/shop-web").mockRejectedValueOnce(new Error("bad file"));
     expect(await h.invoke("history:list")).toMatchObject([{ repository: "/code/shop-web" }]);
     expect(await h.invoke("history:list")).toMatchObject([{ repository: h.repoB }]);
+    expect(await h.invoke("history:kept")).toEqual({ [PAST]: "2 files not committed" });
     await h.invoke("history:bring-back", PAST);
     expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoB);
   });

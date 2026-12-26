@@ -110,6 +110,7 @@ function fakeHistory(
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
     bringBack: vi.fn(async () => undefined),
+    kept: vi.fn(async () => ({})),
     archived: vi.fn(async () => archived),
     archive: vi.fn(async (id: string, on: boolean) => {
       archived = on ? [...archived, id] : archived.filter((a) => a !== id);
@@ -794,6 +795,35 @@ describe("History", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Its branch is gone/));
     expect(history.bringBack).toHaveBeenCalledWith(sessions[0]?.sessionId);
     expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("lists the sessions whose worktree is still there, archived ones too, and says why (SS12)", async () => {
+    const history = fakeHistory();
+    const [safari, tidy] = sessions;
+    vi.mocked(history.kept).mockResolvedValue({
+      [safari?.sessionId ?? ""]: "2 files not committed",
+      [tidy?.sessionId ?? ""]: "node (41) still runs in it",
+    });
+    await history.archive(tidy?.sessionId ?? "", true);
+    renderInApp(<InMain history={history} from={{}} />);
+    expect(await screen.findByText(/^2 files not committed/, { exact: false })).toBeTruthy();
+    expect(lineOf(/Safari/)).toContain("Worktree kept");
+    expect((await screen.findByRole("radio", { name: filter("Worktrees kept") })).closest("label")?.textContent).toBe(
+      "Worktrees kept · 2",
+    );
+    await pickFilter("Worktrees kept");
+    expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]);
+    clickOnce(screen.getByRole("button", { name: /dotfiles/ }));
+    expect(document.querySelector(".kd-history-kept-why")?.textContent).toBe(
+      "Its worktree is kept: node (41) still runs in it.",
+    );
+    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+  });
+
+  it("offers no filter for kept worktrees while there are none", async () => {
+    renderInApp(<InMain history={fakeHistory()} from={{}} />);
+    expect(await screen.findByRole("button", { name: /Safari/ })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: filter("Worktrees kept") })).toBeNull();
   });
 
   it("archives a session out of the list, shows it under Archived, and restores it", async () => {

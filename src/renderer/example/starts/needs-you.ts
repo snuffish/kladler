@@ -94,7 +94,7 @@ export const starts: Record<string, () => Start> = {
         past(12, "Retry failed webhooks", "Which queue should failed webhooks go to?", {
           ...{ kind: "question", outcome: "answered", said: "The one refunds use" },
         }),
-        past(40, "Refund emails", "Approve Bash?", { said: "Always" }),
+        past(40, "Refund emails", "Approve Bash?", { said: "Always", command: "npm run seed" }),
         past(95, "Docs screenshots", "Approve Edit?", { outcome: "denied", said: "Keep the old pictures for now" }),
       ],
     },

@@ -36,10 +36,23 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   is done, or keep the session. When nothing is working, it says when messages still wait for Claude. Archive again to drop them.
 - Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would
   conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
-  MoonVane asks git each time a session ends a turn, on the folders as they are, committed or not. The sessions
+  MoonVane asks git each time a session ends a turn or a branch moves, on the folders as they are, committed or not. The sessions
   aren't told, so which one gives way is yours to say. Only a coordinator hears it, for the sessions it started. Pick the line to see what that session's branch did to the
   file, in Review. A row says the same when `main` has moved under it: "Would conflict with main since PR 214 ·
   README.md". That is `main` as you last fetched it, since MoonVane doesn't fetch on its own.
+- Two sessions of one name are told apart by a number: "Fix the build" and "Fix the build (2)". Rename one (⌘R) to drop it.
+- A session whose turn has ended while a subagent goes on says so: "1 subagent works · 4m".
+
+## Share a folder between sessions
+
+Sessions in one folder share its files and its branch. Their rows then name the branch, "shop-web @ main".
+
+- When one of them switches the branch, the others' rows say "Was main until 2m ago", and a line over the message box says
+  which session did it. MoonVane tells their Claude, so it asks you before it commits there.
+- "Rebase under way" means that the folder is in the middle of a rebase. Finish it or abort it before you ask for more.
+- [Review](review-changes.md) splits the changes by session.
+
+To keep two sessions out of each other's way, give one [a worktree of its own](work-in-a-new-worktree.md).
 
 ## See a workspace
 

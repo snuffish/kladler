@@ -19,7 +19,7 @@ import type { MoonVaneBridge } from "../../shared/ipc.js";
 import { type Limits, shareNow } from "../../shared/limits.js";
 import type { Rules, StandingRule, WordOfYours } from "../../shared/rules.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../chat/answer-key.js";
+import { useSingleKey } from "../answer-key.js";
 import { useOwnModel } from "../chat/Proposal.js";
 import { clock, clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";

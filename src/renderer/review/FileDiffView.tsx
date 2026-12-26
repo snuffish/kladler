@@ -33,7 +33,7 @@ import { isGenerated } from "./generated.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
 import { guidesOf, indentOf } from "./indent.js";
-import { LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { LinesMenu, opener, undoWords, useLineTarget, useNote } from "./menus.js";
 import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { copyCode, selectFrom, usePickRange } from "./range.js";
@@ -458,8 +458,6 @@ export function FileDiffView(props: FileDiffProps) {
   );
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [reverting, setReverting] = useState<Reverting>(null);
-  // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
-  const revertable = revert && (file.status === "modified" || file.status === "renamed");
   // A new or deleted file is all one kind of line, so a tint would say nothing: the bar and the gutter mark its rows.
   const wholeFile = file.status === "added" || file.status === "deleted";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
@@ -701,7 +699,7 @@ export function FileDiffView(props: FileDiffProps) {
             comment: comments?.onWrite,
             open: openAt,
             copy: (text) => void copy(text, "the line"),
-            revert: revertable ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,
+            revert: revert ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,
           }}
         >
           {file.hunks.map((h, i) => (
@@ -716,7 +714,7 @@ export function FileDiffView(props: FileDiffProps) {
                 <span className="kd-review-hunk-range">
                   @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
                 </span>
-                {revertable && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
+                {revert && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
                 <span className="kd-review-hunk-count">
                   hunk {i + 1} of {file.hunks.length}
                   {shut?.has(i) && " · folded"}
@@ -888,7 +886,7 @@ function FileState({ file }: { file: FileDiff }) {
   );
 }
 
-/** A hunk's Revert: asks once, then takes the hunk out of the file. */
+/** A hunk's Revert: asks once, then takes the hunk out of the file, or undoes the whole file it is. */
 function RevertHunk({
   hunk,
   reverting,
@@ -900,6 +898,7 @@ function RevertHunk({
   onChange: (r: Reverting) => void;
   revert: (hunk: Hunk) => Promise<void>;
 }) {
+  const words = undoWords(hunk);
   const mine = reverting?.hunk === hunk ? reverting.state : null;
   const go = () => {
     onChange({ hunk, state: "reverting" });
@@ -908,19 +907,19 @@ function RevertHunk({
   if (mine === "asking" || mine === "reverting")
     return (
       <span className="kd-review-hunk-actions">
-        <span>Revert this change?</span>
+        <span>{words.asks}</span>
         <Button variant="quiet" disabled={mine === "reverting"} onClick={() => onChange(null)}>
           Cancel
         </Button>
         <Button variant="secondary" disabled={mine === "reverting"} onClick={go}>
-          Revert
+          {words.does}
         </Button>
       </span>
     );
   return (
     <span className="kd-review-hunk-actions">
       <Button variant="quiet" onClick={() => onChange({ hunk, state: "asking" })}>
-        Revert hunk
+        {words.offers}
       </Button>
     </span>
   );

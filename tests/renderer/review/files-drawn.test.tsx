@@ -29,6 +29,7 @@ const diff = () => Promise.resolve(FILES);
 const openSession = () =>
   render(
     <ReviewView
+      newer={() => Promise.resolve(0)}
       onChat={() => undefined}
       {...{ diff, lines: nothing, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
       sessionId="drawn"

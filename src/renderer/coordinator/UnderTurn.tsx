@@ -4,7 +4,7 @@
 
 import type { UIMessage } from "@tanstack/ai";
 import { Button } from "../../ui/components/Button.js";
-import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
+import { useAnswerKey, useSingleKey } from "../answer-key.js";
 import { saidBy } from "../chat/said.js";
 import { clockTime } from "../clock.js";
 import { isMac, modKey } from "../keys.js";

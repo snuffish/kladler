@@ -11,7 +11,7 @@ import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
-import { UNREAD_MS } from "../../../src/renderer/chat/answer-key.js";
+import { UNREAD_MS } from "../../../src/renderer/answer-key.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 import { CoordinatorChat } from "../../../src/renderer/coordinator/CoordinatorChat.js";
 import { RuleDrafts } from "../../../src/renderer/coordinator/rule-drafts.js";

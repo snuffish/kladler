@@ -223,6 +223,7 @@ const bridge: MoonVaneBridge = {
     archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
+    kept: () => ipcRenderer.invoke("history:kept"),
     bringBack: (sessionId) => ipcRenderer.invoke("history:bring-back", sessionId),
     plans: () => ipcRenderer.invoke("history:plans"),
   },
@@ -366,6 +367,7 @@ const bridge: MoonVaneBridge = {
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     changed: (sessionId) => ipcRenderer.invoke("review:changed", sessionId),
+    newer: (sessionId) => ipcRenderer.invoke("review:newer", sessionId),
     reviewed: (sessionId) => ipcRenderer.invoke("review:done", sessionId),
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
     image: (sessionId, blob) => ipcRenderer.invoke("review:image", sessionId, blob),

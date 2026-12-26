@@ -51,6 +51,7 @@ export function shortcutGroups(mac: boolean, surface: readonly Shortcut[], keys:
     { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
     { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
     { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
+    { keys: "R", name: "Show the newest, once files have changed under a session's Review" },
     { keys: modKey(mac, "L"), name: "Go to the chat's message box, in a session's Review" },
     { keys: modKey(mac, "↵"), name: "Approve the changes, in a session's Review" },
     { keys: modKey(mac, "↵", true), name: "Request changes, in a session's Review" },

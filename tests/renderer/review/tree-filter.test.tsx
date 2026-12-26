@@ -50,6 +50,7 @@ describe("the file list of a review without chapters (#1742)", () => {
   const reviews = {
     session: (
       <ReviewView
+        newer={() => Promise.resolve(0)}
         {...{ diff, lines: refused, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
         {...{ sessionId: "1", link: "kept", onChat }}
         mac

@@ -1,6 +1,7 @@
 import type { Outcome, PastAsk } from "../../shared/cards.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ageOf } from "../clock.js";
+import { AskText } from "./AskText.js";
 
 /** An outcome in words, as the row says it. */
 const OUTCOME: Record<Outcome, string> = {
@@ -49,14 +50,14 @@ export function Earlier({ asks, onReopen, now }: EarlierProps) {
               className="kd-needs-row kd-needs-past"
               disabled={claudeSession === null}
               // The columns cut long text short; the whole of it shows on hover.
-              title={`${a.asked} · ${OUTCOME[a.outcome]}${a.said ? `: ${a.said}` : ""} · ${a.sessionName}${
+              title={`${a.command ?? a.asked} · ${OUTCOME[a.outcome]}${a.said ? `: ${a.said}` : ""} · ${a.sessionName}${
                 claudeSession === null ? " · Its session ended before it had a conversation to open" : ""
               }`}
               onClick={() => claudeSession !== null && onReopen(claudeSession)}
             >
               <StatusRing state={a.outcome === "answered" || a.outcome === "approved" ? "done" : "idle"} size={12} />
               <span className="kd-needs-kind">{KIND[a.kind]}</span>
-              <span className="kd-needs-row-text">{a.asked}</span>
+              <AskText asked={a.asked} command={a.command ?? null} />
               <span className="kd-needs-outcome">
                 {OUTCOME[a.outcome]}
                 {a.said ? `: ${a.said}` : ""}

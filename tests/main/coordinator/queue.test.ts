@@ -409,7 +409,13 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
       committed: () => undefined,
       pullOpen: () => undefined,
     },
-    ...{ nameOf: (id) => id, cardWaits: () => false, pulls: landingPulls(devOps), brief: async () => "" },
+    ...{
+      nameOf: (id) => id,
+      titleOf: (id) => id,
+      cardWaits: () => false,
+      pulls: landingPulls(devOps),
+      brief: async () => "",
+    },
   });
   expect((await landings.of(c.id))[0]?.rows.map((r) => r.session)).toEqual(
     ["a", "b", "c"].map((name) => c.named(name).id),

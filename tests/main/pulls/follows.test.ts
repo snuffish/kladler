@@ -205,7 +205,9 @@ it("offers a pull request from the first session's branch when the shared folder
     const claudeOf = (id: string) => (id === "s1" ? id1 : id2);
 
     const { set, follow, log } = started();
-    const s1 = { id: "s1", cwd, item: { ...ITEM, project: "shop", title: "Retry" } } as unknown as SessionInfo;
+    // The folder they share is on the second one's branch now.
+    const branch = { name: "feat/refunds", pushed: false };
+    const s1 = { id: "s1", cwd, branch, item: { ...ITEM, project: "shop", title: "Retry" } } as unknown as SessionInfo;
     const s2 = { id: "s2", cwd, item: second } as unknown as SessionInfo;
     const follows = new Follows({
       file: join(cwd, "pull-follows-shared.json"),

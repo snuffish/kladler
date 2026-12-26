@@ -84,6 +84,8 @@ it("finds the session's branch from its transcript when the shared folder is che
     id: "s1",
     cwd,
     item: { organization: "shop", project: "Payments", id: 9106, title: "Fix rounding" },
+    // The folder is shared, and another session switched it since.
+    branch: { name: "main", pushed: false },
   } as unknown as SessionInfo;
   const result = await buildsWithSessions(synced([build([])]), [task], (s) =>
     branchOfSession(s, s.id === "s1" ? claudeId : null, projects),

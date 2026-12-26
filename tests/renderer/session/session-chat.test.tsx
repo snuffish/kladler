@@ -287,3 +287,20 @@ describe("the chat of a session whose coordinator's message you took back", () =
     expect(state()).toMatch(/^Done/);
   });
 });
+
+describe("the chat of a session whose folder another one switched (SS8)", () => {
+  const switched = { from: "main", to: "refund-emails", at: Date.now() - 125_000, by: "Refund emails" };
+  const says = () => screen.getByText(/^This folder is on/).parentElement?.textContent;
+
+  it("says which branch it is on, who switched it, and when Claude is told", () => {
+    chat({ switched }, { startedAt: AT, end: "done" } as TurnInfo);
+    expect(says()).toBe(
+      "This folder is on refund-emails now, not main. Refund emails switched it 2 min ago. Claude is told with your next message.",
+    );
+  });
+
+  it("names nobody it doesn't know, and says that a turn under way has it", () => {
+    chat({ switched: { ...switched, by: null } }, { startedAt: AT, end: "done" } as TurnInfo, { busy: true });
+    expect(says()).toContain("It was switched 2 min ago. Claude has been told.");
+  });
+});

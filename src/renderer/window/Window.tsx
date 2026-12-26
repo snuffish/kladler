@@ -89,6 +89,8 @@ export interface SessionEntry {
   since?: Since & { at: number };
   /** The sessions its work would conflict with if merged now; absent for none. */
   clashes?: readonly Clash[];
+  /** What happens to its folder's branch, a line each. */
+  branch?: readonly string[];
   /** How its work was checked, on a row that says Done. */
   checked?: Checked;
   /** Marked done, so its menu offers Mark not done. */

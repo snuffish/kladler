@@ -39,6 +39,7 @@ function headOf(row: Holder, query: string): { says: ReactNode; title?: string; 
       says: <span className="kd-tree-name">{generatedLine(row.files)}</span>,
       title: "Folded, not counted.",
     };
+  if (row.kind === "whose") return { says: <span className="kd-tree-name">{row.title}</span> };
   const { minutes } = row.chapter;
   return {
     says: <span className="kd-tree-name">{chapterName(row)}</span>,
@@ -153,7 +154,7 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
       </>
     );
   };
-  const ring = (row: Exclude<Holder, { kind: "generated" }>) => {
+  const ring = (row: Exclude<Holder, { kind: "generated" | "whose" }>) => {
     const files = filesIn(row);
     const seen = files.filter(isViewed).length;
     const all = seen === files.length;
@@ -186,7 +187,7 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
           {!row.open && row.kind !== "generated" && held(row)}
           {end && <span className="kd-tree-end">{end}</span>}
         </button>
-        {row.kind !== "generated" && ring(row)}
+        {row.kind !== "generated" && row.kind !== "whose" && ring(row)}
       </>
     );
   };

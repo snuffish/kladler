@@ -270,9 +270,19 @@ export const REVIEWING: FeatureGroup = {
       },
     },
     {
+      id: "show-the-newest",
+      name: "Files that change while you read",
+      does: "The review stands still and says how many files have changed since. You load them when you are ready.",
+      wayIn: "Show the newest, over the diffs in Review.",
+      keys: "R",
+      shortcuts: ["Review: Show the newest, once files have changed under a session's Review"],
+      place: "review",
+      noDemonstration: "It shows once files have changed under an open review, and the example's Claude waits for you.",
+    },
+    {
       id: "revert-a-hunk",
       name: "Revert one change",
-      does: "Takes one hunk back out of the file, once you confirm it.",
+      does: "Takes one hunk back out of the file, brings a deleted file back or removes a new one, once you confirm it.",
       wayIn: "Revert hunk on the hunk, or right-click one of its lines.",
       place: "review",
       demonstration: {

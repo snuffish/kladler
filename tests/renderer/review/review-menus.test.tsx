@@ -59,6 +59,7 @@ const lineRow = (text: string) => codeOf(text).closest(".kd-review-row") as Elem
 function review(props: { open?: (...a: unknown[]) => Promise<void>; revert?: () => Promise<void> } = {}) {
   return render(
     <ReviewView
+      newer={() => Promise.resolve(0)}
       onChat={() => undefined}
       sessionId="1"
       link="9f2c41d7"

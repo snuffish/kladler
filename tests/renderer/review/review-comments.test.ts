@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewMessage, suggestionBlock, suggestionOf } from "../../../src/renderer/review/comments.js";
+import { movedTo, reviewMessage, suggestionBlock, suggestionOf } from "../../../src/renderer/review/comments.js";
 
 describe("reviewMessage", () => {
   it("asks for changes with each comment under its file and line", () => {
@@ -106,5 +106,16 @@ describe("suggested changes (RX17)", () => {
         "  After:\n  ```\n  for (const v of verbs) add(v);\n  ```\n\n" +
         "The line numbers are from the diff I read. Where the code has moved since, go by the code.",
     );
+  });
+});
+
+describe("movedTo (SS2)", () => {
+  const draft = { path: "a.ts", line: 3, end: 4, removed: false, text: "Why?", before: ["x", "y"] };
+
+  it("follows the lines to the nearest place that has them all, and stays when they are gone", () => {
+    expect(movedTo(draft, ["x", "y", "", "", "x", "", "x", "y"])).toMatchObject({ line: 1, end: 2 });
+    expect(movedTo(draft, ["a", "b", "x", "y"])).toBe(draft);
+    expect(movedTo(draft, ["x", "", "y"])).toBe(draft);
+    expect(movedTo({ ...draft, removed: true }, ["x", "y"])).toMatchObject({ line: 3, end: 4 });
   });
 });

@@ -146,12 +146,20 @@ export type NeedsYouBridge = {
   onEarlier(fn: (asks: PastAsk[]) => void): () => void;
 };
 
+/** Who edited a file in a folder that sessions share: this session, and the names of the others. Nobody: a command, or you. */
+export type Editors = { self: boolean; others: string[] };
+
+/** A file a session's Review shows, with who edited it where other sessions work in its folder too (SS7). */
+export type SessionDiff = FileDiff & { editors?: Editors };
+
 /** What Claude changed in a session, for the Review tab (plan step 6). */
 export type ReviewBridge = {
   /** The session's changes in `scope`; rejects with git's message, for a folder outside git say. */
-  diff(sessionId: string, scope: ReviewScope): Promise<FileDiff[]>;
+  diff(sessionId: string, scope: ReviewScope): Promise<SessionDiff[]>;
   /** The files the session has changed since it started, for a mockup's Review changes; rejects as `diff` does. */
   changed(sessionId: string): Promise<ChangedFile[]>;
+  /** How many files have changed since `diff` last read the session's folder. */
+  newer(sessionId: string): Promise<number>;
   /** The user sent a review: Since my review starts from the folder as it is now. */
   reviewed(sessionId: string): Promise<void>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */
@@ -240,6 +248,8 @@ export type HistoryBridge = {
   continueFrom(sessionId: string): Promise<string>;
   /** Puts back the worktree a past session ran in, if archiving it removed that, for a terminal to go on in. */
   bringBack(sessionId: string): Promise<void>;
+  /** Why each worktree that MoonVane made is still there with no session in it, by the last session that worked there. */
+  kept(): Promise<Record<string, string>>;
   /** Every plan run as phases, newest first, with each phase's session and tokens (plan HO3b). */
   plans(): Promise<PastPlan[]>;
 };

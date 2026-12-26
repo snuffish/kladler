@@ -123,6 +123,14 @@ import {
 } from "../../src/renderer/example/pull-review-data.js";
 import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
+import {
+  commandsWait,
+  deletedFile,
+  keptWorktrees,
+  newerFiles,
+  sharedFolder,
+  switchedBranch,
+} from "../../src/renderer/example/together-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { byNext } from "../../src/renderer/pulls/next.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
@@ -296,6 +304,11 @@ const quits = (phase: "asks" | "waits") => async (p: Page) => {
   await p.getByRole("button", { name: "Quit now" }).waitFor();
 };
 
+/** The files have changed since Review read them, which it looks for every five seconds. */
+const newerWaits = async (p: Page) => {
+  await p.locator(".kd-review-file").first().waitFor();
+  await p.getByRole("button", { name: "Show the newest" }).waitFor({ timeout: 15_000 });
+};
 const changes = (p: Page) => p.locator(".kd-needs-page .kd-change").waitFor();
 
 /** The CT boards' sessions: the one whose chat they draw first. */
@@ -1366,6 +1379,40 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   },
   { board: "AC-edit", keys: ["Meta+0"], open: changes, data: changeToAllow(now, false) },
   { board: "AC-new", keys: ["Meta+0"], open: changes, data: changeToAllow(now, true) },
+  { board: "RN-newer", keys: ["Meta+1", "Shift+Meta+r"], open: newerWaits, data: newerFiles(now) },
+  {
+    board: "RN-shared",
+    keys: ["Meta+1", "Shift+Meta+r"],
+    open: (p) => p.getByText("Others in this folder, 1").waitFor(),
+    data: sharedFolder(now),
+  },
+  {
+    board: "RN-deleted",
+    keys: ["Meta+1", "Shift+Meta+r"],
+    open: (p) => p.getByRole("button", { name: "Bring the file back" }).waitFor(),
+    data: deletedFile(now),
+  },
+  {
+    board: "RN-branch",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("This folder is on refund-emails now, not main.").waitFor();
+      await p.getByText("1 subagent works").waitFor();
+    },
+    data: switchedBranch(now),
+  },
+  {
+    board: "RN-commands",
+    keys: ["Meta+0"],
+    open: (p) => p.getByText("npm run seed").waitFor(),
+    data: commandsWait(now),
+  },
+  {
+    board: "RN-kept",
+    keys: ["Meta+y"],
+    open: (p) => p.getByText("Its worktree is kept:").waitFor(),
+    data: keptWorktrees(now),
+  },
   { board: "QA-asks", keys: ["Meta+1"], open: quits("asks"), data: quitWhileBusy(now) },
   { board: "QA-waits", keys: ["Meta+1"], open: quits("waits"), data: quitWhileBusy(now) },
   {

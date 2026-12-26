@@ -35,7 +35,14 @@ const screenName = (file: string) => file.replace(/\.html$/i, "");
 
 const count = (n: number, one: string) => (n === 0 ? [] : [`${n} ${one}${n === 1 ? "" : "s"}`]);
 
-function lineOf(row: HistoryRow, now: number): Line {
+/** On a session whose worktree is still there with nobody in it. */
+const KeptMark = ({ why }: { why: string }) => (
+  <span className="kd-history-kept" title={why}>
+    Worktree kept
+  </span>
+);
+
+function lineOf(row: HistoryRow, now: number, kept: string | undefined): Line {
   const { session, snippet, screen, decision, plan } = row;
   if (plan) return planLine(plan, session, now);
   const age = ageOf(Math.max(0, now - rowTime(row)));
@@ -58,7 +65,7 @@ function lineOf(row: HistoryRow, now: number): Line {
     icon: session.review ? <PullIcon /> : <MessageSquare />,
     title: session.title,
     number: session.review ? session.review.where : folderName(session.cwd),
-    cells: [snippet ?? (left || undefined), age],
+    cells: [snippet ?? (kept === undefined ? left || undefined : <KeptMark why={kept} />), age],
   };
 }
 
@@ -97,6 +104,8 @@ export function HistoryList(props: {
   settled: boolean;
   query: string;
   now: number;
+  /** Why a session's worktree is still there, by its id; null until that is read. */
+  kept: Readonly<Record<string, string>> | null;
   /** The session that is being reopened, whose rows say so. */
   opening: string | null;
   onPick: (row: HistoryRow) => void;
@@ -104,10 +113,10 @@ export function HistoryList(props: {
   onKeyDown: (e: KeyboardEvent, row: HistoryRow) => void;
   menuOf: (row: HistoryRow) => MenuAction[][];
 }) {
-  const { list, rows, shown, settled, query, now, opening, onPick, onOpen, onKeyDown, menuOf } = props;
+  const { list, rows, shown, settled, query, now, kept, opening, onPick, onOpen, onKeyDown, menuOf } = props;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const drawn = (row: HistoryRow) => {
-    const { icon, title, number, cells } = lineOf(row, now);
+    const { icon, title, number, cells } = lineOf(row, now, kept?.[row.session.sessionId]);
     return (
       <ListRow
         key={rowKey(row)}

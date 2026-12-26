@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { layerOpen } from "../../ui/sheet-open.js";
-import { pressed, typing, windowKey } from "../keys.js";
+import { layerOpen } from "../ui/sheet-open.js";
+import { pressed, typing, windowKey } from "./keys.js";
 
 /** A card this new hasn't been read: a click or ⌘↵ on it was meant for the one it took the place of. */
 export const UNREAD_MS = 500;

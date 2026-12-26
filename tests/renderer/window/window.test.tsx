@@ -19,6 +19,7 @@ import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
 import { moved, type Route } from "../../../src/renderer/window/route.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
+  branchLines,
   folderName,
   movedSince,
   nameOf,
@@ -2337,6 +2338,16 @@ describe("a session row's status", () => {
     expect(placeOf({ ...tree, branch, item })).toBe("#9108, shop-web @ round-once");
   });
 
+  it("names the branch of a folder that sessions share, and says that it was switched or is being rebased", () => {
+    const branch = { name: "refund-emails", pushed: false };
+    expect(placeOf({ cwd: "/Users/snuffish/work/shop-web", branch })).toBe("shop-web @ refund-emails");
+    const switched = { from: "main", to: "refund-emails", at: 0, by: null };
+    expect(branchLines({ branch, switched }, 120_000)).toEqual(["Was main until 2m ago"]);
+    expect(branchLines({ branch, switched }, 1_000)).toEqual(["Was main until just now"]);
+    expect(branchLines({ branch: { ...branch, rebasing: true } }, 0)).toEqual(["Rebase under way"]);
+    expect(branchLines({}, 0)).toEqual([]);
+  });
+
   it("shortens the home folder to ~", () => {
     expect(folderName("/Users/snuffish/Projects/kladler")).toBe("kladler");
     expect(shortPath("/Users/snuffish/Projects/kladler")).toBe("~/Projects/kladler");
@@ -2353,6 +2364,16 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ state: "running" }, busy)).toEqual({ ring: "working", status: "Working" });
   });
 
+  it("counts as working while only subagents do, also when it is marked done, but not over what asks you", () => {
+    const with_ = (agents: number) => ({ cut: null, drafted: false, agents });
+    const done = { state: "running" as const, done: true as const };
+    const question = { id: "q", kind: "question" as const, questions: [] };
+    expect(rowStatus({ state: "running" }, idle, with_(1))).toEqual({ ring: "working", status: "1 subagent works" });
+    expect(rowStatus(done, idle, with_(2))).toEqual({ ring: "working", status: "2 subagents work" });
+    expect(rowStatus(done, { ...idle, busy: true }, with_(1)).status).toBe("Working");
+    expect(rowStatus(done, { ...idle, cards: [question] }, with_(1)).status).toBe("Question");
+  });
+
   it("says Done for a session marked done, until a card, a surface or a turn shows instead", () => {
     const done = { state: "running" as const, done: true as const };
     const question = { id: "q", kind: "question" as const, questions: [] };
@@ -2366,14 +2387,14 @@ describe("a row from main's process state", () => {
 
   it("says that MoonVane cut a session off until it works again, not where a coordinator hears of it", () => {
     const running = { state: "running" as const };
-    const cut = { cut: "quit" as const, drafted: true };
+    const cut = { cut: "quit" as const, drafted: true, agents: 0 };
     expect(rowStatus(running, idle, cut)).toEqual({ ring: "idle", status: "Stopped by quit · draft" });
-    expect(rowStatus(running, idle, { cut: "crash", drafted: false }).status).toBe("Stopped with MoonVane");
+    expect(rowStatus(running, idle, { cut: "crash", drafted: false, agents: 0 }).status).toBe("Stopped with MoonVane");
     expect(rowStatus(running, { ...idle, busy: true }, cut).status).toBe("Working");
     expect(rowStatus({ ...running, done: true }, idle, cut).status).toBe("Done");
     // What waited is a draft wherever it came back, also after a turn that got to its end.
     expect(rowStatus({ ...running, startedBy: "1" }, idle, cut).status).toBe("Idle · draft");
-    expect(rowStatus(running, idle, { cut: null, drafted: true }).status).toBe("Idle · draft");
+    expect(rowStatus(running, idle, { cut: null, drafted: true, agents: 0 }).status).toBe("Idle · draft");
   });
 
   it("says that a coordinator's session asked you, while it only waits for your reply", () => {
