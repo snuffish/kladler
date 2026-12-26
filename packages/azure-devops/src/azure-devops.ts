@@ -63,7 +63,7 @@ import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
 import { type NamedRepo, readable } from "./never-read.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
-import { type Approved, Outbox, type Unsent, type Waits } from "./outbox.js";
+import { type Approved, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
 import {
   PostError,
   type PostOutcome,
@@ -1136,7 +1136,7 @@ export class AzureDevOps {
     const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const rev = "change" in approved ? approved.change.rev : item.rev;
-    return { ...key, key: randomUUID(), title: item.title, rev, approved };
+    return { ...key, key: randomUUID(), title: item.title, rev, approved, seen: seenOf(item) };
   }
 
   private async startGoing(key: WorkItemKey, approved: Approved, account: string): Promise<string> {
