@@ -14,11 +14,153 @@ const TEST_RUN = new RegExp(
 );
 
 /**
- * A word that may stand before the runner: a variable, an option, a time or a count, the shell's own words, and what
- * runs another command.
+ * A word that may stand before a wrapper or runner: a variable, an option, a time or a count, the shell's own words,
+ * and standard commands that run another command.
  */
-const BEFORE =
-  /^(?:\w+=.*|-.*|\d.*|!|if|then|else|do|while|until|time|timeout|nice|env|exec|command|sudo|xargs|xvfb-run|npx|bunx|npm|pnpm|yarn|bun|run|dlx|cross-env|dotenv|c8|nyc|(?:\S*\/)?python[\d.]*|uv|poetry|pipenv|bundle)$/;
+const SHELL_BEFORE =
+  /^(?:\w+=.*|-.*|\d.*|!|if|then|else|do|while|until|time|timeout|nice|env|exec|command|sudo|xargs|xvfb-run|cross-env|dotenv|c8|nyc)$/;
+/** A package or language runner that may stand before the test runner, after which an unknown word is an argument. */
+const RUNNER_BEFORE = /^(?:npx|bunx|npm|pnpm|yarn|bun|run|dlx|(?:\S*\/)?python[\d.]*|uv|poetry|pipenv|bundle)$/;
+/** A command name or path that may wrap a test run (such as `quiet`, `.claude/scripts/quiet.sh` or `$HOME/bin/quiet`). */
+const WRAPPER = /^(?:~\/|(?:\.\.?\/)+|\/|\$[\w{}]+\/)?\.?[\w@+-][\w./@+-]*$/;
+/** Commands and shell keywords whose arguments only name or inspect a runner rather than executing it. */
+const NOT_WRAPPER = new Set([
+  "for",
+  "case",
+  "function",
+  "select",
+  "echo",
+  "printf",
+  "cat",
+  "bat",
+  "head",
+  "tail",
+  "less",
+  "more",
+  "tee",
+  "sed",
+  "awk",
+  "tr",
+  "cut",
+  "sort",
+  "uniq",
+  "wc",
+  "diff",
+  "cmp",
+  "comm",
+  "jq",
+  "yq",
+  "grep",
+  "egrep",
+  "fgrep",
+  "rg",
+  "ag",
+  "ack",
+  "find",
+  "fd",
+  "locate",
+  "which",
+  "whereis",
+  "type",
+  "whatis",
+  "hash",
+  "man",
+  "info",
+  "help",
+  "tldr",
+  "stat",
+  "file",
+  "realpath",
+  "readlink",
+  "basename",
+  "dirname",
+  "strings",
+  "ldd",
+  "sha256sum",
+  "md5sum",
+  "shasum",
+  "ls",
+  "ll",
+  "dir",
+  "tree",
+  "du",
+  "df",
+  "cd",
+  "pushd",
+  "popd",
+  "pwd",
+  "rm",
+  "rmdir",
+  "mv",
+  "cp",
+  "mkdir",
+  "touch",
+  "ln",
+  "chmod",
+  "chown",
+  "chgrp",
+  "tar",
+  "zip",
+  "unzip",
+  "gzip",
+  "gunzip",
+  "rsync",
+  "scp",
+  "git",
+  "gh",
+  "az",
+  "curl",
+  "wget",
+  "brew",
+  "apt",
+  "apt-get",
+  "dpkg",
+  "apk",
+  "yum",
+  "dnf",
+  "pacman",
+  "pip",
+  "pip3",
+  "gem",
+  "composer",
+  "cargo",
+  "go",
+  "dotnet",
+  "mvn",
+  "gradle",
+  "node",
+  "deno",
+  "vi",
+  "vim",
+  "nvim",
+  "nano",
+  "emacs",
+  "code",
+  "open",
+  "xdg-open",
+  "kill",
+  "pkill",
+  "pgrep",
+  "ps",
+  "alias",
+  "unalias",
+  "export",
+  "unset",
+  "declare",
+  "local",
+  "readonly",
+  "read",
+  "set",
+  "shopt",
+  "test",
+  "true",
+  "false",
+  "exit",
+  "return",
+  "break",
+  "continue",
+  "shift",
+]);
 
 /** A container's command, up to the one it runs in there. */
 const CONTAINER = /^docker(?:-compose| compose)? (?:exec|run)(?: -\S+)* \S+ /;
@@ -28,12 +170,32 @@ const SHELL = /\b(?:ba|z)?sh -\w*c (["'])([\s\S]*?)\1/g;
 const HERE_DOCUMENT = /<<-?\s*(["']?)(\w+)\1(.*\n)(?:.*\n)*?\s*\2\b/g;
 const TEXT = /"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<=^|\s)#.*/gm;
 
+const commandBase = (word: string) => word.slice(word.lastIndexOf("/") + 1);
+const isWrapper = (word: string) => WRAPPER.test(word) && !NOT_WRAPPER.has(commandBase(word));
+const isOptionValue = (prev: string | undefined, word: string) =>
+  prev !== undefined &&
+  prev.startsWith("-") &&
+  prev !== "--" &&
+  !prev.includes("=") &&
+  !NOT_WRAPPER.has(commandBase(word));
+
 function startsTests(part: string): boolean {
   const words = part.trim().replace(CONTAINER, "").split(/\s+/);
+  let canWrap = true;
   for (const [at, word] of words.entries()) {
     if (TEST_RUN.test(words.slice(at).join(" "))) return true;
-    // The word after an option can be its value: `npx -w web vitest`.
-    if (!BEFORE.test(word) && !words[at - 1]?.startsWith("-")) return false;
+    // `command -v`/`-V` only checks whether a command exists, like `which`.
+    if (word === "command" && /^-[vV]$/.test(words[at + 1] ?? "")) return false;
+    if (SHELL_BEFORE.test(word) || isOptionValue(words[at - 1], word)) continue;
+    if (RUNNER_BEFORE.test(word)) {
+      canWrap = false;
+      continue;
+    }
+    if (canWrap && isWrapper(word)) {
+      canWrap = false;
+      continue;
+    }
+    return false;
   }
   return false;
 }
