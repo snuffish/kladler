@@ -2873,3 +2873,25 @@ describe("a cloud session", () => {
     expect(await screen.findByRole("heading", { name: "Nothing on GitHub yet." })).toBeTruthy();
   });
 });
+
+it("reads work items and discussions again as soon as the network comes back", async () => {
+  const workRead = vi.fn(async () => undefined);
+  const discussionsRead = vi.fn(async () => undefined);
+  const offline = {
+    state: "synced" as const,
+    at: "2026-01-20T09:12:00Z",
+    items: [],
+    failures: [],
+    error: "MoonVane can't reach Azure DevOps",
+    signInRefused: false,
+    offline: true,
+    next: null,
+  };
+  await open(
+    { sessions: two, work: offline, discussions: offline },
+    { work: { readNow: workRead }, discussions: { readNow: discussionsRead } },
+  );
+  window.dispatchEvent(new Event("online"));
+  await waitFor(() => expect(workRead).toHaveBeenCalledOnce());
+  await waitFor(() => expect(discussionsRead).toHaveBeenCalledOnce());
+});
