@@ -262,13 +262,13 @@ const isFilled = (value: unknown): value is Filled =>
   value.value.trim() !== "";
 
 /** What a change from the window has besides what it sets; null when it isn't one. */
-function changeOf(value: unknown): Change | null {
+function changeOf(value: unknown, samePlace = false): Change | null {
   const { rev, from, to, comment, filled } = isObject(value) ? value : {};
   if (
     !Number.isSafeInteger(rev) ||
     typeof from !== "string" ||
     typeof to !== "string" ||
-    from === to ||
+    (!samePlace && from === to) ||
     !Array.isArray(filled) ||
     !filled.every(isFilled)
   )
@@ -287,11 +287,12 @@ const oneOf = <T extends string>(value: unknown, key: string, all: readonly T[])
 
 /** A move from the window, checked where it enters main. */
 export function moveOf(value: unknown): Move {
-  const change = changeOf(value);
   const what = oneOf(value, "what", ["state", "sprint"]);
+  const unassign = isObject(value) && value.unassign === true;
+  const change = changeOf(value, what === "sprint" && unassign);
   if (!change?.to.trim() || !what)
     throw new Error("A move is a revision, two states or sprints and what was filled in");
-  return { what, ...change, ...(isObject(value) && value.unassign === true && { unassign: true }) };
+  return { what, ...change, ...(unassign && { unassign: true }) };
 }
 
 const setsItself = ({ what, filled }: { what: Edit["what"]; filled: Filled[] }) =>
@@ -316,7 +317,7 @@ const unassigns = (change: Move | Edit) => "unassign" in change && change.unassi
 
 /** Azure DevOps refuses it unless the item still has the revision, so of all tries at one revision one can count. */
 function patch({ item, auth, get }: Mover, change: Move | Edit): Promise<Response> {
-  const { what, rev, to, comment, filled } = change;
+  const { what, rev, from, to, comment, filled } = change;
   const add = (field: string, value: string) => ({ op: "add", path: `/fields/${field}`, value });
   const markdown = "markdown" in change && change.markdown;
   return send(`${itemUrl(item)}?${API}`, auth, get, {
@@ -324,7 +325,7 @@ function patch({ item, auth, get }: Mover, change: Move | Edit): Promise<Respons
     type: "application/json-patch+json",
     body: [
       { op: "test", path: "/rev", value: rev },
-      add(FIELD[what], to),
+      ...(from === to ? [] : [add(FIELD[what], to)]),
       ...(unassigns(change) ? [add(ASSIGNED, "")] : []),
       // Azure DevOps takes a text for HTML unless told.
       ...(markdown ? [{ op: "add", path: `/multilineFieldsFormat/${FIELD[what]}`, value: "Markdown" }] : []),
@@ -360,7 +361,7 @@ async function landed({ item, you, auth, get }: Mover, change: Move | Edit): Pro
   const { "System.ChangedBy": by, "System.History": history } = fields;
   return (
     // Bold words are the same words, but not the same text.
-    now !== from &&
+    (from === to ? unassigns(change) : now !== from) &&
     isSame(what, now, to) &&
     (!unassigns(change) || !fields[ASSIGNED]) &&
     isObject(by) &&
