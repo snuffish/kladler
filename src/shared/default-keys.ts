@@ -1,4 +1,4 @@
-// Every shortcut you can change, and its key until you do. Apart from `key-map.ts`, so the window's first
+// Every shortcut you can change, and its key until you do (decision 1997). Apart from `key-map.ts`, so the window's first
 // paint doesn't load it: main sends the keys as bound.
 
 /**
@@ -137,6 +137,3 @@ export const DEFAULT_KEYS = {
 } as const satisfies Record<string, string>;
 
 export type ShortcutId = keyof typeof DEFAULT_KEYS;
-
-/** Each shortcut's key as it is bound now. */
-export type BoundKeys = Record<ShortcutId, string>;

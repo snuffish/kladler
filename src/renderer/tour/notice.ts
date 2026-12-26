@@ -37,11 +37,7 @@ function chipOf(e: KeyboardEvent, mac: boolean): string {
 
 /** The keys of a use as they are bound here. */
 const bound = (press: string, keys: KeyMap): string[] =>
-  press
-    .replace(/\{(leader|hints|command)\}/g, (_, key: keyof KeyMap) =>
-      keys[key].length === 1 ? keys[key].toUpperCase() : keys[key],
-    )
-    .split(" ");
+  press.replace(/\{(leader|hints|command)\}/g, (_, key: keyof KeyMap) => keys[key]).split(" ");
 const isKey = (want: string, chip: string | undefined) =>
   want.endsWith("1–9") ? /[1-9]$/.test(chip ?? "") && chip?.slice(0, -1) === want.slice(0, -3) : want === chip;
 

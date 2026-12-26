@@ -28,7 +28,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0019. History leaves out the sessions other tools run for themselves](0019-tool-sessions-left-out.md) | Accepted | 2026-12-16 |
 | [0020. Screens get no web permissions and open links only on a press](0020-screens-get-no-web-permissions.md) | Accepted | 2026-12-16 |
 | [0021. Performance budgets fail the build; trends only report](0021-performance-budgets.md) | Accepted | 2026-12-16 |
-| [0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held](0022-key-map-file.md) | Accepted | 2026-12-16 |
+| [0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held](0022-key-map-file.md) | Accepted; extended by 1997, which replaces its point 3 | 2026-12-16 |
 | [0023. Fixes on your own PR run in Klådler's clone on the PR's branch, and only Push sends them](0023-fixes-on-your-own-pr.md) | Accepted | 2026-12-17 |
 | [0024. Code is coloured by Shiki and shown in one code view](0024-shiki-code-view.md) | Accepted | 2026-12-17 |
 | [0025. Files open in Antigravity through its link, only inside a folder Klådler knows](0025-open-files-in-antigravity.md) | Accepted | 2026-12-17 |
@@ -125,6 +125,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1817. Landing commits what a session left, and a folder that is gone is made again on your press](1817-landing-commits-and-a-gone-folder-comes-back.md) | Accepted | 2026-12-26 |
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
+| [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
 
 ## Adding a record
 

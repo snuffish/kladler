@@ -19,8 +19,8 @@ import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/dra
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
+import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
-import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { TASK } from "./devops/work-item-details.js";
@@ -1013,7 +1013,7 @@ describe("the Tour", () => {
 
   it("stands over Settings and Settings over it, each as you left it, one step back at a time", async () => {
     const settings: SettingsSnapshot = {
-      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEY_MAP },
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
@@ -2771,7 +2771,7 @@ describe("a cloud session", () => {
     const home = vi.fn(async (): Promise<Got> => ({ asks: { said: "done", apart: { mine: 1, theirs: 2 } } }));
     const main = cloud([done]);
     const settings: SettingsSnapshot = {
-      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEY_MAP },
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {

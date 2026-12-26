@@ -8,8 +8,9 @@ import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
 import { type ModelInfo, modelKey, resolveModel } from "@moonvane/core/default-model";
 import { recentFolders } from "@moonvane/core/history";
 import type { StoredSession } from "@moonvane/core/protocol";
+import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
-import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyMap, type VimKeys } from "../../shared/key-map.js";
+import { isKeyRow, KEY_ROWS, type KeyMap, type VimKeys } from "../../shared/key-map.js";
 import {
   archiveChange,
   type CodeLook,
@@ -42,7 +43,7 @@ import {
   writeClaudeDefault,
 } from "./claude-settings.js";
 import { editorLink } from "./editor.js";
-import { readKeyMap, rebind, watchKeyMap, writeKeyMap } from "./key-map.js";
+import { type KeysFile, keysIn, readKeysFile, watchKeyMap, withKey, writeKeysFile } from "./key-map.js";
 import { setAutostart } from "./login-item.js";
 
 /** The settings that change what Needs you lists, or its order. */
@@ -128,9 +129,9 @@ const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${it
 export class MainSettings {
   private readonly deps: MainSettingsDeps;
   private settings: Settings = DEFAULT_SETTINGS;
-  private keyMap: KeyMap = DEFAULT_KEY_MAP;
-  /** Why keys.json on disk can't be used, while it can't: the map in use is then an older one. */
-  private keysBroken: string | null = null;
+  private keyMap: KeyMap = DEFAULT_KEYS;
+  /** What was wrong with keys.json when it was last read, as you were told; "" when nothing was. */
+  private keysWrong = "";
   private stopKeyWatch: (() => void) | null = null;
   // One change at a time: two quick picks, or a pick and a trust card, would otherwise write the same file at once.
   private queue: Promise<unknown> = Promise.resolve();
@@ -208,31 +209,35 @@ export class MainSettings {
     this.deps.setThemeSource(themeSource(this.settings.theme));
   }
 
-  /** Reads the key map; one that can't be read, or gives a key something else holds, is reported and the last holds. */
-  async loadKeyMap(): Promise<void> {
-    try {
-      this.keyMap = await readKeyMap(this.keysFile());
-      this.keysBroken = null;
-    } catch (err) {
-      this.keysBroken = err instanceof Error ? err.message : String(err);
-      const id = this.deps.log.error("reading the key map", err);
-      const keys = Object.values(this.keyMap).join(", ");
-      this.deps.onError(
-        "MoonVane could not use your key map",
-        withErrorId(`It keeps ${keys}. ${err instanceof Error ? err.message : String(err)}`, id),
-      );
+  /**
+   * Reads the key map. At launch a shortcut whose entry can't be used keeps its own key; a file saved since that has one
+   * changes nothing until it is fixed. Either way you are told what is wrong, once.
+   */
+  async loadKeyMap(at: "launch" | "save"): Promise<void> {
+    const read = await readKeysFile(this.keysFile()).then(
+      (file) => keysIn(file, this.isMac()),
+      (err: unknown) => ({ keys: null, wrong: new Map([["", err instanceof Error ? err.message : String(err)]]) }),
+    );
+    if (read.keys && (at === "launch" || read.wrong.size === 0)) this.keyMap = read.keys;
+    const wrong = [...read.wrong.values()].join(". ");
+    // MoonVane's own change to a file with a wrong entry is read back too.
+    if (wrong && wrong !== this.keysWrong) {
+      const id = this.deps.log.error("reading the key map", new Error(wrong));
+      const kept = at === "save" ? "Your keys stay as they were." : "What is wrong there has its own key.";
+      this.deps.onError("MoonVane could not use your key map", withErrorId(`${kept} In keys.json, ${wrong}.`, id));
     }
+    this.keysWrong = wrong;
   }
 
   /** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
   async followKeyMap(): Promise<void> {
-    await this.loadKeyMap();
+    await this.loadKeyMap("launch");
     try {
       this.stopKeyWatch?.();
       this.stopKeyWatch = watchKeyMap(
         this.keysFile(),
         () =>
-          void this.loadKeyMap().then(() => {
+          void this.loadKeyMap("save").then(() => {
             this.deps.notifyMain.vimKeys(this.vimKeys());
             return this.pushSettings();
           }),
@@ -381,22 +386,31 @@ export class MainSettings {
     if (change.textSize) this.deps.onZoomed(zoomFactor(this.settings.textSize));
   }
 
-  /** Saves a key map Settings › Vim changed, and tells the window at once rather than waiting for the watcher. */
-  private async saveKeyMap(map: KeyMap): Promise<void> {
-    await writeKeyMap(this.keysFile(), map);
-    this.keyMap = map;
-    this.keysBroken = null;
+  /** Saves keys.json as Settings changed it, and tells the window at once rather than waiting for the watcher. */
+  private async saveKeys(file: KeysFile): Promise<void> {
+    await writeKeysFile(this.keysFile(), file);
+    this.keyMap = keysIn(file, this.isMac()).keys;
     this.deps.notifyMain.vimKeys(this.vimKeys());
   }
 
-  /** The key map a Settings change asks for: a key rebound, or the defaults back; null for any other setting. */
-  private keyMapChange(key: unknown, value: unknown): KeyMap | null {
-    const row = (Object.keys(KEY_ROWS) as (keyof typeof KEY_ROWS)[]).find((k) => k === key);
-    // Writing the older map in use over a file that can't be read would lose the edit in it; Reset is meant to.
-    if (row && this.keysBroken)
-      throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${this.keysBroken}`);
-    if (row) return rebind(this.keyMap, row, value);
-    return key === "resetKeys" ? DEFAULT_KEY_MAP : null;
+  /** keys.json as a Settings change asks for it: a key rebound, or the defaults back; null for any other setting. */
+  private async keysChange(key: unknown, value: unknown): Promise<KeysFile | null> {
+    if (key === "resetKeys") return {};
+    return isKeyRow(key) ? withKey(await this.keysToChange(), KEY_ROWS[key], value, this.isMac()) : null;
+  }
+
+  /** What keys.json says now. Writing over a file that can't be read would lose the edit in it; Reset is meant to. */
+  private async keysToChange(): Promise<KeysFile> {
+    try {
+      return await readKeysFile(this.keysFile());
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${why}`);
+    }
+  }
+
+  private isMac(): boolean {
+    return this.deps.platform === "darwin";
   }
 
   /** Settings › General's Launch at login, as the system has it now. */
@@ -532,7 +546,8 @@ export class MainSettings {
   /** Opens `keys.json` in the system's editor, writing the current keys first if the file doesn't exist yet. */
   async openKeyMap(): Promise<void> {
     await this.inTurn(async () => {
-      if (!existsSync(this.keysFile())) await writeKeyMap(this.keysFile(), this.keyMap);
+      const { leader, hints, command } = this.keyMap;
+      if (!existsSync(this.keysFile())) await writeKeysFile(this.keysFile(), { leader, hints, command });
     });
     const failed = await this.deps.openPath(this.keysFile());
     if (failed) throw new Error(`Couldn't open ${this.keysFile()}: ${failed}`);
@@ -638,13 +653,13 @@ export class MainSettings {
     const claude = claudeChangeOf(key, value);
     return this.inTurn(async () => {
       // Against the settings when its turn comes, so two quick changes don't undo each other.
-      const keys = this.keyMapChange(key, value);
+      const keys = await this.keysChange(key, value);
       if (claude) {
         await writeClaudeDefault(this.claudeSettingsFile(), claude);
         this.deps.onClaudeDefaultsChanged();
       } else if (key === "effort") await this.setDefaultEffort(value);
       else if (key === "launchAtLogin") await this.setLaunchAtLogin(value);
-      else if (keys) await this.saveKeyMap(keys);
+      else if (keys) await this.saveKeys(keys);
       else if (key === "neverRead") {
         await this.saveSettings(neverReadChange(value, this.deps.repositories(), this.settings.neverRead));
       } else {

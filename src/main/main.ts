@@ -777,6 +777,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
     main: join(root, "dist", "preload", "preload.cjs"),
     panel: join(root, "dist", "preload", "preload-panel.cjs"),
   },
+  keys: () => settingsStore.vimKeys().keys,
   jumpKey: JUMP_KEY,
   jumpChannel: NEEDS_YOU_JUMP,
   isQuitting: () => quitting,

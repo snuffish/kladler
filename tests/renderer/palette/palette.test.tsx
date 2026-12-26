@@ -18,8 +18,8 @@ import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
 import { written } from "../../../src/renderer/tour/features/feature.js";
 import { FEATURE_GROUPS } from "../../../src/renderer/tour/features/index.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { HistoryBridge, PastDecision, PastSession } from "../../../src/shared/ipc.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -60,7 +60,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     settings: vi.fn(),
     tour: vi.fn(),
     vimKeys: true,
-    keyMap: DEFAULT_KEY_MAP,
+    keyMap: DEFAULT_KEYS,
     ...over,
   };
 }
@@ -72,7 +72,7 @@ it("finds every feature by its name, which opens the Tour on it, and one that is
   for (const { features } of FEATURE_GROUPS) {
     for (const feature of features) {
       const its = (feature.commands ?? []).map((id) => `command-${id}`).filter((id) => commands.has(id));
-      const name = written(feature.name, true, DEFAULT_KEY_MAP);
+      const name = written(feature.name, true, DEFAULT_KEYS);
       const found = findItems(items, name).map((i) => i.id);
       expect(found.includes(`feature-${feature.id}`), feature.id).toBe(its.length === 0);
       for (const id of its) expect(found, feature.id).toContain(id);
@@ -530,7 +530,7 @@ describe("the palette", () => {
   });
 
   it("indexes Settings sections and Pair a phone, uses the live leader key for messages, and keeps maximize on non-reviewable sessions", () => {
-    const c = context({ reviewable: false, vimKeys: true, keyMap: { ...DEFAULT_KEY_MAP, leader: "g" } });
+    const c = context({ reviewable: false, vimKeys: true, keyMap: { ...DEFAULT_KEYS, leader: "g" } });
     const items = paletteItems(c);
     const settings = items.filter((i) => i.group === "Settings");
     for (const [label, detail, arg] of [

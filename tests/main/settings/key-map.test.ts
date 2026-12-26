@@ -2,9 +2,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { readKeyMap, rebind, watchKeyMap } from "../../../src/main/settings/key-map.js";
-import { shortcutGroups } from "../../../src/renderer/shortcuts/shortcut-groups.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { keysIn, readKeysFile, watchKeyMap, withKey } from "../../../src/main/settings/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 
 const file = (content?: string) => {
   const f = join(mkdtempSync(join(tmpdir(), "kladler-keys-")), "keys.json");
@@ -13,41 +12,88 @@ const file = (content?: string) => {
 };
 
 describe("the key map", () => {
-  it("binds Space, f and : until keys.json says otherwise, and keeps the default for a key it leaves out", async () => {
-    expect(await readKeyMap(file())).toEqual(DEFAULT_KEY_MAP);
-    expect(await readKeyMap(file('{"leader":",","command":";"}'))).toEqual({ leader: ",", hints: "f", command: ";" });
+  it("has every shortcut on its own key until keys.json says otherwise", async () => {
+    expect(keysIn(await readKeysFile(file()), true)).toEqual({ keys: DEFAULT_KEYS, wrong: new Map() });
+    // The three entries of an older MoonVane, in the case it wrote them.
+    const older = await readKeysFile(file('{"leader":",","hints":"y","command":";"}'));
+    expect(keysIn(older, true).keys).toEqual({ ...DEFAULT_KEYS, leader: ",", hints: "Y", command: ";" });
+    await expect(readKeysFile(file("[]"))).rejects.toThrow(/is not an object/);
   });
 
-  it("refuses a key another shortcut or another entry has, and says what has it", async () => {
-    for (const [content, error] of [
-      ['{"leader":"j"}', /J can't start the leader: “Move through the list: .+” in Everywhere has it/],
-      ['{"hints":"Z"}', /Z can't start hints: “Fold or open the change the focus is in” in Review has it/],
-      ['{"hints":"o"}', /O can't start hints: “Open the log of the open failed build” in Needs you has it/],
-      ['{"command":"F"}', /F can't start hints: the command line has it/],
-      ['{"leader":"ab"}', /"leader" must be Space or one key, not "ab"/],
-      ['{"leader":" "}', /"leader" must be Space or one key/],
-      ['{"space":","}', /there is no key "space" to rebind/],
-      ["[]", /is not an object/],
+  it("takes a key however it is written", () => {
+    for (const [written, key] of [
+      ["shift+mod+k", "Mod+Shift+K"],
+      ["Mod+Alt+ö", "Mod+Alt+Ö"],
+      ["Mod++", null],
+      ["F9", "F9"],
+      ["Shift+;", ";"],
+      ["Mod+Backspace", null],
     ] as const) {
-      await expect(readKeyMap(file(content))).rejects.toThrow(error);
+      const { keys, wrong } = keysIn({ "window.history": written }, true);
+      expect([keys["window.history"], wrong.size]).toEqual(key ? [key, 0] : [DEFAULT_KEYS["window.history"], 1]);
     }
   });
 
-  it("rebinds one key from Settings, and refuses one that is held, saying by what", () => {
-    expect(rebind(DEFAULT_KEY_MAP, "leaderKey", ",")).toEqual({ ...DEFAULT_KEY_MAP, leader: "," });
-    expect(() => rebind(DEFAULT_KEY_MAP, "commandKey", "Space")).toThrow(
-      "Space can't start the command line: the leader has it",
-    );
-    expect(() => rebind(DEFAULT_KEY_MAP, "hintKey", "l")).toThrow(
-      /^L can't start hints: “Step into a workspace's sessions .+” in Everywhere has it$/,
-    );
-    expect(() => rebind(DEFAULT_KEY_MAP, "leaderKey", "n")).toThrow(/“Go to the next one to review” in PRs has it$/);
+  it("says what is wrong with an entry, and leaves its shortcut on its own key", () => {
+    for (const [id, value, why] of [
+      [
+        "window.palette",
+        "Mod+J",
+        '"window.palette" can\'t be ⌘J: “Go to the next card that waits” in Everywhere has it',
+      ],
+      ["leader", "j", /^"leader" can't be J: “Move through the list: .+” in Everywhere has it$/],
+      ["hints", ":", '"hints" can\'t be :: “Open the command line at the status bar” in Everywhere has it'],
+      ["window.palette", "Mod+C", '"window.palette" can\'t be ⌘C: it is Copy in the menu'],
+      ["window.palette", "Mod+Alt+I", '"window.palette" can\'t be ⌥⌘I: it is Developer tools in the menu'],
+      ["window.palette", "Mod+Enter", '"window.palette" can\'t be ⌘↵: it means the same in every app'],
+      ["window.palette", "Space", '"window.palette" can\'t be Space: it presses what has the focus'],
+      ["window.nextCardAnywhere", "Y", /^"window.nextCardAnywhere" can't be Y: it works in every app/],
+      ["window.palette", "Hyper+K", /^"window.palette" must be a key, such as F2, R or Mod\+Shift\+R, not "Hyper\+K"$/],
+      ["window.palette", 7, /not 7$/],
+      ["leader", "ab", /^"leader" must be a key/],
+      ["window.palete", "F2", 'there is no shortcut "window.palete"'],
+      ["queue.skip", "F2", '"queue.skip" can\'t be changed yet'],
+    ] as const) {
+      const { keys, wrong } = keysIn({ [id]: value }, true);
+      expect(wrong.get(id)).toEqual(typeof why === "string" ? why : expect.stringMatching(why));
+      expect(keys).toEqual(DEFAULT_KEYS);
+    }
   });
 
-  it("goes on with a file from before that check, whose key only some views have", async () => {
-    const map = await readKeyMap(file('{"hints":"n"}'));
-    expect(map.hints).toBe("n");
-    expect(rebind(map, "leaderKey", ",")).toEqual({ leader: ",", hints: "n", command: ":" });
+  it("has Ctrl as a key of its own on a Mac alone", () => {
+    expect(keysIn({ "window.palette": "Ctrl+K" }, true).keys["window.palette"]).toBe("Ctrl+K");
+    expect(keysIn({ "window.palette": "Ctrl+K" }, false).wrong.size).toBe(1);
+    expect(keysIn({ "window.palette": "Mod+H" }, false).wrong.size).toBe(0);
+  });
+
+  it("swaps two keys, and gives one that two ask for to the first", () => {
+    const swapped = { "window.palette": "Mod+J", "window.nextCard": "Mod+K" };
+    expect(keysIn(swapped, true)).toEqual({ keys: { ...DEFAULT_KEYS, ...swapped }, wrong: new Map() });
+    const both = keysIn({ "window.palette": "F2", "window.history": "F2" }, true);
+    expect(both.keys).toEqual({ ...DEFAULT_KEYS, "window.palette": "F2" });
+    expect(both.wrong.get("window.history")).toMatch(/“Jump with the palette”/);
+    // The palette's own key went to another, so when it can't have the one it asks for, that one can't have it either.
+    const chain = keysIn({ "window.nextCard": "Mod+K", "window.palette": "Mod+C" }, true);
+    expect([chain.keys, [...chain.wrong.keys()]]).toEqual([DEFAULT_KEYS, ["window.palette", "window.nextCard"]]);
+  });
+
+  it("goes on with a file from before the check, whose Vim key only some views have", () => {
+    const older = { hints: "n" };
+    expect(keysIn(older, true).keys.hints).toBe("N");
+    expect(withKey(older, "leader", ",", true)).toEqual({ hints: "n", leader: "," });
+    expect(() => withKey({}, "hints", "n", true)).toThrow("N is taken: “Go to the next one to review” in PRs has it");
+  });
+
+  it("changes one entry, and drops it for the shortcut's own key", () => {
+    const other = { "window.history": "F2", "queue.skip": "F3" };
+    const changed = withKey(other, "window.palette", "mod+shift+k", true);
+    expect(changed).toEqual({ ...other, "window.palette": "Mod+Shift+K" });
+    expect(withKey(changed, "window.palette", "Mod+K", true)).toEqual(other);
+    expect(() => withKey(other, "window.palette", "F2", true)).toThrow(
+      "F2 is taken: “Show History” in Everywhere has it",
+    );
+    const swapped = { "window.history": "Mod+K", "window.palette": "F2" };
+    expect(() => withKey(swapped, "window.palette", "Mod+K", true)).toThrow("⌘K is taken: “Show History”");
   });
 
   it("hears keys.json saved once, after the writes settle, and not a file beside it", async () => {
@@ -64,14 +110,9 @@ describe("the key map", () => {
       // Past the 200 ms the writes have to settle.
       await new Promise((r) => setTimeout(r, 300));
       expect(saved).toHaveBeenCalledOnce();
-      expect(await readKeyMap(f)).toEqual({ ...DEFAULT_KEY_MAP, leader: "," });
+      expect(await readKeysFile(f)).toEqual({ leader: "," });
     } finally {
       stop();
     }
-  });
-
-  it("puts the keys as bound in the shortcuts sheet", () => {
-    const everywhere = shortcutGroups(true, { leader: ",", hints: "t", command: ";" })[0]?.rows ?? [];
-    expect(everywhere.slice(-3).map((r) => r.keys)).toEqual([",", "T", ";"]);
   });
 });

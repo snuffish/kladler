@@ -6,6 +6,7 @@ import type { ModelInfo } from "@moonvane/core/default-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
 import type { VimKeys } from "../../../src/shared/key-map.js";
 import type { WorkingSpinner } from "../../../src/shared/settings.js";
@@ -322,21 +323,53 @@ describe("MainSettings", () => {
     expect(h.keptItems).toEqual([{ "shop/7": "2026-10-01T08:00:00Z" }]);
   });
 
-  it("protects a broken keys.json from rebind overwrites until resetKeys restores defaults", async () => {
+  it("protects a keys.json that can't be read from a rebind until resetKeys restores the defaults", async () => {
     const h = harness();
-    writeFileSync(join(h.userData, "keys.json"), JSON.stringify({ leader: "j" }));
-    await h.store.loadKeyMap();
+    writeFileSync(join(h.userData, "keys.json"), '{"leader": ",",');
+    await h.store.loadKeyMap("launch");
 
     expect(h.errors).toHaveLength(1);
     expect(h.errors[0]?.title).toBe("MoonVane could not use your key map");
     await expect(h.store.set("leaderKey", ",")).rejects.toThrow(/Fix keys\.json or reset it first/);
 
     await h.store.set("resetKeys", null);
-    expect(h.store.vimKeys().keys).toEqual({ leader: "Space", hints: "f", command: ":" });
+    expect(h.store.vimKeys().keys).toEqual(DEFAULT_KEYS);
 
     await h.store.set("leaderKey", ",");
     expect(h.store.vimKeys().keys.leader).toBe(",");
     expect(h.vims.at(-1)?.keys.leader).toBe(",");
+  });
+
+  it("starts with the keys that can be used, says what is wrong with the others once, and leaves them in the file", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, JSON.stringify({ "window.history": "F2", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("launch");
+    expect(h.store.vimKeys().keys).toEqual({ ...DEFAULT_KEYS, "window.history": "F2" });
+    expect(h.errors[0]?.detail).toContain(
+      '"window.palette" can\'t be ⌘J: “Go to the next card that waits” in Everywhere',
+    );
+
+    await h.store.set("leaderKey", ",");
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({
+      ...{ "window.history": "F2", "window.palette": "Mod+J", leader: "," },
+    });
+    await h.store.loadKeyMap("save");
+    expect(h.errors).toHaveLength(1);
+  });
+
+  it("keeps the last keys that worked when a keys.json you saved has something wrong", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, JSON.stringify({ leader: "," }));
+    await h.store.loadKeyMap("launch");
+    writeFileSync(keysPath, JSON.stringify({ leader: ";", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(",");
+    expect(h.errors[0]?.detail).toContain("Your keys stay as they were.");
+    writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(";");
   });
 
   it("creates keys.json on first openKeyMap and throws if the system editor reports an error", async () => {

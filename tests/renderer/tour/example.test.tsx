@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settings } from "../../../src/renderer/example/settings-data.js";
 import { Example } from "../../../src/renderer/tour/Example.js";
 import type { Play } from "../../../src/renderer/tour/play.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import { lookOf } from "../../../src/shared/example.js";
 import type { SettingsSnapshot } from "../../../src/shared/ipc.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 
 /** The window side of the Tour's example. What is in the frame is played by the visual and smoke tests. */
 let tell: (now: SettingsSnapshot) => void;
@@ -45,7 +45,7 @@ const originOf = (of: HTMLIFrameElement) => new URL(of.src).origin;
 
 /** Shows the example with its page loaded, and what it was told. */
 function show(needs?: string) {
-  render(<Example feature="undo-an-answer" name="Undo an answer" needs={needs} keys={DEFAULT_KEY_MAP} play={null} />);
+  render(<Example feature="undo-an-answer" name="Undo an answer" needs={needs} keys={DEFAULT_KEYS} play={null} />);
   act(() => void vi.advanceTimersByTime(200));
   const told = vi.spyOn(windowIn(frame()), "postMessage").mockImplementation(() => undefined);
   fireEvent.load(frame());
@@ -71,7 +71,7 @@ describe("the Tour's example", () => {
       step: 0,
       pace: "skip",
       look: lookOf(settings),
-      keys: DEFAULT_KEY_MAP,
+      keys: DEFAULT_KEYS,
     };
     expect(told.mock.calls).toEqual([[said, originOf(frame())]]);
     act(() => tell({ ...settings, accent: "teal" }));
@@ -104,7 +104,7 @@ describe("the Tour's example", () => {
   });
 
   it("starts nothing for a feature that is only passed by", () => {
-    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEY_MAP} play={null} />);
+    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEYS} play={null} />);
     act(() => void vi.advanceTimersByTime(199));
     expect(document.querySelector("iframe")).toBeNull();
   });
@@ -123,7 +123,7 @@ describe("the Tour's example", () => {
     const again = vi.fn();
     const play = { ...ignored, step: 2, says: ["One.", "Two."], again };
     render(
-      <Example feature="undo-an-answer" name="Undo an answer" needs={undefined} keys={DEFAULT_KEY_MAP} play={play} />,
+      <Example feature="undo-an-answer" name="Undo an answer" needs={undefined} keys={DEFAULT_KEYS} play={play} />,
     );
     act(() => void vi.advanceTimersByTime(200));
     say({ type: "failed", feature: "undo-an-answer", step: 2, why: "“Undo” didn't show." });
@@ -139,7 +139,7 @@ describe("the Tour's example", () => {
     const [pause, goOn, onTaken] = [vi.fn(), vi.fn(), vi.fn()];
     const play = { ...ignored, step: 1, says: ["One.", "Two."], again: vi.fn(), pause, goOn, onTaken } satisfies Play;
     const draw = (now: Play) => (
-      <Example feature="undo-an-answer" name="Undo an answer" needs={undefined} keys={DEFAULT_KEY_MAP} play={now} />
+      <Example feature="undo-an-answer" name="Undo an answer" needs={undefined} keys={DEFAULT_KEYS} play={now} />
     );
     const { rerender } = render(draw(play));
     act(() => void vi.advanceTimersByTime(200));

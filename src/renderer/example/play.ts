@@ -1,7 +1,8 @@
 // Plays a demonstration's steps in the example (plan TR7): does what a person would do, with the keys and controls the
 // app really has, and holds each step to what it says must show. So it is also what tells that a demonstration is right.
 
-import { DEFAULT_KEY_MAP, type KeyMap } from "../../shared/key-map.js";
+import { DEFAULT_KEYS } from "../../shared/default-keys.js";
+import type { KeyMap } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../chat/answer-key.js";
 import { isMac } from "../keys.js";
 import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
@@ -293,12 +294,14 @@ function put(field: HTMLInputElement | HTMLTextAreaElement, text: string): void 
 }
 
 /**
- * The leader, hint and command line keys for these steps: as they are bound, but the first ones where a step presses the
- * same letter for something else, since the window would take that press for itself.
+ * The keys for these steps, which say and press the first ones: only the leader, hint and command line keys are as you
+ * bound them, but where a step presses the same letter for something else, since the window would take that press.
  */
 export function keysFor(steps: readonly Step[], keys: KeyMap): KeyMap {
   const pressed = steps.flatMap(({ does }) => does.flatMap((one) => ("press" in one ? one.press.split(" ") : [])));
-  return Object.values(keys).some((key) => pressed.includes(key.toUpperCase())) ? DEFAULT_KEY_MAP : keys;
+  const { leader, hints, command } = keys;
+  if ([leader, hints, command].some((key) => pressed.includes(key))) return DEFAULT_KEYS;
+  return { ...DEFAULT_KEYS, leader, hints, command };
 }
 
 /** What the example has for its steps: the keys as they are bound, and what can happen from outside the window. */

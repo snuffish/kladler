@@ -26,6 +26,8 @@ import {
   type WindowInputEvent,
   type WindowRect,
 } from "../../../src/main/windows/main-windows.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import { KEYS_ARGUMENT, type KeyMap } from "../../../src/shared/key-map.js";
 
 const dirs: string[] = [];
 function tempDir(prefix: string): string {
@@ -350,6 +352,7 @@ function createHarness(
     workArea?: WindowRect;
     failWindowLoad?: Error;
     openExternalError?: Error;
+    keys?: KeyMap;
   } = {},
 ) {
   const root = tempDir("kladler-main-windows-");
@@ -394,6 +397,7 @@ function createHarness(
       main: join(root, "dist", "preload", "preload.cjs"),
       panel: join(root, "dist", "preload", "preload-panel.cjs"),
     },
+    keys: () => overrides.keys ?? DEFAULT_KEYS,
     jumpKey: "Alt+CommandOrControl+J",
     jumpChannel: "needs-you:jump",
     isQuitting: () => quitting,
@@ -674,6 +678,16 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     expect(h.windows.panelWindow).toBeNull();
   });
 
+  it("gives a new window the keys as they are bound now, so its first paint shows them", () => {
+    const h = createHarness({ keys: { ...DEFAULT_KEYS, "window.palette": "%" } });
+    const given = h.windows.createWindow(PAGE_URL).options.webPreferences.additionalArguments?.[0] ?? "";
+    expect(given.startsWith(KEYS_ARGUMENT)).toBe(true);
+    expect(JSON.parse(decodeURIComponent(given.slice(KEYS_ARGUMENT.length)))).toEqual({
+      ...DEFAULT_KEYS,
+      "window.palette": "%",
+    });
+  });
+
   it("uses a frameless window with a hidden menu bar on Linux, closes normally, and runs window controls", () => {
     const h = createHarness({ platform: "linux" });
     // Safe no-op before a main window exists.
@@ -728,6 +742,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       appName: "MoonVane",
       iconsDir: join(closing.root, "icons"),
       preloads: { main: "p1", panel: "p2" },
+      keys: () => DEFAULT_KEYS,
       jumpKey: "Alt+CommandOrControl+J",
       jumpChannel: "needs-you:jump",
       isQuitting: () => false,

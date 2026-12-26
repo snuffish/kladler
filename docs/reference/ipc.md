@@ -90,7 +90,7 @@ sending to the page, which listens with `on`.
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
 | `look:code` | ask | `onCodeLook(fn, onError)` | Settings › Code and diffs, once. |
 | `look:code-changed` | push | `onCodeLook(fn, onError)` | Those again after each change. |
-| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key map (`keys.json`), once. |
+| `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key of every shortcut (`keys.json`), once. A new window's first keys come with it, as `window.moonvaneKeys`. |
 | `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after a Vim setting changes or `keys.json` is saved. |
 | `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
 | `claude:default-model` | ask | `claudeDefaultModel()` | The model Claude Code's settings pick. |
@@ -283,7 +283,7 @@ sending to the page, which listens with `on`.
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `resetKeyMap` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. Settings › Vim's `leaderKey`, `hintKey` and `commandKey` rebind a key in `keys.json`, and `resetKeys` puts it back to its defaults. |
-| `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the keys as they are first when there is no file. |
+| `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the leader, hints and command line keys first when there is no file. |
 | `settings:effort` | ask | `settings.effort()` | The effort Claude Code keeps for the default model, that model's name and the efforts it takes, for Sessions. |
 | `settings:repos` | ask | `settings.repos()` | The repositories of the inbox's pull requests, your failed builds and the pull requests that the work items you opened link, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |

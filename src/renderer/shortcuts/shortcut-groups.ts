@@ -1,7 +1,6 @@
 // Every key the window has, as the `?` sheet and Settings › Keyboard show them on this system. The list itself is
 // `src/shared/shortcut-list.ts`, which main reads too.
 
-import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import { type KeyMap, keyText, systemText } from "../../shared/key-map.js";
 import { TABS, type Tab } from "../../shared/shortcut-list.js";
 import { fuzzyScore } from "../fuzzy.js";
@@ -20,13 +19,12 @@ export interface ShortcutGroup {
   sub?: { title: string; from: number };
 }
 
-/** Every key the window has, by where it works, with the leader, hint and command line keys as the key map binds them. */
+/** Every key the window has, by where it works, with the keys as they are bound. */
 export function shortcutGroups(mac: boolean, keys: KeyMap): ShortcutGroup[] {
-  const bound = { ...DEFAULT_KEYS, ...keys };
   return TABS.map(({ rows, ...tab }) => ({
     ...tab,
     rows: rows.map((r) => ({
-      keys: r.id ? keyText(bound[r.id], mac) : systemText(r.keys, mac),
+      keys: r.id ? keyText(keys[r.id], mac) : systemText(r.keys, mac),
       name: systemText(r.name, mac),
     })),
   }));

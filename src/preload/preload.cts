@@ -480,6 +480,15 @@ ipcRenderer.on("tour:open", () => {
 
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);
 
+// The keys as they are bound, so the first paint has them: `KEYS_ARGUMENT` in src/shared/key-map.ts.
+const KEYS_ARGUMENT = "--moonvane-keys=";
+const keys = process.argv.find((arg) => arg.startsWith(KEYS_ARGUMENT));
+if (!keys) throw new Error("MoonVane's window was made without its keys");
+electron.contextBridge.exposeInMainWorld(
+  "moonvaneKeys",
+  JSON.parse(decodeURIComponent(keys.slice(KEYS_ARGUMENT.length))),
+);
+
 // No port means main refused; the page then counts a failed connect and tries again.
 ipcRenderer.on("session:port", (e, meta: unknown) => {
   const [port] = e.ports;

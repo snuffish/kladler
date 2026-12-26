@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { notice } from "../../../src/renderer/tour/notice.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 
 const used = vi.fn((_id: string) => undefined);
 let stop = () => undefined as void;
@@ -16,7 +16,7 @@ beforeAll(() => {
   };
 });
 beforeEach(() => {
-  stop = notice({ mac: true, keys: () => DEFAULT_KEY_MAP, used });
+  stop = notice({ mac: true, keys: () => DEFAULT_KEYS, used });
   window.addEventListener("keydown", app);
 });
 afterEach(() => {

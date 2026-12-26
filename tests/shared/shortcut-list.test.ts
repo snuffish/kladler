@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { leaderGroups } from "../../src/renderer/keys.js";
-import { type BoundKeys, DEFAULT_KEYS, type ShortcutId } from "../../src/shared/default-keys.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../src/shared/default-keys.js";
+import type { KeyMap } from "../../src/shared/key-map.js";
 import { holderOf, TABS } from "../../src/shared/shortcut-list.js";
 
 const ids = Object.keys(DEFAULT_KEYS) as ShortcutId[];
@@ -43,7 +44,7 @@ describe("the list of shortcuts", () => {
   });
 
   it("follows the keys as they are bound", () => {
-    const keys: BoundKeys = { ...DEFAULT_KEYS, "session.rename": "F2" };
+    const keys: KeyMap = { ...DEFAULT_KEYS, "session.rename": "F2" };
     expect(holderOf("window.palette", "Mod+R", keys)?.name).toMatch(/^Read your work/);
     expect(holderOf("session.done", "Mod+R", keys)).toBeNull();
     expect(holderOf("session.done", "F2", keys)?.name).toBe("Rename the session");

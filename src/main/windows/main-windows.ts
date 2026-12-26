@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { WindowControlAction } from "../../shared/ipc.js";
+import { KEYS_ARGUMENT, type KeyMap } from "../../shared/key-map.js";
 import type { Zoom } from "../../shared/settings.js";
 import { type Log, shownWith, withErrorId } from "../app/log.js";
 import {
@@ -82,6 +83,7 @@ export interface WindowCreationOptions {
     nodeIntegration: false;
     backgroundThrottling?: boolean;
     enableBlinkFeatures?: string;
+    additionalArguments?: string[];
   };
 }
 
@@ -181,6 +183,8 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
     main: string;
     panel: string;
   };
+  /** The keys as they are bound, for a new window. */
+  keys: () => KeyMap;
   jumpKey: string;
   jumpChannel: string;
   isQuitting: () => boolean;
@@ -698,6 +702,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
         backgroundThrottling: false,
         // Chromium has the rule that keeps a drawing from taking the keyboard, but not yet switched on.
         enableBlinkFeatures: "BlockingFocusWithoutUserActivation",
+        additionalArguments: [KEYS_ARGUMENT + encodeURIComponent(JSON.stringify(this.deps.keys()))],
       },
     });
     w.once("ready-to-show", () => w.show());

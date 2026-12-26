@@ -75,7 +75,7 @@ import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
 import { useRowOrder } from "../../renderer/window/row-order.js";
 import { stageOf, workspaceRows } from "../../renderer/window/sessions.js";
 import { type SessionEntry, Window } from "../../renderer/window/Window.js";
-import { DEFAULT_KEY_MAP } from "../../shared/key-map.js";
+import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../shared/settings.js";
 import { counter, move, panes, sync, type Workspace } from "../../shared/workspaces.js";
 import { Button } from "../components/Button.js";
@@ -733,7 +733,7 @@ function WindowSample() {
         onSettings={() => undefined}
         onTour={() => undefined}
         tourCrumb=""
-        vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
+        vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEYS }}
         onFeedback={() => undefined}
         onDropFolder={() => undefined}
         drag={drag}
@@ -2475,6 +2475,8 @@ function GalleryNativeSession() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("The gallery page has no #root");
+// The gallery has no preload to give it its keys.
+window.moonvaneKeys = DEFAULT_KEYS;
 createRoot(root).render(
   <StrictMode>
     <main className="gallery">

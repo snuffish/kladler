@@ -14,7 +14,7 @@ import { ageOf } from "../clock.js";
 import "./settings.css";
 import type { RuleList } from "../../main/settings/claude-settings.js";
 import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
-import { KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
+import { isKeyRow, KEY_ROWS } from "../../shared/key-map.js";
 import { codeLookOf } from "../../shared/settings.js";
 import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
@@ -116,7 +116,6 @@ const ICONS: Record<string, ReactNode> = {
 };
 
 const isSwitch = (key: SettingKey): key is Switch => SWITCHES.some((s) => s === key);
-const isKeyRow = (key: SettingKey): key is KeyRow => key in KEY_ROWS;
 
 /** Rows drawn with their own control, as the board does, not the segmented one. */
 const OWN_CONTROLS: SettingKey[] = ["dockIcon", "textSize", "accent", "leaderKey", "hintKey", "commandKey"];

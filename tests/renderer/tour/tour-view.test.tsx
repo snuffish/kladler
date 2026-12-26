@@ -10,7 +10,7 @@ import { TourView } from "../../../src/renderer/tour/TourView.js";
 import { normalKey } from "../../../src/renderer/window/focus.js";
 import { moved, START, type To } from "../../../src/renderer/window/route.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import type { TourMarks } from "../../../src/shared/tour-marks.js";
 
@@ -69,7 +69,7 @@ function show(feature: string | null = null, acts: Partial<PlaceActs> = {}, mac 
   const memory = { lastG: { at: 0 }, typed: { at: 0, field: null } };
   render(
     <main tabIndex={-1} onKeyDown={(e) => normalKey(e.nativeEvent, e.currentTarget, memory, vimOf(DEFAULT_SETTINGS))}>
-      <Tour {...{ feature, onBack, onShown, mac }} keys={DEFAULT_KEY_MAP} acts={its} />
+      <Tour {...{ feature, onBack, onShown, mac }} keys={DEFAULT_KEYS} acts={its} />
     </main>,
   );
   return { onBack, onShown, went, acts: its };
@@ -344,7 +344,7 @@ describe("the Tour's marks", () => {
     const page = (mode: "visible" | "hidden") => (
       <Activity mode={mode}>
         <Tour
-          {...{ feature: null, onBack: vi.fn(), onShown: vi.fn(), mac: true, keys: DEFAULT_KEY_MAP }}
+          {...{ feature: null, onBack: vi.fn(), onShown: vi.fn(), mac: true, keys: DEFAULT_KEYS }}
           acts={{ go: vi.fn(), sessions: [], visited: [], openHome: vi.fn(), setOverlay: vi.fn() }}
         />
       </Activity>

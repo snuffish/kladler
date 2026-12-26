@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShortcutScope } from "../../../src/renderer/keys.js";
 import { ShortcutsSheet } from "../../../src/renderer/shortcuts/ShortcutsSheet.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -12,7 +12,7 @@ function sheet(mac = true, onClose = vi.fn(), scope: ShortcutScope = "Everywhere
   render(
     <ShortcutsSheet
       mac={mac}
-      keys={DEFAULT_KEY_MAP}
+      keys={DEFAULT_KEYS}
       scope={scope}
       onKeyboardSettings={onKeyboardSettings}
       onClose={onClose}

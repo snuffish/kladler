@@ -5,7 +5,7 @@ import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keysFor } from "../../../src/renderer/example/play.js";
 import { usePlay } from "../../../src/renderer/tour/play.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 
 const SAYS = ["One.", "Two.", "Three."];
 
@@ -177,9 +177,12 @@ describe("a demonstration", () => {
 describe("the keys a demonstration runs with", () => {
   const steps = [{ says: "", does: [{ press: "⌘0" }, { press: "X" }], shows: "" }];
   it("are yours, unless it needs one of them for something else", () => {
-    const yours = { leader: ",", hints: "f", command: ":" };
-    expect(keysFor(steps, yours)).toBe(yours);
-    expect(keysFor(steps, { ...yours, leader: "x" })).toEqual(DEFAULT_KEY_MAP);
+    const yours = { ...DEFAULT_KEYS, leader: "," };
+    expect(keysFor(steps, yours)).toEqual(yours);
+    expect(keysFor(steps, { ...yours, leader: "X" })).toEqual(DEFAULT_KEYS);
+  });
+  it("are the first ones for the shortcuts its steps say and press", () => {
+    expect(keysFor(steps, { ...DEFAULT_KEYS, "window.needsYou": "F2" })).toEqual(DEFAULT_KEYS);
   });
 });
 

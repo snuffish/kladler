@@ -4,8 +4,8 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SETTINGS_START } from "../../../src/renderer/settings/place.js";
 import { SettingsPage } from "../../../src/renderer/settings/SettingsPage.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { DefaultEffort, SettingsSnapshot } from "../../../src/shared/ipc.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 
 afterEach(() => {
@@ -25,7 +25,7 @@ it("reads the settings again when the window gets the focus, since the CLI may h
       claude: { model, defaultMode: null, rules: { allow: [], ask: [], deny: [] } },
       file: "",
       launchAtLogin: false,
-      keyMap: DEFAULT_KEY_MAP,
+      keyMap: DEFAULT_KEYS,
       keysFile: "",
     });
     return () => void listening--;

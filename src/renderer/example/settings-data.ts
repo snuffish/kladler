@@ -1,5 +1,6 @@
 import type { DevOpsState, TeamChoices } from "@moonvane/azure-devops/protocol";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
+import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../shared/settings.js";
 
@@ -11,7 +12,7 @@ export const settings: SettingsSnapshot = {
   trustedFolders: { "/home/me/Projects/shop-api": "fingerprint" },
   file: "~/.config/moonvane/settings.json",
   launchAtLogin: false,
-  keyMap: { leader: "Space", hints: "f", command: ":" },
+  keyMap: DEFAULT_KEYS,
   keysFile: "~/.config/moonvane/keys.json",
   claude: {
     model: "opus",

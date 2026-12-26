@@ -83,11 +83,12 @@ import {
 } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
-import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
+import type { KeyMap, VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { underSheet } from "../ui/sheet-open.js";
+import { boundKeys, setKeys } from "./bound-keys.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
@@ -346,11 +347,18 @@ function useLimits(views: SessionViews, onError: (message: string) => void): voi
   );
 }
 
-/** Settings › Vim's settings, which main pushes again whenever one changes; the defaults until main answers. */
+/** Settings › Vim's settings and the keys, which main pushes again whenever one changes. */
 function useVimKeys(onError: (message: string) => void): VimKeys {
-  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }));
+  const [vim, setVim] = useState<VimKeys>(() => ({ ...vimOf(DEFAULT_SETTINGS), keys: boundKeys() }));
   useEffect(
-    () => bridge().onVimKeys(setVim, (err) => onError(`Couldn't read the Vim settings: ${err.message}`)),
+    () =>
+      bridge().onVimKeys(
+        (next) => {
+          setKeys(next.keys);
+          setVim(next);
+        },
+        (err) => onError(`Couldn't read the Vim settings: ${err.message}`),
+      ),
     [onError],
   );
   return vim;

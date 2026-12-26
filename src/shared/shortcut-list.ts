@@ -1,7 +1,8 @@
 // Every key the window has, by where it works: what the `?` sheet and Settings › Keyboard list, and what a conflict is
 // checked against. Loads with those two, not with the window.
 
-import type { BoundKeys, ShortcutId } from "./default-keys.js";
+import type { ShortcutId } from "./default-keys.js";
+import type { KeyMap } from "./key-map.js";
 
 /** Why a key can't be changed. */
 export type Fixed = "app" | "go" | "together" | "two" | "typed";
@@ -127,9 +128,7 @@ const everywhere: Row[] = [
   fixed("together", "⌘1–9", "Show workspace 1 to 9", EVERYWHERE),
   change("window.sidebar", "Fold the sidebar to a rail of icons, or unfold it", EVERYWHERE),
   // Zooming in takes = too, which is + without ⇧ on a US keyboard.
-  fixed("together", "⌘+ / ⌘−", "Zoom the whole app in or out", EVERYWHERE, [
-    ...["Mod++", "Mod+Shift++", "Mod+=", "Mod+Shift+=", "Mod+-", "Mod+Shift+-"],
-  ]),
+  fixed("together", "⌘+ / ⌘−", "Zoom the whole app in or out", EVERYWHERE, ["Mod++", "Mod+=", "Mod+-"]),
   change("window.settings", "Open Settings", EVERYWHERE),
   change("window.tour", "Open the Tour", EVERYWHERE),
   fixed("app", "← / →", "Go to a demonstration's step before or the next one, in the Tour", ["tour"]),
@@ -468,6 +467,13 @@ export const TABS: readonly { title: Tab; rows: readonly Row[]; sub?: { title: s
   { title: "Space", rows: space },
 ];
 
+/** The tabs whose views don't read the key map yet (decision 1997): their keys are fixed until then. */
+const LATER: readonly Tab[] = ["Needs you", "PRs", "Session", "Coordinator", "Surface", "Review", "DevOps"];
+
+/** Whether a shortcut stands in a tab that can't be changed yet. */
+export const isLater = (id: ShortcutId): boolean =>
+  TABS.some(({ title, rows }) => LATER.includes(title) && rows.some((r) => r.id === id));
+
 /** Whether two places are ever the same one. Space's next key is its alone. */
 function meet(a: Place, b: Place): boolean {
   if (a === b) return true;
@@ -479,7 +485,7 @@ function meet(a: Place, b: Place): boolean {
 }
 
 /** The tab and the row that has `key` where `id` works, with the keys as bound; null when it is free there. */
-export function holderOf(id: ShortcutId, key: string, keys: BoundKeys): { tab: Tab; name: string } | null {
+export function holderOf(id: ShortcutId, key: string, keys: KeyMap): { tab: Tab; name: string } | null {
   const at = TABS.flatMap((t) => t.rows.filter((r) => r.id === id).flatMap((r) => r.at));
   for (const { title, rows } of TABS) {
     const row = rows.find(

@@ -1,89 +1,158 @@
-// Your key map (Settings › Vim, decision 0022): `keys.json` in the profile rebinds the window's three Vim keys, the
-// leader, the hint key and the command line key. No Electron import, so tests read real files.
+// Your key map (decisions 0022 and 1997): `keys.json` in the profile has the key of each shortcut you changed, by the
+// shortcut's id. No Electron import, so tests read real files.
 
 import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { type BoundKeys, DEFAULT_KEYS } from "../../shared/default-keys.js";
-import { DEFAULT_KEY_MAP, KEY_ROWS, type KeyMap, type KeyRow } from "../../shared/key-map.js";
-import { holderOf } from "../../shared/shortcut-list.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
+import { isBare, type KeyMap, keyText } from "../../shared/key-map.js";
+import { holderOf, isLater } from "../../shared/shortcut-list.js";
 
-/** What each key map entry starts, as the file's errors and Settings › Vim name it. */
-const NAMES: Record<keyof KeyMap, string> = { leader: "the leader", hints: "hints", command: "the command line" };
+/** What `keys.json` says, each value as it stands there. */
+export type KeysFile = Record<string, unknown>;
+
+/** The keys a file comes to, and what is wrong with each entry that couldn't be used, by its id. */
+export type ReadKeys = { keys: KeyMap; wrong: ReadonlyMap<string, string> };
+
+const isId = (id: string): id is ShortcutId => Object.hasOwn(DEFAULT_KEYS, id);
 
 /**
  * What a key map couldn't have while MoonVane checked it against a short list of its own. A file from then may start
  * hints with a key that only some views have, such as T, and goes on working.
  */
 const ALWAYS_REFUSED = "?/[]123456789GHIJKLORSUVZ";
+const VIM: readonly string[] = ["leader", "hints", "command"] satisfies ShortcutId[];
 
-const WHICH = Object.keys(NAMES) as (keyof KeyMap)[];
+/** Keys that mean one thing in every app, and those that go ahead: no shortcut can have them. */
+const NEVER = /(^|\+)(Enter|Tab|Escape|Arrow\w+|Home|End|Page\w+|ContextMenu)$/;
 
-/** What has the key of `which` in `map` already, as an error says it: another entry or any other shortcut; or null. */
-function heldBy(which: keyof KeyMap, map: KeyMap): string | null {
-  const keys: BoundKeys = { ...DEFAULT_KEYS };
-  for (const one of WHICH) keys[one] = capital(map[one]);
-  const other = WHICH.find((one) => one !== which && keys[one] === keys[which]);
-  if (other) return `${NAMES[other]} has it`;
-  const holder = holderOf(which, keys[which], keys);
+/** Keys of the application menu's own items (`appMenuTemplate`), which come before the window's. */
+const MENU: Record<string, string> = {
+  "Mod+C": "Copy",
+  "Mod+V": "Paste",
+  "Mod+Shift+V": "Paste and match style",
+  "Mod+X": "Cut",
+  "Mod+A": "Select all",
+  "Mod+Z": "Undo",
+  "Mod+Shift+Z": "Redo",
+  "Mod+Q": "Quit",
+  "Mod+W": "Close window",
+  "Mod+M": "Minimize",
+};
+const MAC_MENU: Record<string, string> = {
+  "Mod+H": "Hide MoonVane",
+  "Mod+Alt+H": "Hide others",
+  "Mod+Alt+I": "Developer tools",
+  "Mod+Ctrl+F": "Full screen",
+};
+const OTHER_MENU: Record<string, string> = { "Mod+Shift+I": "Developer tools", F11: "Full screen" };
+
+/** A key as you may write it, as `DEFAULT_KEYS` does: `f` is F, and the modifiers stand in any order. Null for no key. */
+function keyFrom(value: unknown, mac: boolean): string | null {
+  if (typeof value !== "string") return null;
+  const [, before = "", last = ""] = /^((?:(?:mod|ctrl|alt|shift)\+)*)(.+)$/i.exec(value.trim()) ?? [];
+  const has = (mod: string) => before.toLowerCase().includes(`${mod}+`);
+  // Off a Mac, Mod is Ctrl.
+  if (has("ctrl") && !mac) return null;
+  const isLetter = /^\p{L}$/u.test(last);
+  const isSign = /^[^\p{L}\p{N}\s]$/u.test(last);
+  const isNamed = /^(\d|Space|Backspace|Delete|Insert|F([1-9]|1\d|2[0-4]))$/.test(last) || NEVER.test(last);
+  if (!isLetter && !isSign && !isNamed) return null;
+  // ⇧ with a digit types a sign, and a sign says by itself that ⇧ is down.
+  if (has("shift") && /^\d$/.test(last)) return null;
+  const mods = [
+    has("mod") && "Mod+",
+    has("ctrl") && "Ctrl+",
+    has("alt") && "Alt+",
+    has("shift") && !isSign && "Shift+",
+  ];
+  return mods.filter(Boolean).join("") + (isLetter ? last.toUpperCase() : last);
+}
+
+/** Why `id` can't have `key`, whatever the other shortcuts have; null when it can. */
+function unfit(id: ShortcutId, key: string, mac: boolean): string | null {
+  if (NEVER.test(key)) return "it means the same in every app";
+  if (key === "Space" && !VIM.includes(id)) return "it presses what has the focus";
+  const item = MENU[key] ?? (mac ? MAC_MENU : OTHER_MENU)[key];
+  if (item) return `it is ${item} in the menu`;
+  if (id === "window.nextCardAnywhere" && isBare(key)) return "it works in every app, so it needs ⌘, Ctrl or ⌥";
+  return null;
+}
+
+/** What has the key of `id` already, in a sentence's end; null when it is free. */
+function takenBy(id: ShortcutId, keys: KeyMap): string | null {
+  const holder = holderOf(id, keys[id], keys);
   return holder && `“${holder.name}” in ${holder.tab} has it`;
 }
 
-/** A letter as `DEFAULT_KEYS` has it; the file may have it in either case. */
-const capital = (key: string) => (key.length === 1 ? key.toUpperCase() : key);
+/** Whether an older MoonVane took this key for the leader, hints or the command line, so a file may still have it. */
+const isFromBefore = (id: ShortcutId, key: string, keys: KeyMap) =>
+  VIM.includes(id) &&
+  key.length === 1 &&
+  !ALWAYS_REFUSED.includes(key) &&
+  VIM.every((other) => other === id || keys[other as ShortcutId] !== key);
 
-/** One entry's shape: `Space` or a single character other than a space. */
-function keyOf(value: unknown, which: string, at: string): string {
-  if (typeof value === "string" && (value === "Space" || ([...value].length === 1 && value.trim() !== ""))) {
-    return value;
-  }
-  throw new Error(`${at}"${which}" must be Space or one key, not ${JSON.stringify(value)}`);
+/** The key one entry of the file asks for, or what is wrong with it by itself. */
+function entryOf(id: string, value: unknown, mac: boolean): { key: string } | { wrong: string } {
+  if (!isId(id)) return { wrong: `there is no shortcut "${id}"` };
+  if (isLater(id)) return { wrong: `"${id}" can't be changed yet` };
+  const key = keyFrom(value, mac);
+  if (!key) return { wrong: `"${id}" must be a key, such as F2, R or Mod+Shift+R, not ${JSON.stringify(value)}` };
+  const why = unfit(id, key, mac);
+  return why ? { wrong: `"${id}" can't be ${keyText(key, mac)}: ${why}` } : { key };
 }
-
-/** The entries of `data` over `base`, each the shape of a key; an error starts with `at`, the file it came from, if any. */
-function keyMapOf(data: Record<string, unknown>, base: KeyMap, at: string): KeyMap {
-  const unknown = Object.keys(data).find((k) => !WHICH.some((w) => w === k));
-  if (unknown !== undefined) throw new Error(`${at}there is no key "${unknown}" to rebind`);
-  const { leader = base.leader, hints = base.hints, command = base.command } = data;
-  return {
-    leader: keyOf(leader, "leader", at),
-    hints: keyOf(hints, "hints", at),
-    command: keyOf(command, "command", at),
-  };
-}
-
-const taken = (map: KeyMap, which: keyof KeyMap, held: string, at = "") =>
-  new Error(`${at}${capital(map[which])} can't start ${NAMES[which]}: ${held}`);
 
 /**
- * The key map, with the default for any key not set. Throws on a file that isn't a key map, or that gives a key
- * something else holds, naming what holds it.
+ * The keys that `file` comes to. An entry that can't be used leaves its shortcut on its own key, and of two that ask
+ * for the same one the first gets it.
  */
-export async function readKeyMap(file: string): Promise<KeyMap> {
-  const data = await readJsonFile(file);
-  if (data === undefined) return { ...DEFAULT_KEY_MAP };
-  if (!isObject(data)) throw new Error(`${file} is not an object`);
-  const map = keyMapOf(data, DEFAULT_KEY_MAP, `${file}: `);
-  for (const which of WHICH) {
-    const held = heldBy(which, map);
-    const isTwice = WHICH.some((one) => one !== which && capital(map[one]) === capital(map[which]));
-    if (held && (isTwice || ALWAYS_REFUSED.includes(capital(map[which])))) throw taken(map, which, held, `${file}: `);
+export function keysIn(file: KeysFile, mac: boolean): ReadKeys {
+  const keys: KeyMap = { ...DEFAULT_KEYS };
+  const wrong = new Map<string, string>();
+  const asked: ShortcutId[] = [];
+  for (const [id, value] of Object.entries(file)) {
+    const entry = entryOf(id, value, mac);
+    if ("wrong" in entry) wrong.set(id, entry.wrong);
+    else if (isId(id)) {
+      keys[id] = entry.key;
+      asked.unshift(id);
+    }
   }
-  return map;
+  const clash = () =>
+    asked.find((id) => keys[id] !== DEFAULT_KEYS[id] && takenBy(id, keys) && !isFromBefore(id, keys[id], keys));
+  // One that goes back to its own key may have it taken by another that asked for it, which then goes back too.
+  for (let id = clash(); id; id = clash()) {
+    wrong.set(id, `"${id}" can't be ${keyText(keys[id], mac)}: ${takenBy(id, keys)}`);
+    keys[id] = DEFAULT_KEYS[id];
+  }
+  return { keys, wrong };
 }
 
-/** `map` with the row's key bound to `key`, as Settings › Vim's Change sends it; throws when something holds it. */
-export function rebind(map: KeyMap, row: KeyRow, key: unknown): KeyMap {
-  const which = KEY_ROWS[row];
-  const next = keyMapOf({ [which]: key }, map, "");
-  const held = heldBy(which, next);
-  if (held) throw taken(next, which, held);
-  return next;
+/** What the file says; nothing when there is none. Throws when it can't be read as an object. */
+export async function readKeysFile(file: string): Promise<KeysFile> {
+  const data = await readJsonFile(file);
+  if (data === undefined) return {};
+  if (!isObject(data)) throw new Error(`${file} is not an object`);
+  return data;
+}
+
+/**
+ * `file` with `id` on `key`, or on its own key again, as Settings changes it. The other entries stay as they are, also
+ * one that can't be used. Throws when `id` can't have the key, naming what has it.
+ */
+export function withKey(file: KeysFile, id: ShortcutId, value: unknown, mac: boolean): KeysFile {
+  const entry = entryOf(id, value, mac);
+  if ("wrong" in entry) throw new Error(entry.wrong);
+  const { key } = entry;
+  const taken = takenBy(id, { ...keysIn(file, mac).keys, [id]: key });
+  if (taken) throw new Error(`${keyText(key, mac)} is taken: ${taken}`);
+  const { [id]: _before, ...rest } = file;
+  return key === DEFAULT_KEYS[id] ? rest : { ...rest, [id]: key };
 }
 
 /** Replaces the key map in one rename. */
-export async function writeKeyMap(file: string, map: KeyMap): Promise<void> {
-  await writeJsonAtomic(file, map);
+export async function writeKeysFile(file: string, data: KeysFile): Promise<void> {
+  await writeJsonAtomic(file, data);
 }
 
 /** How long the key map must stay unchanged before it counts as saved: an editor may write it in several steps. */

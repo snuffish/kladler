@@ -8,7 +8,7 @@ import { FEATURE_GROUPS } from "../../../src/renderer/tour/features/index.js";
 import { UNCLAIMED } from "../../../src/renderer/tour/features/unclaimed.js";
 import { START } from "../../../src/renderer/window/route.js";
 import { lineCommands } from "../../../src/renderer/window/Window.js";
-import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 
 const features = FEATURE_GROUPS.flatMap((g) => g.features);
 
@@ -31,7 +31,7 @@ function paletteCommands(): string[] {
       settings: act,
       tour: act,
       vimKeys: true,
-      keyMap: DEFAULT_KEY_MAP,
+      keyMap: DEFAULT_KEYS,
     },
   };
   return paletteItems(context)
@@ -47,7 +47,7 @@ function commandLine(): string[] {
 
 /** What the app has, by the claim that names it. */
 const APP: Record<keyof Claims, string[]> = {
-  shortcuts: shortcutGroups(true, DEFAULT_KEY_MAP).flatMap((g) => g.rows.map((r) => `${g.title}: ${r.name}`)),
+  shortcuts: shortcutGroups(true, DEFAULT_KEYS).flatMap((g) => g.rows.map((r) => `${g.title}: ${r.name}`)),
   commands: paletteCommands(),
   // A section with no rows, such as Permissions, is one thing to know about.
   settings: SECTIONS.flatMap((s) => {
@@ -96,10 +96,8 @@ describe("the Tour's list of features", () => {
 
   it("writes the keys of this computer, and the ones you bound", () => {
     const text = "⇧⌘P · ⌥⌘N · ⌥↵ · ⇧Z · {leader} P · {hints} · {command}";
-    expect(written(text, true, DEFAULT_KEY_MAP)).toBe("⇧⌘P · ⌥⌘N · ⌥↵ · ⇧Z · Space P · F · :");
-    expect(written(text, false, { ...DEFAULT_KEY_MAP, leader: "," })).toBe(
-      "Ctrl⇧P · CtrlAltN · Alt↵ · ⇧Z · , P · F · :",
-    );
+    expect(written(text, true, DEFAULT_KEYS)).toBe("⇧⌘P · ⌥⌘N · ⌥↵ · ⇧Z · Space P · F · :");
+    expect(written(text, false, { ...DEFAULT_KEYS, leader: "," })).toBe("Ctrl⇧P · CtrlAltN · Alt↵ · ⇧Z · , P · F · :");
   });
 
   it("has a file that plays the demonstrations of each group with some", () => {
