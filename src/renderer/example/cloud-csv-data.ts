@@ -2,6 +2,7 @@
 
 import type { FileDiff } from "@moonvane/core";
 import type { UIMessage } from "@tanstack/ai";
+import { taskPart } from "../../shared/home-task.js";
 import type { BridgeData } from "./bridge.js";
 import { cloudAsks, cloudPull, cloudRow, csvPushed, linterDone, pushedAt } from "./cloud-data.js";
 import { beforeCoordinator, clockAt } from "./coordinator-data.js";
@@ -171,9 +172,7 @@ export const csvPushedSince: BridgeData = {
 /** What main has the session there told first (`homeBrief` in `src/main/cloud/cloud-home.ts`). */
 export const CSV_BRIEF = `This worktree is on the branch claude/csv-export, which a Claude Code session on claude.ai worked on. I brought it home to go on with it here.
 
-Its task was:
-
-Add a CSV export to the report list. Follow the PDF export and add tests.
+${taskPart("Add a CSV export to the report list. Follow the PDF export and add tests.")}
 
 It pushed:
 

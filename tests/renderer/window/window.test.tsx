@@ -860,6 +860,20 @@ describe("a session row's right-click menu", () => {
     expect(actions.archive).toHaveBeenCalledExactlyOnceWith("a");
   });
 
+  it("names the session under its cloud session for where it is, and doesn't let it be dragged away", () => {
+    const cloud = { ...entry("cloud-1", "CSV export"), cloud: true as const };
+    const [top, here, other] = oneRowEach([cloud, entry("2", "CSV export"), entry("3", "Login")]);
+    if (!top || !here || !other) throw new Error("three rows");
+    menuWin({ rows: [top, { ...here, under: { row: top.id, name: "On this computer" } }, other] });
+    const row = screen.getByRole("button", { name: /^On this computer/ });
+    expect(row.textContent).toContain("⌘2");
+    expect(row.closest(".kd-workspace")?.getAttribute("draggable")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Login/ }).closest("[draggable]")).not.toBeNull();
+    // Its menu is the session's own.
+    open("On this computer");
+    expect(screen.getByRole("menuitem", { name: /^Mark done/ })).toBeTruthy();
+  });
+
   it("offers Open on claude.ai, Bring home, and Remove the row (⌘⌫) on a cloud row, and wires ⌘⌫", () => {
     const cloud = { ...entry("cloud-1", "CSV export"), cloud: true as const, bringsHome: true as const };
     const route = routeTo({ view: "cloud", id: "cloud-1" });
