@@ -1,0 +1,20 @@
+/* What the cloud pushed after it was brought home (board CL-since). */
+.kd-from-cloud {
+  padding-bottom: var(--space-4);
+}
+.kd-from-cloud > .kd-band-title {
+  margin: var(--space-2) 0 var(--space-1);
+}
+.kd-from-cloud > p {
+  margin: 0 0 var(--space-3);
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.kd-from-cloud > [role="alert"] {
+  color: var(--error);
+}
+.kd-from-cloud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

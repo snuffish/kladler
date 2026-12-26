@@ -75,6 +75,10 @@ function apartWords({ mine, theirs, merge }: Apart & { merge: boolean }, host: s
   return `${has} ${first}, and keep what both did. Don't push it yet.`;
 }
 
+/** What the session here is told when it is to merge what the branch got after it was brought home. */
+export const mergeWords = ({ repository, branch }: CloudSession, apart: Apart): string =>
+  `The branch got more on ${cloudHost(repository)} after I brought it home. ${apartWords({ ...apart, merge: true }, cloudHost(repository), branch)}`;
+
 /**
  * The first message of the session that goes on with `session`'s branch in a worktree: `work` is what the branch holds,
  * or why that couldn't be read, and `before` its commits when it was first brought home, null when that isn't known.

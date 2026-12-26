@@ -385,6 +385,27 @@ describe("readDiff", () => {
 });
 
 describe("readOrigin", () => {
+  it("has the commits that the branch here lacks once it was brought home (plan CF12)", async () => {
+    const { work, cloud, session } = repositories();
+    const row = {
+      ...{ ...session, id: "cloud-1", name: "CSV", task: "CSV", repository: "acme/shop-web", openedAt: 1 },
+      ...{ pull: null, home: { cwd: "/worktrees/csv", at: 350_000 } },
+    };
+    const read = () => readOrigin(row, vi.fn(), async () => ({ pull: null }));
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    // No branch here by that name, so none that lacks anything.
+    expect((await read()).lacks).toBeUndefined();
+    git(work, "branch", BRANCH, `origin/${BRANCH}`);
+    expect((await read()).lacks).toBeUndefined();
+    commit(cloud, "Escape line breaks", 400);
+    commit(cloud, "Quote the header row", 410);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    expect((await read()).lacks).toEqual(["Escape line breaks", "Quote the header row"]);
+    expect((await readOrigin({ ...row, home: null }, vi.fn(), async () => ({ pull: null }))).lacks).toBeUndefined();
+  });
+
   it("says that the folder is gone, apart from a GitHub that can't be read (plan CF14)", async () => {
     const { work, session } = repositories();
     rmSync(work, { recursive: true });

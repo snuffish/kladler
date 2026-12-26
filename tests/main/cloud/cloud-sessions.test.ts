@@ -11,6 +11,7 @@ import {
   cloudSessionLink,
   FolderGone,
 } from "../../../src/main/cloud/cloud-sessions.js";
+import { pushedSince } from "../../../src/shared/cards.js";
 
 let dir: string;
 beforeEach(() => {
@@ -142,6 +143,38 @@ describe("the saved cloud sessions", () => {
     await expect(sessions.moved("cloud-9", "/code")).rejects.toThrow("No cloud session cloud-9");
   });
 
+  it("keeps the newest commit you left where it is, and what the branch here lacks (plan CF12)", async () => {
+    const { sessions, file } = store();
+    const { id } = await sessions.add({ repository: "acme/shop-web", folder: "/work", from: "main" }, TASK, []);
+    const saw = (sha: string, lacks?: string[]) =>
+      sessions.saw(id, {
+        pushed: { sha, subject: "One", at: 900, ahead: null },
+        pull: { pull: null },
+        ...(lacks && { lacks }),
+      });
+    const since = () => sessions.list().map(pushedSince);
+    await saw("aaa");
+    await sessions.broughtHome(id, "/tmp/csv", null);
+    // Both sides had moved on when it came home, and you had it brought home as it is.
+    await saw("aaa", ["One"]);
+    expect(since()).toEqual([[]]);
+    await saw("bbb", ["One", "Two"]);
+    expect(since()).toEqual([["One", "Two"]]);
+    await sessions.caughtUp(id, "bbb", false);
+    expect(since()).toEqual([[]]);
+    expect(sessions.list()[0]?.lacks).toEqual(["One", "Two"]);
+    expect(JSON.parse(readFileSync(file, "utf8")).sessions[0].home).toMatchObject({ sha: "aaa", left: "bbb" });
+    await saw("ccc", ["One", "Two", "Three"]);
+    expect(since()).toEqual([["One", "Two", "Three"]]);
+    await sessions.caughtUp(id, "ccc", true);
+    expect(sessions.list()[0]?.lacks).toBeUndefined();
+    const ended = { how: "merged" as const, at: 950, into: "main" };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: false, said: null, ended };
+    const pushed = { sha: "ddd", subject: "Four", at: 940, ahead: null };
+    await sessions.saw(id, { pushed, pull: { pull }, lacks: ["Four"] });
+    expect(since()).toEqual([[]]);
+  });
+
   it("removes a row, and says when there is none to remove", async () => {
     const { sessions, file } = store();
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
@@ -185,7 +218,7 @@ describe("the saved cloud sessions", () => {
     await sessions.broughtHome(one.id, "/tmp/csv", null);
     const next = store(file);
     await next.sessions.read();
-    expect(next.sessions.get(one.id).home).toEqual({ cwd: "/tmp/csv", at: 1_001, sha: "3f9c2a1" });
+    expect(next.sessions.get(one.id).home).toEqual({ cwd: "/tmp/csv", at: 1_001, sha: "3f9c2a1", left: "9a40c57" });
   });
 
   it("keeps how a pull request ended and when the session itself last committed", async () => {

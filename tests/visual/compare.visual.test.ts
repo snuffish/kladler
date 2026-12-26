@@ -33,6 +33,7 @@ import {
   csvOpen,
   csvOpensPull,
   csvPullOnAzure,
+  csvPushedSince,
   homeAnswers,
   homeApart,
   homeWorking,
@@ -803,6 +804,8 @@ const OPENED_AT: Record<string, number> = {
     "CL-remove": clockAt(9, 16),
     "CL-words": clockAt(9, 20),
     "CL-moved": clockAt(9, 30),
+    "CL-since": clockAt(10, 10),
+    "CL-since-open": clockAt(10, 10),
     "CL-home-asks": clockAt(9, 20),
     "CL-home-apart": clockAt(10, 10),
   },
@@ -1082,6 +1085,25 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: homeApart,
+  },
+  {
+    board: "CL-since",
+    keys: ["Meta+2"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Get them" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvPushedSince,
+  },
+  {
+    board: "CL-since-open",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Get 2 commits" }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 5 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvPushedSince,
   },
   {
     board: "CL-moved",

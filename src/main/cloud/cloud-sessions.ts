@@ -23,15 +23,19 @@ export type Pushed = {
   page?: string;
 };
 
-/** What reading GitHub for a session found: its branch, and its pull request or why that couldn't be read. */
-export type Seen = { pushed: Pushed | null; pull: PullRead };
+/**
+ * What reading GitHub for a session found: its branch, its pull request or why that couldn't be read, and once it was
+ * brought home the first lines of the commits that the branch on this computer lacks, when it does.
+ */
+export type Seen = { pushed: Pushed | null; pull: PullRead; lacks?: string[] };
 
 /**
  * The worktree on this computer where a session went on with a cloud session's branch, when it started, and what the
  * branch's newest commit was the first time: the ones before it are the cloud session's own. `took` is when Claude
- * asked the question that the session here got.
+ * asked the question that the session here got. `left` is the newest commit you know of here: the one it was brought
+ * home at last, or that you got or left on GitHub since.
  */
-export type Home = { cwd: string; at: number; sha?: string; took?: number };
+export type Home = { cwd: string; at: number; sha?: string; took?: number; left?: string };
 
 /** One cloud session's row: what MoonVane filled in on claude.ai, and where its work shows on GitHub. */
 export type CloudSession = {
@@ -67,6 +71,8 @@ export type CloudRow = CloudSession & {
   gone?: true;
   /** Why the pull request couldn't be read, which leaves the row at what its branch has; null when it could. */
   unread: Unread | null;
+  /** As `Seen` has it. */
+  lacks?: string[];
 };
 
 /** A row's folder was moved, renamed or deleted, so there is no clone to read its branch with. */
@@ -225,11 +231,17 @@ function pullOf(v: unknown): Pull | null {
 function homeOf(v: unknown): Home | null {
   // A row that wasn't brought home, or saved by a MoonVane that couldn't.
   if (v === undefined || v === null) return null;
-  const { cwd, at, sha, took } = isObject(v) ? v : {};
-  const more = (sha === undefined || typeof sha === "string") && (took === undefined || typeof took === "number");
+  const { cwd, at, sha, took, left } = isObject(v) ? v : {};
+  const commit = (c: unknown) => c === undefined || typeof c === "string";
+  const more = commit(sha) && commit(left) && (took === undefined || typeof took === "number");
   if (typeof cwd !== "string" || typeof at !== "number" || !more)
     throw new Error("A cloud session that was brought home needs its worktree and when");
-  return { cwd, at, ...(sha !== undefined && { sha }), ...(took !== undefined && { took }) };
+  return {
+    ...{ cwd, at },
+    ...(typeof sha === "string" && { sha }),
+    ...(typeof took === "number" && { took }),
+    ...(typeof left === "string" && { left }),
+  };
 }
 
 function sessionOf(v: unknown): CloudSession {
@@ -267,7 +279,7 @@ export type CloudSessionsDeps = {
 export class CloudSessions {
   private sessions: CloudSession[] = [];
   // Not saved: a read is of this launch.
-  private reads = new Map<string, Pick<CloudRow, "readAt" | "failed" | "gone" | "unread">>();
+  private reads = new Map<string, Pick<CloudRow, "readAt" | "failed" | "gone" | "unread" | "lacks">>();
   private last: Promise<unknown> = Promise.resolve();
   /** Why the file couldn't be read: nothing is saved over rows that aren't shown. */
   private unread: string | null = null;
@@ -333,7 +345,8 @@ export class CloudSessions {
       const news = seen.pushed?.sha !== session.pushed?.sha || JSON.stringify(pull) !== JSON.stringify(session.pull);
       if (news) await this.save(this.sessions.map((s) => (s.id === id ? { ...s, pushed: seen.pushed, pull } : s)));
       const unread = "unread" in seen.pull ? seen.pull.unread : null;
-      this.reads.set(id, { readAt: this.deps.now(), failed: null, unread });
+      const lacks = seen.lacks && { lacks: seen.lacks };
+      this.reads.set(id, { readAt: this.deps.now(), failed: null, unread, ...lacks });
     });
   }
 
@@ -345,7 +358,14 @@ export class CloudSessions {
     return this.change(async () => {
       const { home: before, pushed } = this.get(id);
       const sha = before ? before.sha : pushed?.sha;
-      const home = { cwd, at: this.deps.now(), ...(sha !== undefined && { sha }), ...(took !== null && { took }) };
+      const left = pushed && { left: pushed.sha };
+      const home = {
+        cwd,
+        at: this.deps.now(),
+        ...(sha !== undefined && { sha }),
+        ...(took !== null && { took }),
+        ...left,
+      };
       await this.save(this.sessions.map((s) => (s.id === id ? { ...s, home } : s)));
     });
   }
@@ -355,6 +375,20 @@ export class CloudSessions {
     return this.change(async () => {
       this.get(id);
       await this.save(this.sessions.map((s) => (s.id === id ? { ...s, pull } : s)));
+    });
+  }
+
+  /** You know of the branch's commit `sha`: `got` when it is in the worktree, else you left it on GitHub. */
+  caughtUp(id: string, sha: string, got: boolean): Promise<void> {
+    return this.change(async () => {
+      const { home } = this.get(id);
+      if (!home) throw new Error("This cloud session wasn't brought home");
+      const next = { ...home, left: sha };
+      await this.save(this.sessions.map((s) => (s.id === id ? { ...s, home: next } : s)));
+      const last = this.reads.get(id);
+      if (!got || !last) return;
+      const { lacks: _, ...read } = last;
+      this.reads.set(id, read);
     });
   }
 
@@ -376,7 +410,7 @@ export class CloudSessions {
     const last = this.reads.get(id);
     const failed = err instanceof Error ? err.message : String(err);
     const gone = err instanceof FolderGone && { gone: true as const };
-    this.reads.set(id, { readAt: last?.readAt ?? null, failed, ...gone, unread: last?.unread ?? null });
+    this.reads.set(id, { unread: null, ...last, readAt: last?.readAt ?? null, failed, ...gone });
     this.deps.onChange(this.list());
   }
 
