@@ -98,7 +98,12 @@ function phase2Ends(answers: (bridge: MoonVaneBridge, data: BridgeData) => void 
   const [asked, done] = phaseHello.messages;
   const working: PlanView = { ...phasePlan, phases: phasePlan.phases.map((p) => ({ ...p, done: p.number < 2 })) };
   const data = phase2({ said: { "1": [{ ...phaseHello, messages: [asked] }], [NEXT]: [nextSaid] }, handoff });
-  let tellPlan: (plan: PlanView) => void = () => undefined;
+  const planWatchers = new Set<(plan: PlanView) => void>();
+  let currentPlan: PlanView = working;
+  const tellPlan = (next: PlanView) => {
+    currentPlan = next;
+    for (const fn of planWatchers) fn(next);
+  };
   let ended: PhaseDone | null = null;
   let tellDone: (done: PhaseDone | null) => void = () => undefined;
   let tellNext: (next: PhaseNext) => void = () => undefined;
@@ -106,9 +111,11 @@ function phase2Ends(answers: (bridge: MoonVaneBridge, data: BridgeData) => void 
     data,
     answers: (bridge: MoonVaneBridge) => {
       bridge.plan.watch = (id, fn) => {
-        if (id === "1") tellPlan = fn;
-        fn(id === "1" ? working : id === NEXT ? underWay : null);
-        return () => undefined;
+        if (id === "1") planWatchers.add(fn);
+        fn(id === "1" ? currentPlan : id === NEXT ? underWay : null);
+        return () => {
+          if (id === "1") planWatchers.delete(fn);
+        };
       };
       bridge.plan.onPhaseDone = (id, fn) => {
         if (id === "1") tellDone = fn;
@@ -203,14 +210,21 @@ export const starts: Record<string, () => Start> = {
     },
   }),
   "phase 3 under way": () => {
-    let tell: (plan: PlanView) => void = () => undefined;
+    const watchers = new Set<(plan: PlanView) => void>();
+    let current: PlanView = underWay;
+    const tell = (next: PlanView) => {
+      current = next;
+      for (const fn of watchers) fn(next);
+    };
     return {
       data: openWindow({ said: { "1": [planHello] } }),
       answers: (bridge) => {
         bridge.plan.watch = (id, fn) => {
-          if (id === "1") tell = fn;
-          fn(id === "1" ? underWay : null);
-          return () => undefined;
+          if (id === "1") watchers.add(fn);
+          fn(id === "1" ? current : null);
+          return () => {
+            if (id === "1") watchers.delete(fn);
+          };
         };
       },
       happens: {

@@ -126,17 +126,16 @@ function usePushedSince(cwd: string): CloudRow | null {
 export const WindowSession = memo(function WindowSession(props: {
   views: SessionViews;
   info: SessionInfo;
+  plan: PlanView | null;
   /** The window's keys act on this session. */
   visible: boolean;
   acts: RefObject<SessionActs>;
   /** What to do once it has drawn; null in a view that isn't the shown one. */
   land: Land | null;
 }) {
-  const { views, info, visible, acts, land } = props;
+  const { views, info, plan, visible, acts, land } = props;
   const { id, cwd, handoff } = info;
   const links = useMemo(() => linksOf(id, cwd, acts), [id, cwd, acts]);
-  const [plan, setPlan] = useState<PlanView | null>(null);
-  useEffect(() => bridge().plan.watch(id, setPlan), [id]);
   const since = usePushedSince(cwd);
   const archiving = useSyncExternalStore(views.subscribe, () => views.archivingOf(id));
   return (

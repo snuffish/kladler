@@ -2,6 +2,7 @@
 // page: moved, it would lose its scroll and its focus, and a frame in it would load again.
 
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useState } from "react";
+import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
 import { ErrorBoundary } from "../ErrorBoundary.js";
 import type { Land } from "../window/route.js";
@@ -38,6 +39,7 @@ function useWindowSession(wanted: boolean): typeof WindowSession | null {
 export function SessionBoxes(props: {
   views: SessionViews;
   sessions: readonly SessionSnapshot[];
+  plans: ReadonlyMap<string, PlanView>;
   shown: string | null;
   /** Another view stands over the shown session, such as its Review tab, so none of these takes the window's keys. */
   covered: boolean;
@@ -49,7 +51,7 @@ export function SessionBoxes(props: {
   /** A review session's view, which is the review of its pull request (RS2). */
   review: (info: SessionInfo, pull: ReviewPull) => ReactNode;
 }) {
-  const { views, sessions, shown, covered, stage, acts, land, review } = props;
+  const { views, sessions, plans, shown, covered, stage, acts, land, review } = props;
   const places = new Map(stage?.panes.map((p) => [p.active.id, p]));
   const opened = useOpened(shown === null || covered ? [] : [...places.keys(), shown], sessions);
   const View = useWindowSession(opened.some((info) => !info.pull));
@@ -75,6 +77,7 @@ export function SessionBoxes(props: {
                     <View
                       views={views}
                       info={info}
+                      plan={plans.get(id) ?? null}
                       visible={front && !covered}
                       acts={acts}
                       land={front && !covered ? land : null}
