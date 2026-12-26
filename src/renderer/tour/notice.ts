@@ -2,7 +2,7 @@
 // passes on is the feature's id. Nothing you do in the Tour counts, and the example is a page of its own, which has none
 // of this.
 
-import type { KeyMap } from "../../shared/key-map.js";
+import { type KeyMap, keyText } from "../../shared/key-map.js";
 import { typing } from "../keys.js";
 import { CONTROLS, nameOf } from "./control-name.js";
 import type { Claims } from "./features/feature.js";
@@ -35,9 +35,9 @@ function chipOf(e: KeyboardEvent, mac: boolean): string {
   return `${e.altKey ? "⌥" : ""}${shift ? "⇧" : ""}${(mac ? e.metaKey : e.ctrlKey) ? "⌘" : ""}${cap}`;
 }
 
-/** The keys of a use as they are bound here. */
+/** The keys of a use as they are bound here, as `chipOf` has them. */
 const bound = (press: string, keys: KeyMap): string[] =>
-  press.replace(/\{(leader|hints|command)\}/g, (_, key: keyof KeyMap) => keys[key]).split(" ");
+  press.replace(/\{(leader|hints|command)\}/g, (_, id: keyof KeyMap) => keyText(keys[id], true)).split(" ");
 const isKey = (want: string, chip: string | undefined) =>
   want.endsWith("1–9") ? /[1-9]$/.test(chip ?? "") && chip?.slice(0, -1) === want.slice(0, -3) : want === chip;
 

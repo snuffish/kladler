@@ -371,6 +371,15 @@ describe("MainSettings", () => {
     await h.store.loadKeyMap("save");
     expect(h.store.vimKeys().keys.leader).toBe(",");
     expect(h.errors[0]?.detail).toContain("Your keys stay as they were.");
+    // Settings can't write over it: it would put the shortcut that is wrong there back on its own key.
+    await expect(h.store.set("hintKey", ";")).rejects.toThrow(
+      /^Fix keys\.json or reset it first, so your edit there isn't lost: "window\.palette" can't be ⌘J/,
+    );
+    // Saved again with the same thing wrong, it still changes nothing, and says so.
+    writeFileSync(keysPath, JSON.stringify({ leader: ".", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.store.vimKeys().keys.leader).toBe(",");
+    expect(h.errors).toHaveLength(2);
     writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
     await h.store.loadKeyMap("save");
     expect(h.store.vimKeys().keys.leader).toBe(";");

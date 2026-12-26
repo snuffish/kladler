@@ -5,7 +5,7 @@ import { watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
-import { fitsMenu, type KeyMap, keyText } from "../../shared/key-map.js";
+import { fitsMenu, isSign, type KeyMap, keyText } from "../../shared/key-map.js";
 import { holderOf, isLater } from "../../shared/shortcut-list.js";
 
 /** What `keys.json` says, each value as it stands there. */
@@ -55,16 +55,15 @@ function keyFrom(value: unknown, mac: boolean): string | null {
   // Off a Mac, Mod is Ctrl.
   if (has("ctrl") && !mac) return null;
   const isLetter = /^\p{L}$/u.test(last);
-  const isSign = /^[^\p{L}\p{N}\s]$/u.test(last);
   const isNamed = /^(\d|Space|Backspace|Delete|Insert|F([1-9]|1\d|2[0-4]))$/.test(last) || NEVER.test(last);
-  if (!isLetter && !isSign && !isNamed) return null;
+  if (!isLetter && !isSign(last) && !isNamed) return null;
   // ⇧ with a digit types a sign, and a sign says by itself that ⇧ is down.
   if (has("shift") && /^\d$/.test(last)) return null;
   const mods = [
     has("mod") && "Mod+",
     has("ctrl") && "Ctrl+",
     has("alt") && "Alt+",
-    has("shift") && !isSign && "Shift+",
+    has("shift") && !isSign(last) && "Shift+",
   ];
   return mods.filter(Boolean).join("") + (isLetter ? last.toUpperCase() : last);
 }
@@ -73,6 +72,8 @@ function keyFrom(value: unknown, mac: boolean): string | null {
 function unfit(id: ShortcutId, key: string, mac: boolean): string | null {
   if (NEVER.test(key)) return "it means the same in every app";
   if (key === "Space" && !VIM.includes(id)) return "it presses what has the focus";
+  // Which one goes by the layout, so the key as it is written here would never come.
+  if (mac && /(^|\+)Alt\+(Shift\+)?[^A-Z\d]$/u.test(key)) return "⌥ makes another sign or letter of it";
   const item = MENU[key] ?? (mac ? MAC_MENU : OTHER_MENU)[key];
   if (item) return `it is ${item} in the menu`;
   if (id === "window.nextCardAnywhere" && !fitsMenu(key))

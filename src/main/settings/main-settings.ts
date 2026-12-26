@@ -130,6 +130,8 @@ const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(
 /** What an entry that can't be used at launch comes to. */
 const KEYS_LEFT_OUT = "What is wrong there has its own key.";
 
+const sameKeys = (a: KeyMap, b: KeyMap) => (Object.keys(a) as ShortcutId[]).every((id) => a[id] === b[id]);
+
 /** The one shortcut that works in every app. */
 const ANYWHERE = "window.nextCardAnywhere" satisfies ShortcutId;
 
@@ -236,6 +238,7 @@ export class MainSettings {
    */
   async loadKeyMap(at: "launch" | "save"): Promise<void> {
     const { keys, wrong } = await this.readKeyMap();
+    const told = this.keysWrong;
     if (keys && at === "launch") {
       // Nothing holds the key for every app yet: `applyJump` does, once the window is there.
       this.keyMap = keys;
@@ -247,16 +250,16 @@ export class MainSettings {
         wrong.push(`"${ANYWHERE}" can't change: ${reasonOf(err)}`);
       }
     }
-    this.tellKeysWrong(wrong.join(". "), at === "save" ? "Your keys stay as they were." : KEYS_LEFT_OUT);
+    this.keysWrong = wrong.join(". ");
+    // MoonVane's own change to such a file is read back too, and has nothing in it that isn't in use.
+    if (this.keysWrong === told && keys && sameKeys(keys, this.keyMap)) return;
+    this.tellKeysWrong(at === "save" ? "Your keys stay as they were." : KEYS_LEFT_OUT);
   }
 
-  /** Says what is wrong with keys.json, unless you were told so: MoonVane's own change to such a file is read back too. */
-  private tellKeysWrong(wrong: string, so: string): void {
-    if (wrong && wrong !== this.keysWrong) {
-      const id = this.deps.log.error("reading the key map", new Error(wrong));
-      this.deps.onError("MoonVane could not use your key map", withErrorId(`${so} In keys.json, ${wrong}.`, id));
-    }
-    this.keysWrong = wrong;
+  private tellKeysWrong(so: string): void {
+    if (!this.keysWrong) return;
+    const id = this.deps.log.error("reading the key map", new Error(this.keysWrong));
+    this.deps.onError("MoonVane could not use your key map", withErrorId(`${so} In keys.json, ${this.keysWrong}.`, id));
   }
 
   /** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
@@ -448,13 +451,18 @@ export class MainSettings {
     return isKeyRow(key) ? withKey(await this.keysToChange(), KEY_ROWS[key], value, this.isMac()) : null;
   }
 
-  /** What keys.json says now. Writing over a file that can't be read would lose the edit in it; Reset is meant to. */
+  /**
+   * What keys.json says now. Throws while your last edit of it isn't in use, since something is wrong there: a change on
+   * top of it would lose the edit, or put it to use in part. Reset is meant to.
+   */
   private async keysToChange(): Promise<KeysFile> {
-    try {
-      return await readKeysFile(this.keysFile());
-    } catch (err) {
-      throw new Error(`Fix keys.json or reset it first, so your edit there isn't lost: ${reasonOf(err)}`);
-    }
+    const first = "Fix keys.json or reset it first, so your edit there isn't lost";
+    const file = await readKeysFile(this.keysFile()).catch((err: unknown) => {
+      throw new Error(`${first}: ${reasonOf(err)}`);
+    });
+    const { keys, wrong } = keysIn(file, this.isMac());
+    if (wrong.size > 0 && !sameKeys(keys, this.keyMap)) throw new Error(`${first}: ${[...wrong.values()].join(". ")}`);
+    return file;
   }
 
   private isMac(): boolean {

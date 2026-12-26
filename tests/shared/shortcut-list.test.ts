@@ -24,6 +24,8 @@ describe("the list of shortcuts", () => {
       ["window.palette", "Mod+3", "Everywhere", "Show workspace 1 to 9"],
       ["window.palette", "Mod+=", "Everywhere", "Zoom the whole app in or out"],
       ["leader", "J", "Everywhere", /^Move through the list/],
+      ["tour.open", "J", "Everywhere", /^Move through the list/],
+      ["home.worktree", "Mod+L", "Session", "Focus the message box"],
       ["pull.zen", "Z", "Review", "Fold or open the change the focus is in"],
       ["pull.zen", "]", "Review", "Open the next or previous chapter in the file tree"],
       ["pull.zen", "Shift+G", "Review", "Top or bottom of the file the focus is in"],

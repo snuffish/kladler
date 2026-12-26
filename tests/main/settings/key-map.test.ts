@@ -23,7 +23,7 @@ describe("the key map", () => {
   it("takes a key however it is written", () => {
     for (const [written, key] of [
       ["shift+mod+k", "Mod+Shift+K"],
-      ["Mod+Alt+ö", "Mod+Alt+Ö"],
+      ["Mod+ö", "Mod+Ö"],
       ["Mod++", null],
       ["F9", "F9"],
       ["Shift+;", ";"],
@@ -47,6 +47,8 @@ describe("the key map", () => {
       ["window.palette", "Mod+Alt+I", '"window.palette" can\'t be ⌥⌘I: it is Developer tools in the menu'],
       ["window.palette", "Mod+Enter", '"window.palette" can\'t be ⌘↵: it means the same in every app'],
       ["window.palette", "Space", '"window.palette" can\'t be Space: it presses what has the focus'],
+      ["window.palette", "Mod+Alt+/", '"window.palette" can\'t be ⌥⌘/: ⌥ makes another sign or letter of it'],
+      ["window.palette", "Alt+ö", '"window.palette" can\'t be ⌥Ö: ⌥ makes another sign or letter of it'],
       ["window.nextCardAnywhere", "Y", /^"window.nextCardAnywhere" can't be Y: it works in every app/],
       ["window.palette", "Hyper+K", /^"window.palette" must be a key, such as F2, R or Mod\+Shift\+R, not "Hyper\+K"$/],
       ["window.palette", 7, /not 7$/],
@@ -64,6 +66,10 @@ describe("the key map", () => {
     expect(keysIn({ "window.palette": "Ctrl+K" }, true).keys["window.palette"]).toBe("Ctrl+K");
     expect(keysIn({ "window.palette": "Ctrl+K" }, false).wrong.size).toBe(1);
     expect(keysIn({ "window.palette": "Mod+H" }, false).wrong.size).toBe(0);
+  });
+
+  it("has a sign with Alt off a Mac, where Alt types nothing", () => {
+    expect(keysIn({ "window.palette": "Mod+Alt+/" }, false).keys["window.palette"]).toBe("Mod+Alt+/");
   });
 
   it("swaps two keys, and gives one that two ask for to the first", () => {

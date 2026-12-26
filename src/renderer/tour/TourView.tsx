@@ -54,10 +54,11 @@ type Props = {
   mac: boolean;
 };
 
-/** Whether a key is pressed once, by itself, in the Tour: not in a field or a sheet over it. */
-const isPlain = (e: KeyboardEvent) =>
-  !(e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) &&
-  !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
+/** Whether a key is pressed once in the Tour, not in a sheet over it. */
+const isFree = (e: KeyboardEvent) =>
+  !e.defaultPrevented && !e.repeat && !(e.target instanceof Element && e.target.closest('[role="dialog"]'));
+/** Whether it is also by itself, and not typed in a field. */
+const isPlain = (e: KeyboardEvent) => isFree(e) && !(e.metaKey || e.ctrlKey || e.altKey || typing(e.target));
 
 export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) {
   const { feature, group } = pickedIn(at.feature);
@@ -86,7 +87,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   const place = feature.place && placeAt(feature.place, acts, onBack);
 
   const mark = marks && markOf(feature, marks);
-  const page = { feature, group: group.name, name, say, keys, place, untried: mark?.tried === false };
+  const page = { feature, group: group.name, name, say, keys, mac, place, untried: mark?.tried === false };
 
   useEffect(() => onShown(name), [onShown, name]);
   useEffect(() => {
@@ -100,8 +101,8 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
   }, [mac]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isPlain(e)) return;
-      const act = e.key === "Escape" ? onBack : isKey(e, "tour.open", mac) ? place?.open : undefined;
+      const opens = isKey(e, "tour.open", mac) && isFree(e);
+      const act = opens ? place?.open : e.key === "Escape" && isPlain(e) ? onBack : undefined;
       if (!act) return;
       e.preventDefault();
       act();
@@ -190,6 +191,7 @@ type PageProps = {
   name: string;
   say: (text: string) => string;
   keys: KeyMap;
+  mac: boolean;
   place: { name: string; open: () => void } | undefined;
   /** You haven't used it yet, as far as MoonVane can tell. */
   untried: boolean;
@@ -201,11 +203,12 @@ function Head({
   group,
   name,
   say,
+  mac,
   place,
   untried,
   children,
 }: Omit<PageProps, "keys"> & { children?: ReactNode }) {
-  const chips = useKeys();
+  const chips = useKeys(mac);
   return (
     <>
       <header className="kd-tour-head">

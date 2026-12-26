@@ -2,7 +2,7 @@
 // app really has, and holds each step to what it says must show. So it is also what tells that a demonstration is right.
 
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
-import type { KeyMap } from "../../shared/key-map.js";
+import { type KeyMap, keyText } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../chat/answer-key.js";
 import { isMac } from "../keys.js";
 import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
@@ -103,13 +103,13 @@ async function still(): Promise<void> {
 }
 
 const NAMED: Record<string, string> = {
-  ...{ "↵": "Enter", Esc: "Escape", Tab: "Tab", Space: " ", "⌫": "Backspace" },
+  ...{ "↵": "Enter", Esc: "Escape", Tab: "Tab", Space: " ", "⌫": "Backspace", "−": "-" },
   ...{ "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight" },
 };
 
-/** One press as the browser would tell it: "⇧⌘P", "J" for the letter alone, "⇧R" with Shift. */
-function keyEvent(chip: string, keys: KeyMap): KeyboardEventInit {
-  const bound = chip.replace(/^\{(leader|hints|command)\}$/, (_, key: keyof KeyMap) => keys[key]);
+/** One press as the browser would tell it: "⇧⌘P", "J" for the letter alone, "⇧R" with Shift, or a key as it is bound. */
+export function keyEvent(chip: string, keys: KeyMap): KeyboardEventInit {
+  const bound = chip.replace(/^\{(leader|hints|command)\}$/, (_, id: keyof KeyMap) => keyText(keys[id], true));
   const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(bound) ?? [];
   const shiftKey = mods.includes("⇧");
   const command = mods.includes("⌘");
@@ -117,7 +117,8 @@ function keyEvent(chip: string, keys: KeyMap): KeyboardEventInit {
   return {
     ...{ bubbles: true, cancelable: true, composed: true, shiftKey, altKey: mods.includes("⌥"), code },
     ...{ metaKey: command && isMac(), ctrlKey: mods.includes("⌃") || (command && !isMac()) },
-    key: NAMED[cap] ?? (shiftKey ? cap.toUpperCase() : cap.toLowerCase()),
+    // F2 and Delete are called what their caps say.
+    key: NAMED[cap] ?? (cap.length > 1 ? cap : shiftKey ? cap.toUpperCase() : cap.toLowerCase()),
   };
 }
 
@@ -300,7 +301,7 @@ function put(field: HTMLInputElement | HTMLTextAreaElement, text: string): void 
 export function keysFor(steps: readonly Step[], keys: KeyMap): KeyMap {
   const pressed = steps.flatMap(({ does }) => does.flatMap((one) => ("press" in one ? one.press.split(" ") : [])));
   const { leader, hints, command } = keys;
-  if ([leader, hints, command].some((key) => pressed.includes(key))) return DEFAULT_KEYS;
+  if ([leader, hints, command].some((key) => pressed.includes(keyText(key, true)))) return DEFAULT_KEYS;
   return { ...DEFAULT_KEYS, leader, hints, command };
 }
 

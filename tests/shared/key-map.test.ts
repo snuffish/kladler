@@ -44,6 +44,11 @@ describe("a key press", () => {
     expect(keyOf(press("[", "Digit8", { ...graph, ...ctrl, ...alt }), false)).toBe("[");
   });
 
+  it("is a sign that isn't on a US keyboard, too, while ⌥ with a letter is that letter", () => {
+    for (const mac of [true, false]) expect(keyOf(press("°", "Backquote", shift), mac)).toBe("°");
+    expect(keyOf(press("∆", "KeyJ", { ...meta, ...alt }), true)).toBe("Mod+Alt+J");
+  });
+
   it("takes Ctrl for ⌘ off a Mac, where ⌥ types nothing and ⌘ is the system's", () => {
     expect(keyOf(press("r", "KeyR", { ...ctrl, ...shift }), false)).toBe("Mod+Shift+R");
     expect(keyOf(press("j", "KeyJ", { ...ctrl, ...alt }), false)).toBe("Mod+Alt+J");
@@ -53,6 +58,10 @@ describe("a key press", () => {
 });
 
 describe("a key's text", () => {
+  it("is + for + alone", () => {
+    expect([keyText("+", true), keyText("Mod++", false)]).toEqual(["+", "Ctrl+"]);
+  });
+
   it("is what a chip shows on this system", () => {
     expect(
       ["Mod+Shift+R", "Mod+Alt+J", "Mod+Backspace", "Shift+R", "Ctrl+J", "Mod++", "F1"].map((k) => keyText(k, true)),

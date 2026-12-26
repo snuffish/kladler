@@ -45,13 +45,15 @@ for you.
   the Mac's own ⌃. A sign is written as itself, with no `Shift`: `?`, not `Shift+/`.
 
 - **What is refused.** A key that another shortcut has where this one works, a key of the application menu, such as ⌘C,
-  and Enter, Tab, Esc, the arrows, Home, End, Page Up and Page Down. The message names what has the key.
+  and Enter, Tab, Esc, the arrows, Home, End, Page Up and Page Down. The message names what has the key. On a Mac, also ⌥
+  with anything but a letter from A to Z, a digit or an F key, since ⌥ makes another sign of it.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or a letter or a digit
   with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
 
 - **When something in the file is wrong.** At launch, only the wrong entry is left out. When you save the file while
-  MoonVane runs, the last keys that worked stay until it is right. Either way a message says what to fix.
+  MoonVane runs, the last keys that worked stay until it is right, and Settings changes no key until then. Either way a
+  message says what to fix.
 
 A row without an id is fixed: the key means the same in every app, goes ahead or back, is one of a pair or a row, or is
 more than one press. The keys of Needs you, PRs, Session, Coordinator, Surface, Review and DevOps can't be changed yet

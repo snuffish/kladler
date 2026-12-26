@@ -144,7 +144,7 @@ const everywhere: Row[] = [
   ),
   fixed("app", "⇧F10 / Menu", "Open the right-click menu for the focused row", EVERYWHERE),
   fixed("app", "Esc", "Leave the text field", EVERYWHERE),
-  fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, DevOps", LISTS),
+  fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, DevOps", [...LISTS, "tour"]),
   fixed("two", "gg / G", "Go to the list's first or last row", LISTS, ENDS),
   fixed("together", "L / H", "Step into a workspace's sessions in the sidebar or History's preview, or back out", [
     "sidebar",
@@ -221,7 +221,7 @@ const session: Row[] = [
   fixed("app", "Esc", "Keep the session, when Archive asks", ["archive"]),
   fixed("go", "↵", "Send the message", ["session"]),
   fixed("app", "↑ ↓", "Step through messages you sent", ["session"]),
-  change("session.message", "Focus the message box", SESSION),
+  change("session.message", "Focus the message box", [...SESSION, "home"]),
   change("session.note", "Write a note on the text selected in the chat", SESSION),
   fixed("go", "↵", "Attach the note to the message", ["session"]),
   fixed("go", "⌘↵", "Send the note now, by itself", ["session"]),

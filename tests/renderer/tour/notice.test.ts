@@ -66,6 +66,20 @@ describe("noticing what you use", () => {
     expect(await press("z")).toEqual(["maximize-a-pane"]);
   });
 
+  it("notices the leader on whatever key it is", async () => {
+    for (const [leader, key, more] of [
+      ["F2", "F2", {}],
+      ["Mod+Shift+U", "u", { metaKey: true, shiftKey: true }],
+      ["Mod+Alt+J", "∆", { metaKey: true, altKey: true, code: "KeyJ" }],
+    ] as const) {
+      stop();
+      stop = notice({ mac: true, keys: () => ({ ...DEFAULT_KEYS, leader }), used });
+      takes = [key];
+      expect(await press(key, document.body, more)).toContain("leader");
+      used.mockClear();
+    }
+  });
+
   it("notices them also once the leader's panel has come up over what they are for", async () => {
     takes = [" ", "w", "z"];
     draw('<div class="kd-workspace-panes"></div><div class="kd-leader" role="dialog"></div>', "div");

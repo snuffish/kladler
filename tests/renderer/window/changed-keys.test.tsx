@@ -68,7 +68,7 @@ const dialog = (name: RegExp) => screen.queryByRole("dialog", { name });
 /** What shows or has the focus after a key that no listener hears. */
 const seen = () => [
   ...heard,
-  ...(dialog(/^Space: what comes next|^%: what/) ? ["leader"] : []),
+  ...(dialog(/: what comes next$/) ? ["leader"] : []),
   ...(dialog(/^Earlier messages/) ? ["messages"] : []),
   ...(document.querySelector(".kd-hint") ? ["hints"] : []),
   ...(screen.queryByRole("combobox") ? ["command line"] : []),
@@ -119,6 +119,9 @@ const SPACE: Partial<Record<ShortcutId, string>> = {
   "space.shortcuts": "shortcuts",
 };
 const idsOf = (acts: Partial<Record<ShortcutId, string>>) => Object.entries(acts) as [ShortcutId, string][];
+/** Each of them with a key that types a sign, and with one that has modifiers. */
+const onNewKeys = (acts: Partial<Record<ShortcutId, string>>) =>
+  idsOf(acts).flatMap(([id, what]) => ["%", "Mod+Shift+U"].map((key) => [id, key, what] as const));
 
 const subagents = hears("subagents");
 const zen = hears("zen");
@@ -147,7 +150,16 @@ afterEach(() => {
 });
 
 describe("a changed shortcut", () => {
-  it.each(idsOf({ ...WINDOW, ...MENU }))("%s acts in the window on its new key alone", (id, what) => {
+  it.each(onNewKeys(WINDOW))("%s acts in the window on %s alone when that is its key", (id, key, what) => {
+    bindKeys({ [id]: key });
+    render(<Shown />);
+    press(DEFAULT_KEYS[id]);
+    expect(seen()).toEqual([]);
+    press(key);
+    expect(seen()).toEqual([what]);
+  });
+
+  it.each(idsOf(MENU))("%s acts in the window on a key that the menu can't have", (id, what) => {
     bindKeys({ [id]: "%" });
     render(<Shown />);
     press(DEFAULT_KEYS[id]);
@@ -169,14 +181,14 @@ describe("a changed shortcut", () => {
     expect(seen()).toEqual([]);
   });
 
-  it.each(idsOf(SPACE))("%s acts after Space on its new key alone", (id, what) => {
-    bindKeys({ [id]: "%" });
+  it.each(onNewKeys(SPACE))("%s acts after Space on %s alone when that is its key", (id, key, what) => {
+    bindKeys({ [id]: key });
     render(<Shown />);
     press("Space");
     press(DEFAULT_KEYS[id]);
     expect(seen()).toEqual([]);
     press("Space");
-    press("%");
+    press(key);
     expect(seen()).toEqual([what]);
   });
 
@@ -193,15 +205,18 @@ describe("a changed shortcut", () => {
     expect(["L", "Mod+Shift+U"].map(to)).toEqual(["sidebar", "box"]);
   });
 
-  it("opens what changed since you looked, from the row", () => {
-    bindKeys({ "sidebar.diff": "%" });
+  it.each([
+    ["%", "%"],
+    ["Mod+Shift+U", "⇧⌘U"],
+  ])("opens what changed since you looked, from the row, on %s", (key, chip) => {
+    bindKeys({ "sidebar.diff": key });
     render(<Shown />);
     const row = screen.getByRole("button", { name: /^kladler/ });
     press("D", row);
     expect(heard).toEqual([]);
-    press("%", row);
+    press(key, row);
     expect(heard).toEqual(["diff"]);
-    expect(screen.getByRole("button", { name: /^Diff since I looked/ }).textContent).toContain("%");
+    expect(screen.getByRole("button", { name: /^Diff since I looked/ }).textContent).toContain(chip);
   });
 
   it("shows on its chips and in Space's panel", () => {

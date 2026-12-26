@@ -228,13 +228,16 @@ describe("Open, on a feature's page", () => {
     expect(acts.setOverlay).not.toHaveBeenCalled();
   });
 
-  it("goes there on a changed key alone, and shows it", () => {
-    bindKeys({ "tour.open": "%" });
+  it.each([
+    ["%", "%", { key: "%", shiftKey: true }],
+    ["Mod+Shift+U", "⇧⌘U", { key: "u", metaKey: true, shiftKey: true }],
+  ])("goes there on %s alone when that is its key, and shows it", (key, chip, press) => {
+    bindKeys({ "tour.open": key });
     const { went } = show("undo-an-answer");
-    expect(screen.getByRole("button", { name: /^Open Needs you/ }).textContent).toBe("Open Needs you%");
-    press("g");
+    expect(screen.getByRole("button", { name: /^Open Needs you/ }).textContent).toBe(`Open Needs you${chip}`);
+    fireEvent.keyDown(document.body, { key: "g" });
     expect(went).toEqual([]);
-    press("%");
+    fireEvent.keyDown(document.body, press);
     expect(went).toEqual([{ view: "needs-you" }]);
   });
 

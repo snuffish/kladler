@@ -53,15 +53,18 @@ describe("ReplyMarkdown", () => {
     await screen.findByRole("dialog", { name: "File preview" });
   });
 
-  it("wraps with a changed key alone, and shows it", () => {
-    bindKeys({ "code.wrap": "%" });
+  it.each([
+    ["%", "%", { key: "%", shiftKey: true }],
+    ["Mod+Shift+U", "Ctrl⇧U", { key: "U", ctrlKey: true, shiftKey: true }],
+  ])("wraps with %s alone when that is its key, and shows it", (key, chip, press) => {
+    bindKeys({ "code.wrap": key });
     render(<ReplyMarkdown source={"```\na very long line\n```"} />);
     const body = screen.getByRole("region", { name: "Code, 1 line" }).querySelector("pre") as HTMLElement;
     fireEvent.keyDown(body, { key: "w" });
     expect(body.hasAttribute("data-wrap")).toBe(false);
-    fireEvent.keyDown(body, { key: "%" });
+    fireEvent.keyDown(body, press);
     expect(body.hasAttribute("data-wrap")).toBe(true);
-    expect(screen.getByRole("button", { name: /^Wrap/ }).textContent).toBe("Wrap%");
+    expect(screen.getByRole("button", { name: /^Wrap/ }).textContent).toBe(`Wrap${chip}`);
   });
 
   it("shows the code blocks in a previewed Markdown file in the code view too", async () => {

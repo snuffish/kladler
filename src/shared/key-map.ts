@@ -38,6 +38,9 @@ function modsOf(e: Press, mac: boolean): Mods {
   return { mod: mac ? e.metaKey : e.ctrlKey, ctrl: mac && e.ctrlKey, alt: e.altKey, shift: e.shiftKey };
 }
 
+/** Whether a key is one sign, in any alphabet's layout: ⇧ and ⌥ only help to type it. */
+export const isSign = (key: string): boolean => /^[^\p{L}\p{N}\s]$/u.test(key);
+
 /**
  * A key press as `keys.json` writes it: `Mod` is ⌘ on a Mac and Ctrl elsewhere, a letter is a capital, and a sign is
  * the sign itself however the layout types it. Null for a modifier alone, or a key the system has.
@@ -48,11 +51,13 @@ export function keyOf(e: Press, mac: boolean): string | null {
   if (MODIFIERS.test(key) || (!mac && e.metaKey)) return null;
   const mods = modsOf(e, mac);
   // On a Mac ⌥ types signs too: Swerty has [ on ⌥8.
-  if (/^[!-/:-@[-`{-~]$/.test(key)) return write({ ...mods, alt: mods.alt && !mac, shift: false }, key);
+  const asSign = () => write({ ...mods, alt: mods.alt && !mac, shift: false }, key);
+  if (/^[!-/:-@[-`{-~]$/.test(key)) return asSign();
   // With ⌥ a letter types another one or starts one, so its place on the keyboard says which it is.
   const place = mods.alt ? /^(?:Key|Digit)(.)$/.exec(e.code)?.[1] : undefined;
   if (place) return write(mods, place);
   if (key === "Dead") return null;
+  if (isSign(key)) return asSign();
   return write(mods, key === " " ? "Space" : key.length === 1 ? key.toUpperCase() : key);
 }
 
@@ -74,7 +79,7 @@ const NAMES: Record<string, string> = {
 
 /** A key as `keys.json` writes it (`Mod+Shift+R`), as its chip shows it: ⇧⌘R on a Mac, Ctrl⇧R elsewhere. */
 export function keyText(key: string, mac: boolean): string {
-  const last = key.slice(key.lastIndexOf("+", key.length - 2) + 1);
+  const last = key.replace(/^(\w+\+)*(?=.)/, "");
   const has = (mod: string, text: string) => (`+${key}`.includes(`+${mod}+`) ? text : "");
   const mods = mac
     ? has("Ctrl", "⌃") + has("Alt", "⌥") + has("Shift", "⇧") + has("Mod", "⌘")
