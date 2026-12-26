@@ -73,6 +73,7 @@ import {
   postReview,
   VOTES,
 } from "./post.js";
+import { PostingReviews, type SentReview } from "./posting.js";
 import type {
   BuildCause,
   Builds,
@@ -300,11 +301,13 @@ export class AzureDevOps {
   private endsKept: Promise<void> = Promise.resolve();
   /** The files you marked viewed in each pull request. */
   private readonly viewed: ViewedFiles;
+  /** How far each review you posted has come, until the window has put its drafts away. */
+  private readonly posting: PostingReviews;
 
   constructor(
     private readonly deps: {
       /**
-       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-list.json,
+       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-posting.json, pull-list.json,
        * first-reads.json, devops-mentions.json, devops-outbox.json, pull-blobs and pull-clones are kept.
        */
       profile: string;
@@ -336,6 +339,9 @@ export class AzureDevOps {
       for (const fn of this.outboxListeners) fn(this.outbox.waiting());
     });
     this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
+    this.posting = new PostingReviews(join(deps.profile, "pull-posting.json"), (what, err) =>
+      deps.log.error(what, err),
+    );
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
       (pull) =>
@@ -1441,9 +1447,11 @@ export class AzureDevOps {
     const { pull, auth } = await this.stillYou(this.signed(key));
     const { settles, vote } = review;
     const comments = await withLineEnds(pull, review.comments, auth, this.deps.fetch, await this.blobs());
+    const progress = await this.posting.start(key, review.comments, settles);
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.
-      await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch);
+      await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch, progress.sent);
+      await progress.ended(comments.length, settles.length, null);
       this.deps.log.info(
         `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
       );
@@ -1455,11 +1463,22 @@ export class AzureDevOps {
     } catch (err) {
       if (!(err instanceof PostError)) throw err;
       const error = this.deps.log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
+      await progress.ended(err.posted, err.settled, err.unsure ? error : null);
       return { posted: err.posted, settled: err.settled, error, unsure: err.unsure };
     } finally {
       // The vote moves the pull request in the inbox; the next sync shows it.
       void this.sync.sync("sync");
     }
+  }
+
+  /** What of the reviews you posted the window may still have as drafts, after a quit or a crash. */
+  postedReviews(): Promise<SentReview[]> {
+    return this.posting.left();
+  }
+
+  /** The window has kept its drafts without what went out. */
+  postedPutAway(): Promise<void> {
+    return this.posting.putAway();
   }
 
   // A write to Azure DevOps: only your Reply sends it, in a reviewer's thread on your own pull request.
